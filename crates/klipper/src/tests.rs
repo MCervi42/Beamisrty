@@ -190,7 +190,8 @@ fn generated_config_has_safety_and_requested_parts() {
     assert!(validate_(&s, &f).iter().all(|i| i.level != Level::Error));
     let cfg = generate_(&s, &f, "0.1.0");
     for needle in [
-        "[output_pin openlaser_laser]",
+        "[pwm_tool openlaser_laser]",
+        "maximum_mcu_duration: 5",
         "pin: PD15",
         "shutdown_value: 0",
         "[output_pin openlaser_air]",
@@ -315,4 +316,90 @@ fn outputs_become_devices() {
             name: "sb_leds".into()
         }
     );
+}
+
+#[test]
+fn laser_power_output_and_inverted_signal() {
+    let f = analyse(&voron(), None);
+    let s = KlipperSetup {
+        laser_pin: "PD15".into(),
+        inverted: true,
+        power_pin: "PD14".into(),
+        power_delay_s: 1.5,
+        laser_tool: Some(1),
+        ..Default::default()
+    };
+    let issues = validate_(&s, &f);
+    assert!(issues.iter().all(|i| i.level != Level::Error), "{issues:?}");
+    // With the power switched, the inverted signal is not a warning.
+    assert!(
+        issues.iter().all(|i| i.level != Level::Warning),
+        "{issues:?}"
+    );
+    let cfg = generate_(&s, &f, "0.1.0");
+    for needle in [
+        "pin: !PD15",
+        "[output_pin openlaser_power]",
+        "SET_PIN PIN=openlaser_power VALUE=1",
+        "G4 P1500",
+        "SET_PIN PIN=openlaser_power VALUE=0",
+    ] {
+        assert!(cfg.contains(needle), "missing {needle:?} in:\n{cfg}");
+    }
+    // Power comes on in OPENLASER_START and before RESUME, never in M3.
+    let start = &cfg[cfg.find("[gcode_macro OPENLASER_START]").unwrap()..];
+    assert!(start[..start.find("\n\n[").unwrap()].contains("_OPENLASER_POWER_ON"));
+    let resume = &cfg[cfg.find("[gcode_macro OPENLASER_RESUME]").unwrap()..];
+    let (p, r) = (
+        resume.find("_OPENLASER_POWER_ON").unwrap(),
+        resume.find("  RESUME").unwrap(),
+    );
+    assert!(p < r, "power on before resuming");
+    let m3 = &cfg[cfg.find("[gcode_macro M3]").unwrap()..];
+    assert!(!m3[..m3.find("\n\n").unwrap()].contains("openlaser_power"));
+    // SAFE_OFF cuts the power.
+    let off = &cfg[cfg.find("[gcode_macro _OPENLASER_SAFE_OFF]").unwrap()..];
+    assert!(off[..off.find("\n\n").unwrap()].contains("openlaser_power VALUE=0"));
+}
+
+#[test]
+fn inverted_without_power_switch_warns_and_heater_pin_is_explained() {
+    let f = analyse(&voron(), None);
+    let s = KlipperSetup {
+        laser_pin: "!PD15".into(),
+        ..Default::default()
+    };
+    let issues = validate_(&s, &f);
+    assert!(issues.iter().any(
+        |i| i.level == Level::Warning && i.message.contains("can fire while the board starts")
+    ));
+    assert!(generate_(&s, &f, "x").contains("pin: !PD15"));
+
+    let mut settings = voron();
+    settings["extruder1"] = json!({"heater_pin": "PB3"});
+    let f = analyse(&settings, None);
+    let s = KlipperSetup {
+        laser_pin: "PD15".into(),
+        power_pin: "PB3".into(),
+        ..Default::default()
+    };
+    assert!(validate_(&s, &f)
+        .iter()
+        .any(|i| i.level == Level::Error && i.message.contains("heater output of [extruder1]")));
+}
+
+#[test]
+fn compatibility_mode_uses_output_pin_and_warns() {
+    let f = analyse(&voron(), None);
+    let s = KlipperSetup {
+        laser_pin: "PD15".into(),
+        output: openlaser_core::LaserOutput::OutputPin,
+        ..Default::default()
+    };
+    let cfg = generate_(&s, &f, "x");
+    assert!(cfg.contains("[output_pin openlaser_laser]") && cfg.contains("pwm: True"));
+    assert!(!cfg.contains("maximum_mcu_duration"));
+    assert!(validate_(&s, &f)
+        .iter()
+        .any(|i| i.message.contains("Compatibility mode")));
 }

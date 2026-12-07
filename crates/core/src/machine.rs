@@ -59,6 +59,11 @@ pub struct MachineProfile {
     pub devices: Vec<Device>,
     /// User macros.
     pub macros: Vec<UserMacro>,
+    /// Saved positions on this machine (jig corners, fixtures).
+    pub saved_points: Vec<crate::placement::NamedPoint>,
+    /// Laser power for a visible "pointer" while framing, %. 0 = frame with
+    /// the laser off. Diode lasers usually show a dot at 0.5–2 %.
+    pub pointer_power_pct: f64,
 }
 
 impl MachineProfile {
@@ -119,6 +124,39 @@ pub struct KlipperSetup {
     pub door_pin: String,
     /// On a toolchanger: the tool number of the laser.
     pub laser_tool: Option<u32>,
+    /// How Klipper drives the laser pin.
+    pub output: LaserOutput,
+    /// The laser fires on a low signal (active-low / inverted TTL).
+    pub inverted: bool,
+    /// Optional output that switches the laser's power supply, e.g. a spare
+    /// heater or fan output on the laser's tool board. On only during jobs.
+    /// Empty for none (the laser is powered all the time).
+    pub power_pin: String,
+    /// Seconds to wait after switching the power on, so the laser driver is
+    /// ready before the first move.
+    pub power_delay_s: f64,
+}
+
+/// How Klipper drives the laser's PWM pin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum LaserOutput {
+    /// `[pwm_tool]`: power changes are timed with the moves. Needs Klipper
+    /// from 2024 or later. Required for image engraving.
+    #[default]
+    PwmTool,
+    /// `[output_pin]`: works on any Klipper, but the power can change only
+    /// about ten times a second, so images engrave badly.
+    OutputPin,
+}
+
+impl LaserOutput {
+    /// The config section name for the laser pin.
+    pub fn section(self) -> &'static str {
+        match self {
+            Self::PwmTool => "pwm_tool openlaser_laser",
+            Self::OutputPin => "output_pin openlaser_laser",
+        }
+    }
 }
 
 impl Default for KlipperSetup {
@@ -131,6 +169,10 @@ impl Default for KlipperSetup {
             exhaust_fan: String::new(),
             door_pin: String::new(),
             laser_tool: None,
+            output: LaserOutput::PwmTool,
+            inverted: false,
+            power_pin: String::new(),
+            power_delay_s: 1.0,
         }
     }
 }
@@ -153,6 +195,8 @@ impl Default for MachineProfile {
             z: ZAxis::default(),
             devices: Vec::new(),
             macros: Vec::new(),
+            saved_points: Vec::new(),
+            pointer_power_pct: 0.0,
         }
     }
 }

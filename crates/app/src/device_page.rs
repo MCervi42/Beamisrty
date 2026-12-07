@@ -8,6 +8,7 @@ use openlaser_core::{Connection, Firmware};
 use openlaser_drivers::Command;
 
 use crate::app::{App, Link};
+use crate::i18n::tr;
 use crate::{controls, theme, workflow};
 
 /// Mainsail/Fluidd usually run on the same host as Moonraker, on port 80.
@@ -54,26 +55,26 @@ fn page(app: &mut App, ui: &mut Ui) {
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
-                .add_enabled(connected, theme::danger_button("EMERGENCY STOP"))
-                .on_hover_text(
+                .add_enabled(connected, theme::danger_button(tr("EMERGENCY STOP")))
+                .on_hover_text(tr(
                     "Halts the firmware at once (Klipper M112). Restart the firmware afterwards.",
-                )
+                ))
                 .clicked()
             {
                 app.machine.send(Command::EmergencyStop);
                 app.job_running = false;
-                app.error("Emergency stop sent.");
+                app.error(tr("Emergency stop sent."));
             }
             if let Connection::Moonraker { url } = &prof.connection {
                 if ui
                     .button("Open web interface")
-                    .on_hover_text("Mainsail or Fluidd, in your browser")
+                    .on_hover_text(tr("Mainsail or Fluidd, in your browser"))
                     .clicked()
                 {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(web_ui_url(url)));
                 }
                 if ui
-                    .add_enabled(connected, egui::Button::new("Restart firmware"))
+                    .add_enabled(connected, egui::Button::new(tr("Restart firmware")))
                     .clicked()
                 {
                     app.machine.send(Command::FirmwareRestart);
@@ -103,15 +104,15 @@ fn page(app: &mut App, ui: &mut Ui) {
             |ui| {
                 ui.set_max_width(col_w);
                 if prof.firmware == Firmware::Klipper {
-                    theme::section_label(ui, "Temperatures");
+                    theme::section_label(ui, tr("Temperatures"));
                     temperatures(app, ui);
                     ui.add_space(10.0);
                 }
-                theme::section_label(ui, "Position");
+                theme::section_label(ui, tr("Position"));
                 controls::position_card(app, ui);
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Home all").clicked() {
+                    if ui.button(tr("Home all")).clicked() {
                         app.run_now(if prof.firmware == Firmware::Grbl {
                             "$H".into()
                         } else {
@@ -129,7 +130,7 @@ fn page(app: &mut App, ui: &mut Ui) {
                     }
                 });
                 ui.add_space(10.0);
-                theme::section_label(ui, "Z and focus");
+                theme::section_label(ui, tr("Z and focus"));
                 controls::z_card(app, ui);
             },
         );
@@ -138,13 +139,13 @@ fn page(app: &mut App, ui: &mut Ui) {
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
                 ui.set_max_width(col_w);
-                theme::section_label(ui, "Devices");
+                theme::section_label(ui, tr("Devices"));
                 controls::devices_card(app, ui);
                 ui.add_space(10.0);
-                theme::section_label(ui, "Macros");
+                theme::section_label(ui, tr("Macros"));
                 controls::macros_card(app, ui);
                 ui.add_space(10.0);
-                theme::section_label(ui, "Console");
+                theme::section_label(ui, tr("Console"));
                 controls::console(app, ui);
             },
         );
@@ -156,7 +157,7 @@ fn temperatures(app: &mut App, ui: &mut Ui) {
     theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
         if temps.is_empty() {
-            ui.label(RichText::new("No heaters reported.").color(theme::muted()));
+            ui.label(RichText::new(tr("No heaters reported.")).color(theme::muted()));
             return;
         }
         egui::Grid::new("temps")
@@ -194,7 +195,7 @@ fn temperatures(app: &mut App, ui: &mut Ui) {
         ui.add_space(4.0);
         if ui
             .button("Cool down: all heaters off")
-            .on_hover_text("Useful before laser jobs on a toolchanger")
+            .on_hover_text(tr("Useful before laser jobs on a toolchanger"))
             .clicked()
         {
             app.run_now("TURN_OFF_HEATERS".into());

@@ -1,0 +1,496 @@
+# OpenLaser: Russian interface texts.
+# One text per line: English, a TAB, the translation. "\n" is a line break.
+# Missing lines fall back to English.
++ Add device	+ Добавить устройство
++ Add macro	+ Добавить макрос
++ Focus test example	+ Пример: тест фокуса
+1  Machine	1  Станок
+115200 for almost every GRBL board.	115200 подходит почти для всех плат GRBL.
+2  Position	2  Положение
+3  Material and focus	3  Материал и фокус
+4  Check placement	4  Проверка размещения
+5  Pre-start checklist	5  Проверка перед запуском
+A regular dot grid. Predictable; good on tiles and slate.	Правильная сетка точек. Предсказуемо; хорошо для плитки и сланца.
+A second fill at right angles: darker, more even results.	Вторая заливка под прямым углом: темнее и ровнее.
+About	О программе
+About OpenLaser	Об OpenLaser
+Above 1 opens up dark areas; below 1 deepens them.	Больше 1 осветляет тени; меньше 1 делает их глубже.
+Accent colour	Цвет акцента
+Add a machine	Добавить станок
+Add a machine first (Machine step).	Сначала добавьте станок (шаг «Станок»).
+Add to design	Добавить в макет
+Air assist (M8, flood)	Обдув (M8, flood)
+Air assist pin	Пин обдува
+Air assist pump on the coolant output (M8)	Насос обдува на выходе охлаждения (M8)
+Align	Выравнивание
+Anchor point	Точка привязки
+Angle	Угол
+Appearance	Внешний вид
+Arrange	Упорядочить
+As on the bed	Как на столе
+Ask first	Спрашивать
+At a point	В точке
+At a point (laser position, saved spot…)	В точке (положение лазера, сохранённая точка…)
+Atkinson	Аткинсон
+Auto: on during jobs	Авто: включено во время работы
+Automatic focus	Автофокус
+Back	Назад
+Back to review	Назад к проверке
+Back to the machine's own coordinates.	Вернуться к собственным координатам станка.
+Back to wiring	Назад к подключению
+Baud rate	Скорость порта
+Black and white only; best for logos	Только чёрное и белое; лучше всего для логотипов
+Board outline (optional)	Контур платы (необязательно)
+Both ways	В обе стороны
+Bottom side (mirrored)	Нижняя сторона (зеркально)
+Brightness	Яркость
+Calculating the toolpath…	Расчёт траектории…
+Can be changed for each job in Prepare.	Можно изменить для каждой работы на шаге «Подготовка».
+Cancel	Отмена
+Centre	По центру
+Change	Изменить
+Change it with the setup assistant.	Меняется в мастере настройки.
+Check the pin names, then try again, or restore your previous configuration.	Проверьте названия пинов и попробуйте снова или восстановите прежнюю конфигурацию.
+Check your laser module's manual. Many diode modules accept 1 to 5 kHz.	Смотрите инструкцию к лазерному модулю. Многие диодные модули принимают от 1 до 5 кГц.
+Checklist complete	Проверка выполнена
+Checklist, jogging, placement	Проверка, перемещение, размещение
+Choose where the job goes (Position).	Выберите, где выполнять работу (Положение).
+Choose…	Выбрать…
+Clear	Очистить
+Clear (G92.1)	Сбросить (G92.1)
+Clear a GRBL alarm	Сбросить тревогу GRBL
+Clear material	Убрать материал
+Close	Закрыть
+Compatible	Совместимый
+Complete the checklist	Пройдите проверку
+Connect	Подключить
+Connect so OpenLaser knows where the laser is	Подключитесь, чтобы OpenLaser знал, где лазер
+Connect to the machine first	Сначала подключитесь к станку
+Connect to the machine first.	Сначала подключитесь к станку.
+Connected	Подключено
+Connecting	Подключение
+Connecting…	Подключение…
+Connection	Подключение
+Console	Консоль
+Continue: choose material ›	Далее: выбор материала ›
+Continue: design ›	Далее: макет ›
+Contrast	Контраст
+Controller boards	Платы управления
+Copper layer	Слой меди
+Copy	Копировать
+Corner 1 = laser	Угол 1 = лазер
+Corner 2 = laser	Угол 2 = лазер
+Cross-hatch	Перекрёстная штриховка
+Custom G-code	Свой G-код
+Cut settings	Параметры реза
+Dark	Тёмная
+Default	По умолчанию
+Delete	Удалить
+Device	Устройство
+Devices	Устройства
+Devices and macros	Устройства и макросы
+Diode lasers can't remove copper. Spray the board with thin matte paint, let the laser remove it where copper must go, then etch.	Диодный лазер не снимает медь. Покройте плату тонкой матовой краской, лазер удалит её там, где должна остаться медь, затем протравите.
+Direction	Направление
+Direction of the fill lines. 0° = left to right, 90° = up and down.	Направление линий заливки. 0° — слева направо, 90° — вверх-вниз.
+Disconnect	Отключить
+Distance between fill lines. 0.1 mm ≈ 254 lines per inch.	Расстояние между линиями заливки. 0,1 мм ≈ 254 линии на дюйм.
+Dither	Дизеринг
+Door switch pin	Пин датчика двери
+Dot length	Длина точки
+Dots at full power; best for diode lasers and photos	Точки на полной мощности; лучше для диодных лазеров и фото
+Drill file (optional)	Файл сверловки (необязательно)
+Drill marks	Метки сверловки
+Duplicate	Дублировать
+EMERGENCY STOP	АВАРИЙНЫЙ СТОП
+Edit	Правка
+Edit devices…	Устройства…
+Edit macros…	Макросы…
+Elapsed	Прошло
+Emergency stop sent.	Аварийный стоп отправлен.
+Exhaust fan	Вытяжной вентилятор
+Export G-code…	Экспорт G-кода…
+Extra run-up beyond each line so the head is at full speed while burning	Дополнительный разгон за краем каждой строки, чтобы голова жгла на полной скорости
+Fan ([fan_generic])	Вентилятор ([fan_generic])
+Fans usable as exhaust	Вентиляторы для вытяжки
+Fans, lights and switches found on the printer	Вентиляторы, свет и выключатели, найденные на принтере
+Fans, lights, air assist	Вентиляторы, свет, обдув
+Fans, lights, air assist and switches get buttons in Prepare. Ones marked Auto switch on for every job.	Вентиляторы, свет, обдув и выключатели получают кнопки на шаге «Подготовка». Отмеченные «Авто» включаются на каждую работу.
+Fast (pwm_tool)	Быстрый (pwm_tool)
+Faster: burns on the way back too.	Быстрее: жжёт и на обратном ходу.
+Fastest speed	Наибольшая скорость
+File	Файл
+Files from your PCB tool	Файлы из вашей программы для плат
+Fill	Заливка
+Fill shapes	Заливка фигур
+Filled (engrave)	Залитые (гравировка)
+Fine, even grain. A good default for photos.	Мелкое ровное зерно. Хороший выбор для фото.
+Finish	Готово
+Finish each shape before the next: less travel when shapes are far apart.	Каждая фигура до конца перед следующей: меньше холостых ходов, когда фигуры далеко друг от друга.
+Firmware	Прошивка
+Fix the items marked Fix first	Сначала исправьте пункты с пометкой «Исправить»
+Flip H	Отразить Г
+Flip V	Отразить В
+Flip horizontal	Отразить по горизонтали
+Flip vertical	Отразить по вертикали
+Floyd–Steinberg	Флойд–Стейнберг
+Focus at job start	Фокус при запуске
+Focus height	Высота фокуса
+Focus test…	Тест фокуса…
+Font	Шрифт
+For machines without homing: push the head to where the job should start, then press this. The laser's spot becomes X0 Y0 (G92) and the job's anchor goes there.	Для станков без парковки: сдвиньте голову рукой туда, где начнётся работа, и нажмите. Точка лазера станет X0 Y0 (G92), и точка привязки работы встанет туда.
+For older Klipper only. Power can change about 10 times a second, so engraving is poor.	Только для старого Klipper. Мощность меняется примерно 10 раз в секунду, гравировка будет плохой.
+Frame box	Обвести рамку
+Frame material	Обвести материал
+Framed on the material	Рамка проверена на материале
+Frames with the laser off. A visible low-power pointer can be set in Settings › Machine.	Обводка идёт с выключенным лазером. Видимую указку на малой мощности можно задать в Настройки › Станок.
+Framing with the laser on at this power makes the path visible. 0 = laser off. Diode lasers show a dot at about 0.5–2 %.	Обводка с лазером на этой мощности делает путь видимым. 0 — лазер выключен. Диодные лазеры видны как точка примерно при 0,5–2 %.
+Free and open-source laser software. Licensed under the GNU GPL, version 3 or later.	Свободная программа для лазеров с открытым кодом. Лицензия GNU GPL версии 3 или новее.
+Free, open-source laser software for GRBL lasers and Klipper machines.	Свободная программа с открытым кодом для лазеров на GRBL и станков на Klipper.
+G-code	G-код
+G-code buttons	Кнопки G-кода
+G-code exported	G-код экспортирован
+G-code or command	G-код или команда
+G-code saved	G-код сохранён
+GRBL doesn't report homing	GRBL не сообщает о парковке
+GRBL's $30 setting, usually 1000. Send $$ in the console to check.	Параметр GRBL $30, обычно 1000. Отправьте $$ в консоли, чтобы проверить.
+Gamma	Гамма
+General	Общие
+Generate preview	Построить предпросмотр
+Go	Перейти
+Go around the job's outline box.	Обвести прямоугольник вокруг работы.
+Go around the real shape of the job (round jobs, angled parts).	Обвести реальную форму работы (круглые детали, детали под углом).
+Go straight to Design	Сразу открывать «Макет»
+Go through the machine setup again (Klipper: re-check and reinstall the config)	Пройти настройку станка заново (Klipper: проверить и переустановить конфигурацию)
+Grayscale	Оттенки серого
+Halts the firmware at once (Klipper M112). Restart the firmware afterwards.	Немедленно останавливает прошивку (Klipper M112). После этого перезапустите прошивку.
+Hardware PWM	Аппаратный ШИМ
+Height	Высота
+Height of capital letters.	Высота заглавных букв.
+Help	Справка
+Here's what OpenLaser found:	Вот что нашёл OpenLaser:
+High contrast with clean highlights. Good on light woods.	Высокий контраст и чистые светлые места. Хорошо на светлой древесине.
+Highest power	Наибольшая мощность
+Home X and Y first	Сначала запаркуйте X и Y
+Home all	Парковка всех осей
+How much paint to remove around each trace and pad.	Сколько краски снять вокруг каждой дорожки и площадки.
+How the engraving will look with these settings.	Как будет выглядеть гравировка с этими настройками.
+IN USE	ЗАНЯТ
+If the laser's power supply is switched by a board output (for example the heater output on the laser's tool board), enter that pin. The power is then on only during jobs: the safest setup, especially for inverted lasers.	Если питание лазера включается выходом платы (например, выходом нагревателя на плате лазерного инструмента), укажите этот пин. Тогда питание включено только во время работы: самый безопасный вариант, особенно для инверсных лазеров.
+Image	Изображение
+Import PCB (Gerber)…	Импорт платы (Gerber)…
+Import SVG…	Импорт SVG…
+Import an SVG, or draw with the rectangle and ellipse tools on the left.	Импортируйте SVG или рисуйте прямоугольником и эллипсом слева.
+Import…	Импорт…
+Install it yourself	Установлю сам
+Install on printer	Установить на принтер
+Installing backs up printer.cfg first, then restarts Klipper. If Klipper reports an error, you can restore the backup with one click.	Перед установкой создаётся копия printer.cfg, затем Klipper перезапускается. Если Klipper сообщит об ошибке, копию можно вернуть одним нажатием.
+Interface size	Размер интерфейса
+Invert (burn light areas)	Инверсия (жечь светлые места)
+Inverted (laser fires on a low signal)	Инверсный (лазер включается низким уровнем)
+Isolation width	Ширина изоляции
+Jarvis	Джарвис
+Job	Работа
+Job complete	Работа выполнена
+Job finished	Работа завершена
+Jobs and safety	Работа и безопасность
+Jog Z until the dot is sharpest on the material, then press this: OpenLaser works out the focus height for you.	Двигайте Z, пока точка не станет самой резкой на материале, затем нажмите: OpenLaser сам рассчитает высоту фокуса.
+Jog speed	Скорость перемещения
+Jog step	Шаг перемещения
+Jogging	Ручное перемещение
+Keep this spot for later jobs on this machine.	Сохранить эту точку для следующих работ на этом станке.
+Kinematics	Кинематика
+Klipper mode	Режим Klipper
+Klipper part fan (M106/M107)	Вентилятор обдува модели (M106/M107)
+Klipper reads the focus height from each job, so changes apply without reinstalling.	Klipper берёт высоту фокуса из каждой работы, поэтому изменения действуют без переустановки.
+Klipper restarted and is ready.	Klipper перезапущен и готов.
+LED strip ([led] / [neopixel])	Светодиодная лента ([led] / [neopixel])
+Label power	Мощность подписей
+Language	Язык
+Language and start-up	Язык и запуск
+Largest interval	Наибольший шаг
+Laser PWM pin	Пин ШИМ лазера
+Laser dot size	Размер точки лазера
+Laser not set up yet	Лазер ещё не настроен
+Laser output power	Выходная мощность лазера
+Laser position	Положение лазера
+Laser power	Питание лазера
+Laser tool	Инструмент лазера
+Layers	Слои
+Leave a pilot hole in pads	Оставлять отверстие в площадках
+Left	Слева
+Letter spacing	Межбуквенный интервал
+Licensed under GPL-3.0-or-later.	Лицензия GPL-3.0-or-later.
+Lift after job	Подъём после работы
+Light	Свет
+Line	Линия
+Line interval	Шаг линий
+Line spacing	Межстрочный интервал
+Looking for installed fonts…	Поиск установленных шрифтов…
+Lowest power	Наименьшая мощность
+Machine	Станок
+Machine setup	Настройка станка
+Macros	Макросы
+Macros are buttons that send G-code. They can also run at the start or end of every job.	Макросы — это кнопки, отправляющие G-код. Они также могут выполняться в начале или конце каждой работы.
+Mainsail or Fluidd, in your browser	Mainsail или Fluidd в браузере
+Make sure laser mode is on: send $32=1 once from the console.	Убедитесь, что включён лазерный режим: один раз отправьте $32=1 из консоли.
+Material corner 1 here	Угол материала 1 здесь
+Material corner 2 here	Угол материала 2 здесь
+Material on the bed	Материал на столе
+Material test grid…	Тестовая сетка материала…
+Material thickness	Толщина материала
+Max power S value	Значение S для максимума
+Min power	Мин. мощность
+Mode	Режим
+Move Z automatically	Двигать Z автоматически
+Move the laser	Переместить лазер
+Move the laser here	Переместить лазер сюда
+Move to bed centre	В центр стола
+Move to focus	Перейти к фокусу
+Move to origin	В начало координат
+Moves with the laser off, and framing.	Перемещения с выключенным лазером и обводка.
+Must match GRBL's $30 (usually 1000).	Должно совпадать с $30 в GRBL (обычно 1000).
+Name	Название
+Name, e.g. Jig corner	Название, напр. Угол оснастки
+Needs a machine with a Z axis (Settings › Machine)	Нужен станок с осью Z (Настройки › Станок)
+New design	Новый макет
+New project	Новый проект
+Next	Далее
+Next: laser wiring	Далее: подключение лазера
+Next: review	Далее: проверка
+No design yet	Макета пока нет
+No devices yet: add fans, lights or air assist in Settings.	Устройств пока нет: добавьте вентиляторы, свет или обдув в Настройках.
+No heaters reported.	Нагреватели не обнаружены.
+No job running	Работа не запущена
+No machine yet.	Станка пока нет.
+No macros yet: add your own in Settings.	Макросов пока нет: добавьте свои в Настройках.
+No serial ports found. Is the laser plugged in?	Последовательные порты не найдены. Лазер подключён?
+Not a tool	Не инструмент
+Not connected	Не подключено
+Not marked. Mark two opposite corners to see the material on the canvas and check the job fits.	Не отмечен. Отметьте два противоположных угла, чтобы видеть материал на холсте и проверять, что работа помещается.
+Not set yet: jog the laser to the spot and press Laser position, or right-click the canvas.	Ещё не задано: подведите лазер к месту и нажмите «Положение лазера» или щёлкните правой кнопкой по холсту.
+Nothing matches	Ничего не найдено
+Nothing to export: the design is empty or every layer is off.	Нечего экспортировать: макет пуст или все слои выключены.
+Nothing to frame.	Нечего обводить.
+Nothing to run: the design is empty or every layer is off.	Нечего запускать: макет пуст или все слои выключены.
+Off	Выкл
+On	Вкл
+One by one	По одной
+One manual step	Один ручной шаг
+One sweep over everything: best for text and shapes side by side.	Один проход по всему: лучше для текста и фигур рядом друг с другом.
+One way	В одну сторону
+Open project…	Открыть проект…
+OpenLaser already installed	OpenLaser уже установлен
+OpenLaser reads the printer's configuration to find free pins, tools, and how pause and cancel work. Nothing is changed until you approve it.	OpenLaser читает конфигурацию принтера, чтобы найти свободные пины, инструменты и то, как работают пауза и отмена. Ничего не меняется без вашего согласия.
+Opening the enclosure door turns the laser off and pauses the job.	Открытие двери выключает лазер и ставит работу на паузу.
+Optical output (not the electrical input). Material presets scale with it.	Оптическая мощность (не электрическая). Предустановки материалов масштабируются по ней.
+Optical output, not electrical input. A '40 W' diode module is usually 5 to 10 W optical.	Оптическая мощность, а не потребляемая. Диодный модуль «40 Вт» обычно даёт 5–10 Вт оптической мощности.
+Order	Порядок
+Ordered	Упорядоченный
+Original	Оригинал
+Outline (cut)	Контур (резка)
+Output	Вывод
+Output pin ([output_pin])	Выходной пин ([output_pin])
+Overscan	Перебег
+PCB added: check the layers, then Prepare.	Плата добавлена: проверьте слои, затем «Подготовка».
+PCB dot-size test…	Тест размера точки для плат…
+PCB from Gerber…	Плата из Gerber…
+PCB mode	Режим плат
+PWM (dimmable)	ШИМ (регулируемый)
+PWM frequency	Частота ШИМ
+Part cooling fan ([fan])	Вентилятор обдува модели ([fan])
+Passes	Проходы
+Pattern	Узор
+Pause and cancel	Пауза и отмена
+Pick a point of the job and where it goes: the laser's position, a saved spot, or coordinates.	Выберите точку работы и место для неё: положение лазера, сохранённая точка или координаты.
+Pick a saved machine, or add one. You can change this at any time.	Выберите сохранённый станок или добавьте новый. Это можно изменить в любой момент.
+Pin supports hardware PWM	Пин поддерживает аппаратный ШИМ
+Pixels darker than this are burned	Пиксели темнее этого прожигаются
+Please wait. Klipper restarts, which takes a few seconds.	Подождите. Klipper перезапускается, это занимает несколько секунд.
+Pointer power	Мощность указки
+Port	Порт
+Position	Положение
+Power	Мощность
+Power changes are timed with the moves. Needs Klipper from 2024 or later. Required for engraving images and fills.	Мощность меняется синхронно с движением. Нужен Klipper 2024 года или новее. Обязательно для гравировки изображений и заливок.
+Power follows brightness; best for wood and leather	Мощность следует за яркостью; лучше для дерева и кожи
+Power for the lightest grey that still burns	Мощность для самого светлого серого, который ещё прожигается
+Prepare the job	Подготовка работы
+Preset	Предустановка
+Preview progress	Ход предпросмотра
+Printer address	Адрес принтера
+Probe	Датчик
+Process	Процесс
+Project saved	Проект сохранён
+Put this section back to the defaults	Вернуть этот раздел к значениям по умолчанию
+Range ±	Диапазон ±
+Raster speed test (Klipper)…	Тест скорости растра (Klipper)…
+Read printer	Прочитать принтер
+Redo	Повторить
+Refresh	Обновить
+Remaining	Осталось
+Remove	Удалить
+Require the pre-start checklist before every job	Требовать проверку перед каждой работой
+Reset adjustments	Сбросить коррекцию
+Reset section	Сбросить раздел
+Restart firmware	Перезапустить прошивку
+Result	Результат
+Right	Справа
+Rotate 90° clockwise	Повернуть на 90° по часовой
+Rotate 90° counter-clockwise	Повернуть на 90° против часовой
+Rotate clockwise	Повернуть по часовой
+Rotate counter-clockwise	Повернуть против часовой
+Run	Работа
+Run again	Запустить снова
+Run earlier	Раньше
+Run later	Позже
+Run now	Запустить сейчас
+Run-up past each line with the laser off, so edges aren't darker.	Разгон за краем каждой строки с выключенным лазером, чтобы края не были темнее.
+Runs	Запуск
+STOP: laser off	СТОП: лазер выключен
+Safety	Безопасность
+Same as system	Как в системе
+Save G-code…	Сохранить G-код…
+Save machine	Сохранить станок
+Save name and connection only	Сохранить только название и подключение
+Save point	Сохранить точку
+Save project	Сохранить проект
+Save project as…	Сохранить проект как…
+Saved points	Сохранённые точки
+Scale	Масштаб
+Search fonts	Поиск шрифтов
+Search settings	Поиск настроек
+Second output (M7, mist)	Второй выход (M7, mist)
+Select all	Выделить всё
+Send	Отправить
+Send this layer to the machine	Отправлять этот слой на станок
+Send to machine	Отправлять на станок
+Settings	Настройки
+Setup assistant…	Мастер настройки…
+Show	Показать
+Show where the job will run, on the machine.	Показать на станке, где будет выполняться работа.
+Signal	Сигнал
+Skip: I'll set it up myself	Пропустить: настрою сам
+Slower, but no offset between lines on machines with backlash.	Медленнее, но без смещения строк на станках с люфтом.
+Slower, but sharper edges on machines with backlash.	Медленнее, но края чётче на станках с люфтом.
+Slowest speed	Наименьшая скорость
+Smallest interval	Наименьший шаг
+Smooth like Jarvis, a little sharper.	Гладко, как у Джарвиса, но чуть резче.
+Smoother gradients, slightly softer.	Более плавные переходы, чуть мягче.
+Some diode modules are active-low. If the laser is fully on when it should be off, tick this.	Некоторые диодные модули управляются низким уровнем. Если лазер полностью включён, когда должен быть выключен, отметьте это.
+Some texts may still be in English while translations are completed.	Часть текстов может оставаться на английском, пока перевод не завершён.
+Source code and releases	Исходный код и релизы
+Speed	Скорость
+Speed (baud)	Скорость (бод)
+Square size	Размер квадрата
+Squares	Квадраты
+Start at Machine (guided)	Начинать со «Станка» (по шагам)
+Start job	Запустить работу
+Start the job from Prepare.	Запустите работу на шаге «Подготовка».
+Start the job?	Запустить работу?
+Step	Шаг
+Step (mm)	Шаг (мм)
+Stopped with Esc. The laser is off.	Остановлено клавишей Esc. Лазер выключен.
+Stops at once and turns the laser off. The Esc key does the same while a job runs.	Немедленно останавливает работу и выключает лазер. Клавиша Esc делает то же самое во время работы.
+Stucki	Стаки
+Style	Начертание
+Switches on for every job	Включается на каждую работу
+Tell OpenLaser how the laser is wired. Pins are named as in your printer.cfg.	Укажите, как подключён лазер. Пины называются так же, как в printer.cfg.
+Temperatures	Температуры
+Text	Текст
+The MCU pin wired to the laser's PWM or TTL input.	Пин MCU, подключённый ко входу ШИМ или TTL лазера.
+The Z position where the laser is sharpest on the bare bed. Not sure? Leave it: in Prepare, jog to focus and press "Focus is here".	Положение Z, при котором лазер наиболее резок на пустом столе. Не уверены? Оставьте как есть: на шаге «Подготовка» наведите фокус и нажмите «Фокус здесь».
+The address of Mainsail or Fluidd, e.g. http://192.168.1.50	Адрес Mainsail или Fluidd, например http://192.168.1.50
+The job fits the work area	Работа помещается в рабочую область
+The job runs exactly where it sits on the canvas. Needs a homed machine.	Работа выполняется ровно там, где она на холсте. Нужен запаркованный станок.
+The laser stays on at very low power so you can see the path. It may mark light materials.	Лазер остаётся включённым на очень малой мощности, чтобы был виден путь. На светлых материалах может оставить след.
+The laser will fire. Before you start:	Лазер будет включён. Перед запуском:
+The machine hasn't reported its position yet.	Станок ещё не сообщил своё положение.
+The machine's own page: temperatures, homing, macros, devices, console	Страница станка: температуры, парковка, макросы, устройства, консоль
+Theme	Тема
+Theme, colour and size	Тема, цвет и размер
+There is something to cut	Есть что резать
+These are starting points. Test on a scrap piece first: every laser, lens and batch of material is different.	Это начальные значения. Сначала проверьте на обрезке: каждый лазер, линза и партия материала отличаются.
+Thickness	Толщина
+This Klipper is too old for Fast mode (pwm_tool). Undo the install, then update Klipper, or choose Compatible mode in Laser wiring.	Этот Klipper слишком старый для быстрого режима (pwm_tool). Отмените установку, затем обновите Klipper или выберите совместимый режим в разделе подключения лазера.
+This Klipper machine hasn't been through the setup assistant yet.	Этот станок с Klipper ещё не прошёл мастер настройки.
+This machine has a motorised Z axis OpenLaser may move	У станка есть моторизованная ось Z, которой может управлять OpenLaser
+Threshold	Порог
+Tick the ones you want buttons for. Ones marked Auto switch on during jobs.	Отметьте те, для которых нужны кнопки. Отмеченные «Авто» включаются во время работы.
+Time for the laser driver to start after power-on.	Время запуска драйвера лазера после включения питания.
+Tip: find the focus height with a ramp test before your first real job, then update it here.	Совет: найдите высоту фокуса тестом-рампой перед первой настоящей работой и обновите её здесь.
+Tip: right-click the canvas to move the laser there or put the job there.	Совет: щёлкните правой кнопкой по холсту, чтобы переместить туда лазер или работу.
+To coordinates	По координатам
+To the job's…	К точке работы…
+Together	Вместе
+Toggle preview	Предпросмотр вкл/выкл
+Toolchanger	Сменщик инструментов
+Tools	Инструменты
+Top side	Верхняя сторона
+Trace outline	Обвести контур
+Travel speed	Скорость холостого хода
+Type	Тип
+Type your text	Введите текст
+USB port	USB-порт
+Undo	Отменить
+Undo: restore backup	Отменить: вернуть копию
+Unlock ($X)	Разблокировать ($X)
+Use	Выбрать
+Use this machine and continue ›	Использовать этот станок и продолжить ›
+Use where the laser is now. Jog it to the spot first.	Взять текущее положение лазера. Сначала подведите его к месту.
+Useful before laser jobs on a toolchanger	Полезно перед лазерной работой на сменщике инструментов
+Variables you can use	Доступные переменные
+Version and licence	Версия и лицензия
+View	Вид
+Waiting for the printer	Ожидание принтера
+Wear laser safety glasses rated for your laser's wavelength. Never leave a running laser unattended.	Надевайте защитные очки под длину волны вашего лазера. Никогда не оставляйте работающий лазер без присмотра.
+What are you working with?	С чем вы работаете?
+When OpenLaser opens	При открытии OpenLaser
+When off, Start asks for a confirmation instead.	Если выключено, запуск попросит подтверждение.
+Where does the job go?	Где выполнять работу?
+Where jobs go	Где выполнять работы
+Which machine are you using?	Какой станок вы используете?
+Which point of the job goes at the chosen point.	Какая точка работы ставится в выбранное место.
+Width of a single burned line. Measure it on a test piece: traces are kept exact by allowing for it.	Ширина одной прожжённой линии. Измерьте её на тестовом образце: с её учётом дорожки получаются точными.
+Width × depth the laser can reach.	Ширина × глубина, доступные лазеру.
+Work area	Рабочая область
+Work area height	Высота рабочей области
+Work area width	Ширина рабочей области
+Work area, laser, connection, Z	Рабочая область, лазер, подключение, Z
+Work down the list. Start unlocks when every light is green or amber.	Идите по списку сверху вниз. Запуск разблокируется, когда все индикаторы зелёные или жёлтые.
+Working out the laser paths…	Расчёт траекторий лазера…
+X and Y are homed	X и Y запаркованы
+Z and focus	Z и фокус
+Z axis and focus	Ось Z и фокус
+Z speed	Скорость Z
+Z step	Шаг Z
+Z travel	Ход Z
+Z where the laser is sharpest on the bare bed. Material thickness is added.	Z, при котором лазер наиболее резок на пустом столе. Толщина материала прибавляется.
+Zoom (100% ≈ real size on a 96 dpi screen)	Масштаб (100% ≈ реальный размер на экране 96 dpi)
+Zoom to fit	Показать всё
+[led] name	Имя [led]
+at	на
+auto	авто
+bottom edge, middle	середина нижнего края
+bottom-left corner	левый нижний угол
+bottom-right corner	правый нижний угол
+centre	центр
+e.g. PB7 or toolhead:gpio5	напр. PB7 или toolhead:gpio5
+estimated	примерно
+left edge, middle	середина левого края
+not with a diode laser	не для диодного лазера
+optional	необязательно
+optional, e.g. ^PG11	необязательно, напр. ^PG11
+optional, e.g. toolhead:PA2	необязательно, напр. toolhead:PA2
+printer.cfg already includes openlaser.cfg.	printer.cfg уже подключает openlaser.cfg.
+right edge, middle	середина правого края
+top edge, middle	середина верхнего края
+top-left corner	левый верхний угол
+top-right corner	правый верхний угол
+voron.local or 192.168.1.50:7125	voron.local или 192.168.1.50:7125
+wait	ждать
+Material	Материал
+Design	Макет
+Prepare	Подготовка
+Next: {} ›	Далее: {} ›
+Laser starts here	Лазер начнёт здесь
+Choose where the job goes (Position)	Выберите, где выполнять работу (Положение)
+Material {} × {} mm	Материал {} × {} мм

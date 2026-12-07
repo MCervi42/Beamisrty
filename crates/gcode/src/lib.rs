@@ -255,7 +255,13 @@ pub fn focus_test(
                 _ => {}
             }
         }
-        paths.push((Some(focus_z + off), Toolpath { ops }));
+        paths.push((
+            Some(focus_z + off),
+            Toolpath {
+                ops,
+                ..Default::default()
+            },
+        ));
     }
     let sections: Vec<(Option<f64>, &Toolpath)> = paths.iter().map(|(z, t)| (*z, t)).collect();
     let opts = GcodeOptions {
@@ -328,7 +334,13 @@ pub fn raster_speed_test(
         end_lines: Vec::new(),
         ..opts.clone()
     };
-    write(&Toolpath { ops }, &opts)
+    write(
+        &Toolpath {
+            ops,
+            ..Default::default()
+        },
+        &opts,
+    )
 }
 
 #[cfg(test)]
@@ -355,6 +367,7 @@ mod tests {
                 },
                 cut(30.0, 0.0),
             ],
+            ..Default::default()
         }
     }
 

@@ -2,7 +2,8 @@
 //! Renders the app headlessly and saves screenshots to `target/screenshots/`.
 //!
 //! Needs a GPU or a software Vulkan driver, so it is ignored by default:
-//! `cargo test -p openlaser -- --ignored`
+//! `cargo test -p openlaser -- --ignored --test-threads=1`
+//! (one at a time: the interface language is global).
 
 use crate::app::{App, Link, Phase, Tool};
 use crate::setup_wizard::{Step, Wizard};
@@ -187,6 +188,22 @@ fn screenshots() {
         app.checklist[0] = true;
         app.checklist[1] = true;
     });
+    shoot("4b-position", |app| {
+        use openlaser_core::placement::{Anchor, NamedPoint, PlaceMode};
+        app.selection.clear();
+        app.phase = Phase::Prepare;
+        app.link = Link::Connected("GRBL 1.1h".into());
+        app.status.position = Some([250.0, 120.0, 0.0]);
+        app.settings.placement.mode = PlaceMode::AtPoint;
+        app.settings.placement.anchor = Anchor::Center;
+        app.settings.placement.point = Some([190.0, 170.0]);
+        app.settings.material_area = Some([60.0, 60.0, 330.0, 290.0]);
+        app.settings.profiles[0].saved_points.push(NamedPoint {
+            name: "Jig corner".into(),
+            x: 20.0,
+            y: 20.0,
+        });
+    });
     shoot("5-run", |app| {
         app.phase = Phase::Run;
         app.preview_progress = 0.6;
@@ -273,6 +290,70 @@ fn screenshots() {
         app.doc.transform(&ids, Affine::translate((200.0, 160.0)));
         app.touched();
         app.notice = None;
+    });
+    shoot("11-text", |app| {
+        app.phase = Phase::Design;
+        while app.fonts.is_scanning() {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        app.current_color = PALETTE[2];
+        app.add_text_at(kurbo::Point::new(60.0, 60.0));
+        let id = app.selection[0];
+        let mut t = app.doc.shape(id).unwrap().text.clone().unwrap();
+        t.content = "OpenLaser".into();
+        t.height_mm = 24.0;
+        app.edit_text(id, t);
+        app.focus_text = false;
+        let fill = app.doc.layer_for_color(PALETTE[2]);
+        if let Some(l) = app.doc.layer_mut(fill) {
+            l.mode = LayerMode::Fill;
+            l.fill.angle_deg = 45.0;
+        }
+        app.touched();
+    });
+    shoot("12-image-result", |app| {
+        app.phase = Phase::Design;
+        app.selection.clear();
+        let img = image::GrayImage::from_fn(300, 200, |x, y| {
+            let (dx, dy) = (x as f64 - 150.0, y as f64 - 100.0);
+            let r = (dx * dx + dy * dy).sqrt();
+            image::Luma([(r / 180.0 * 255.0).min(255.0) as u8])
+        });
+        let mut png = Vec::new();
+        image::DynamicImage::ImageLuma8(img)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let path = std::env::temp_dir().join("openlaser-gradient2.png");
+        std::fs::write(&path, png).unwrap();
+        app.import_path(&path);
+        let ids = app.selection.clone();
+        app.doc
+            .transform(&ids, Affine::translate((200.0, 160.0)) * Affine::scale(3.0));
+        let layer = app.doc.shape(ids[0]).unwrap().layer;
+        if let Some(l) = app.doc.layer_mut(layer) {
+            l.settings.interval_mm = 0.4;
+            l.image.dither = openlaser_core::DitherKind::Atkinson;
+            l.image.contrast = 20.0;
+        }
+        app.show_image_result = true;
+        app.touched();
+        app.notice = None;
+    });
+    shoot("13-russian", |app| {
+        app.settings.language = crate::i18n::Lang::Russian;
+        app.phase = Phase::Prepare;
+        app.selection.clear();
+    });
+    shoot("14-chinese", |app| {
+        app.settings.language = crate::i18n::Lang::Chinese;
+        app.phase = Phase::Design;
+        app.settings_open = true;
+        app.settings_tab = crate::settings::Tab::Machine;
+    });
+    shoot("15-settings", |app| {
+        app.phase = Phase::Design;
+        app.settings_open = true;
+        app.settings_tab = crate::settings::Tab::Jobs;
     });
     shoot("10-tools", |app| {
         app.phase = Phase::Design;

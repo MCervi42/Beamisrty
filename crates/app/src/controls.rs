@@ -6,6 +6,7 @@ use openlaser_core::{Connection, Firmware};
 use openlaser_drivers::Command;
 
 use crate::app::{App, Link, Phase};
+use crate::i18n::tr;
 use crate::icons::{self, Icon};
 use crate::theme;
 
@@ -22,7 +23,7 @@ pub fn connection_card(app: &mut App, ui: &mut Ui) {
                     .size(11.5),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("Change").clicked() {
+                if ui.small_button(tr("Change")).clicked() {
                     app.phase = Phase::Machine;
                 }
             });
@@ -40,7 +41,7 @@ pub fn connection_card(app: &mut App, ui: &mut Ui) {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(d).color(theme::ok()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Disconnect").clicked() {
+                        if ui.button(tr("Disconnect")).clicked() {
                             app.disconnect();
                         }
                     });
@@ -49,11 +50,11 @@ pub fn connection_card(app: &mut App, ui: &mut Ui) {
             Link::Connecting => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("Connecting…");
+                    ui.label(tr("Connecting…"));
                 });
             }
             Link::Disconnected => {
-                if ui.add(theme::primary_button("Connect")).clicked() {
+                if ui.add(theme::primary_button(tr("Connect"))).clicked() {
                     app.connect();
                 }
             }
@@ -97,13 +98,17 @@ pub fn position_card(app: &mut App, ui: &mut Ui) {
                     });
                 ui.add_space(8.0);
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("Step (mm)").color(theme::muted()).size(11.5));
+                    ui.label(
+                        RichText::new(tr("Step (mm)"))
+                            .color(theme::muted())
+                            .size(11.5),
+                    );
                     ui.horizontal_wrapped(|ui| {
                         for s in [0.1, 1.0, 10.0, 50.0] {
                             ui.selectable_value(&mut app.settings.jog_step_mm, s, format!("{s}"));
                         }
                     });
-                    let lbl = ui.label(RichText::new("Speed").color(theme::muted()).size(11.5));
+                    let lbl = ui.label(RichText::new(tr("Speed")).color(theme::muted()).size(11.5));
                     ui.add(
                         DragValue::new(&mut app.settings.jog_feed_mm_min)
                             .range(10.0..=20_000.0)
@@ -125,8 +130,8 @@ pub fn position_card(app: &mut App, ui: &mut Ui) {
         if connected
             && app.settings.profile().firmware == Firmware::Grbl
             && ui
-                .small_button("Unlock ($X)")
-                .on_hover_text("Clear a GRBL alarm")
+                .small_button(tr("Unlock ($X)"))
+                .on_hover_text(tr("Clear a GRBL alarm"))
                 .clicked()
         {
             app.machine.send(Command::Unlock);
@@ -150,7 +155,7 @@ fn jog_tip(dx: f64, dy: f64) -> &'static str {
 /// Machine messages and a command line.
 pub fn console(app: &mut App, ui: &mut Ui) {
     let connected = app.is_connected();
-    egui::CollapsingHeader::new(RichText::new("Console").strong())
+    egui::CollapsingHeader::new(RichText::new(tr("Console")).strong())
         .default_open(false)
         .show(ui, |ui| {
             egui::Frame::new()
@@ -171,12 +176,12 @@ pub fn console(app: &mut App, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 let resp = ui.add(
                     egui::TextEdit::singleline(&mut app.console_input)
-                        .hint_text("G-code or command")
+                        .hint_text(tr("G-code or command"))
                         .desired_width(ui.available_width() - 60.0),
                 );
                 let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 let send = ui
-                    .add_enabled(connected, egui::Button::new("Send"))
+                    .add_enabled(connected, egui::Button::new(tr("Send")))
                     .clicked();
                 if (send || enter) && connected && !app.console_input.trim().is_empty() {
                     let line = std::mem::take(&mut app.console_input);
@@ -195,7 +200,7 @@ pub fn z_card(app: &mut App, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         let mut t = app.thickness();
         ui.horizontal(|ui| {
-            let lbl = ui.label("Material thickness");
+            let lbl = ui.label(tr("Material thickness"));
             if ui
                 .add(DragValue::new(&mut t).range(0.0..=100.0).speed(0.05).max_decimals(2).suffix(" mm"))
                 .labelled_by(lbl.id)
@@ -245,14 +250,14 @@ pub fn z_card(app: &mut App, ui: &mut Ui) {
                 }
             });
             ui.horizontal(|ui| {
-                if ui.button("Move to focus").clicked() {
+                if ui.button(tr("Move to focus")).clicked() {
                     app.move_to_focus();
                 }
                 if ui
                     .button("Focus is here")
                     .on_hover_text(
-                        "Jog Z until the dot is sharpest on the material, then press this: \
-                         OpenLaser works out the focus height for you.",
+                        tr("Jog Z until the dot is sharpest on the material, then press this: \
+                         OpenLaser works out the focus height for you."),
                     )
                     .clicked()
                 {
@@ -270,8 +275,10 @@ pub fn devices_card(app: &mut App, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         if devices.is_empty() {
             ui.label(
-                RichText::new("No devices yet: add fans, lights or air assist in Settings.")
-                    .color(theme::muted()),
+                RichText::new(tr(
+                    "No devices yet: add fans, lights or air assist in Settings.",
+                ))
+                .color(theme::muted()),
             );
         }
         let connected = app.is_connected();
@@ -289,8 +296,8 @@ pub fn devices_card(app: &mut App, ui: &mut Ui) {
                             .size(11.5),
                     );
                     if d.during_job {
-                        ui.label(RichText::new("auto").color(theme::accent()).size(10.5))
-                            .on_hover_text("Switches on for every job");
+                        ui.label(RichText::new(tr("auto")).color(theme::accent()).size(10.5))
+                            .on_hover_text(tr("Switches on for every job"));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let mut want = on;
@@ -324,8 +331,8 @@ pub fn devices_card(app: &mut App, ui: &mut Ui) {
                 ui.add_space(4.0);
             }
         });
-        if ui.small_button("Edit devices…").clicked() {
-            app.settings_tab = crate::settings::Tab::Machine;
+        if ui.small_button(tr("Edit devices…")).clicked() {
+            app.settings_tab = crate::settings::Tab::Devices;
             app.settings_open = true;
         }
     });
@@ -340,7 +347,7 @@ pub fn macros_card(app: &mut App, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         if macros.is_empty() && printer.is_empty() {
             ui.label(
-                RichText::new("No macros yet: add your own in Settings.").color(theme::muted()),
+                RichText::new(tr("No macros yet: add your own in Settings.")).color(theme::muted()),
             );
         }
         ui.add_enabled_ui(connected && !app.job_running, |ui| {
@@ -366,7 +373,7 @@ pub fn macros_card(app: &mut App, ui: &mut Ui) {
                     });
             }
         });
-        if ui.small_button("Edit macros…").clicked() {
+        if ui.small_button(tr("Edit macros…")).clicked() {
             app.settings_tab = crate::settings::Tab::Macros;
             app.settings_open = true;
         }

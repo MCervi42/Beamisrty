@@ -29,6 +29,9 @@ pub struct Grbl {
     job: Option<JobProgress>,
     last_status_request: Instant,
     status: MachineStatus,
+    /// Work coordinate offset (`WCO:`), sent every few reports. Positions are
+    /// shown in work coordinates, the same ones the G-code uses.
+    wco: [f64; 3],
 }
 
 struct JobProgress {
@@ -61,6 +64,7 @@ impl Grbl {
             job: None,
             last_status_request: Instant::now() - STATUS_INTERVAL,
             status: MachineStatus::default(),
+            wco: [0.0; 3],
         }
     }
 
@@ -114,9 +118,19 @@ impl Grbl {
                 self.stop()?;
             }
         } else if line.starts_with('<') {
-            if let Some(s) = parse_status(line) {
-                self.status.state = s.state;
-                self.status.position = s.position.or(self.status.position);
+            if let Some(r) = parse_report(line) {
+                if let Some(w) = r.wco {
+                    self.wco = w;
+                }
+                let work = match (r.mpos, r.wpos) {
+                    (_, Some(w)) => Some(w),
+                    (Some(m), None) => {
+                        Some([m[0] - self.wco[0], m[1] - self.wco[1], m[2] - self.wco[2]])
+                    }
+                    _ => None,
+                };
+                self.status.state = r.state;
+                self.status.position = work.or(self.status.position);
                 events.push(Event::Status(self.status.clone()));
             }
         } else if line.starts_with("ALARM:") {
@@ -216,23 +230,48 @@ impl Machine for Grbl {
     }
 }
 
-/// Parses a GRBL 1.1 status report like `<Idle|MPos:1.000,2.000,0.000|FS:0,0>`.
-pub fn parse_status(line: &str) -> Option<MachineStatus> {
+/// The fields OpenLaser uses from a GRBL 1.1 status report.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Report {
+    pub state: String,
+    pub mpos: Option<[f64; 3]>,
+    pub wpos: Option<[f64; 3]>,
+    pub wco: Option<[f64; 3]>,
+}
+
+/// Parses a status report like `<Idle|MPos:1.000,2.000,0.000|FS:0,0|WCO:0,0,0>`.
+pub fn parse_report(line: &str) -> Option<Report> {
     let inner = line.strip_prefix('<')?.strip_suffix('>')?;
     let mut parts = inner.split('|');
     let state = parts.next()?.split(':').next()?.to_string();
-    let mut position = None;
+    let xyz = |v: &str| {
+        let n: Vec<f64> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+        (n.len() >= 3).then(|| [n[0], n[1], n[2]])
+    };
+    let mut r = Report {
+        state,
+        mpos: None,
+        wpos: None,
+        wco: None,
+    };
     for p in parts {
-        if let Some(v) = p.strip_prefix("MPos:").or_else(|| p.strip_prefix("WPos:")) {
-            let n: Vec<f64> = v.split(',').filter_map(|x| x.parse().ok()).collect();
-            if n.len() >= 3 {
-                position = Some([n[0], n[1], n[2]]);
-            }
+        if let Some(v) = p.strip_prefix("MPos:") {
+            r.mpos = xyz(v);
+        } else if let Some(v) = p.strip_prefix("WPos:") {
+            r.wpos = xyz(v);
+        } else if let Some(v) = p.strip_prefix("WCO:") {
+            r.wco = xyz(v);
         }
     }
+    Some(r)
+}
+
+/// A status report as machine status, position as reported.
+pub fn parse_status(line: &str) -> Option<MachineStatus> {
+    let r = parse_report(line)?;
     Some(MachineStatus {
-        state,
-        position,
+        state: r.state,
+        position: r.wpos.or(r.mpos),
         progress: None,
         homed: None,
         temps: Vec::new(),
@@ -291,6 +330,8 @@ mod tests {
         let s = parse_status("<Idle|MPos:1.500,-2.000,0.000|FS:0,0>").unwrap();
         assert_eq!(s.state, "Idle");
         assert_eq!(s.position, Some([1.5, -2.0, 0.0]));
+        let r = parse_report("<Idle|MPos:10,20,0|FS:0,0|WCO:4,5,0>").unwrap();
+        assert_eq!(r.wco, Some([4.0, 5.0, 0.0]));
         let s = parse_status("<Hold:0|WPos:0,0,0>").unwrap();
         assert_eq!(s.state, "Hold");
         assert!(parse_status("ok").is_none());
@@ -335,5 +376,19 @@ mod tests {
         g.run_job("t", "; header\nG21 ; mm\n\nM5\n").unwrap();
         g.poll(&mut Vec::new()).unwrap();
         assert_eq!(port.sent_lines(), vec!["G21", "M5"]);
+    }
+
+    #[test]
+    fn position_is_in_work_coordinates() {
+        let port = FakePort::default();
+        let mut g = Grbl::with_port(Box::new(port.clone()));
+        let mut ev = Vec::new();
+        port.reply("<Idle|MPos:10.000,20.000,0.000|FS:0,0|WCO:4.000,5.000,0.000>\r\n");
+        g.poll(&mut ev).unwrap();
+        assert_eq!(g.status.position, Some([6.0, 15.0, 0.0]));
+        // Later reports without WCO keep using the last one.
+        port.reply("<Idle|MPos:11.000,20.000,0.000|FS:0,0>\r\n");
+        g.poll(&mut ev).unwrap();
+        assert_eq!(g.status.position, Some([7.0, 15.0, 0.0]));
     }
 }

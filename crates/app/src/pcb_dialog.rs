@@ -11,6 +11,7 @@ use openlaser_core::{materials, LayerMode, MaterialChoice, PALETTE};
 use openlaser_pcb::{PcbFiles, PcbResult, PcbSettings, Process};
 
 use crate::app::App;
+use crate::i18n::tr;
 use crate::theme;
 
 /// Copper colour for the preview.
@@ -66,7 +67,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     }
     let mut open = true;
     let mut add = false;
-    egui::Window::new("PCB mode")
+    egui::Window::new(tr("PCB mode"))
         .open(&mut open)
         .default_size(vec2(760.0, 600.0))
         .collapsible(false)
@@ -115,7 +116,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                             .size(12.0),
                         );
                         ui.add_space(6.0);
-                        if ui.add(theme::primary_button("Add to design")).clicked() {
+                        if ui.add(theme::primary_button(tr("Add to design"))).clicked() {
                             add = true;
                         }
                     }
@@ -131,7 +132,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
 }
 
 fn form(d: &mut PcbDialog, ui: &mut Ui) {
-    theme::section_label(ui, "Files from your PCB tool");
+    theme::section_label(ui, tr("Files from your PCB tool"));
     let row =
         |ui: &mut Ui, label: &str, path: &mut Option<PathBuf>, filters: &[&str], hint: &str| {
             ui.horizontal(|ui| {
@@ -155,31 +156,31 @@ fn form(d: &mut PcbDialog, ui: &mut Ui) {
         };
     row(
         ui,
-        "Copper layer",
+        tr("Copper layer"),
         &mut d.copper,
         &["gbr", "gtl", "gbl", "ger", "pho", "art"],
         "e.g. board-F_Cu.gbr",
     );
     row(
         ui,
-        "Board outline (optional)",
+        tr("Board outline (optional)"),
         &mut d.outline,
         &["gbr", "gm1", "gko", "ger"],
         "e.g. board-Edge_Cuts.gbr",
     );
     row(
         ui,
-        "Drill file (optional)",
+        tr("Drill file (optional)"),
         &mut d.drills,
         &["drl", "xln", "txt", "exc"],
         "e.g. board.drl",
     );
 
     ui.add_space(8.0);
-    theme::section_label(ui, "Process");
+    theme::section_label(ui, tr("Process"));
     ui.horizontal(|ui| {
-        ui.selectable_value(&mut d.bottom, false, "Top side");
-        ui.selectable_value(&mut d.bottom, true, "Bottom side (mirrored)");
+        ui.selectable_value(&mut d.bottom, false, tr("Top side"));
+        ui.selectable_value(&mut d.bottom, true, tr("Bottom side (mirrored)"));
     });
     for p in Process::ALL {
         ui.radio_value(&mut d.settings.process, p, p.label());
@@ -187,19 +188,19 @@ fn form(d: &mut PcbDialog, ui: &mut Ui) {
     let s = &mut d.settings;
     egui::Grid::new("pcb-settings").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
         if s.process == Process::Isolation {
-            let l = ui.label("Isolation width");
+            let l = ui.label(tr("Isolation width"));
             ui.add(DragValue::new(&mut s.isolation_mm).range(0.1..=5.0).speed(0.01).suffix(" mm"))
                 .labelled_by(l.id)
-                .on_hover_text("How much paint to remove around each trace and pad.");
+                .on_hover_text(tr("How much paint to remove around each trace and pad."));
             ui.end_row();
         }
-        let l = ui.label("Laser dot size");
+        let l = ui.label(tr("Laser dot size"));
         ui.add(DragValue::new(&mut s.spot_mm).range(0.02..=0.5).speed(0.005).suffix(" mm"))
             .labelled_by(l.id)
-            .on_hover_text("Width of a single burned line. Measure it on a test piece: traces are kept exact by allowing for it.");
+            .on_hover_text(tr("Width of a single burned line. Measure it on a test piece: traces are kept exact by allowing for it."));
         ui.end_row();
-        let l = ui.label("Drill marks");
-        ui.checkbox(&mut s.drill_marks, "Leave a pilot hole in pads").labelled_by(l.id);
+        let l = ui.label(tr("Drill marks"));
+        ui.checkbox(&mut s.drill_marks, tr("Leave a pilot hole in pads")).labelled_by(l.id);
         ui.end_row();
     });
     ui.checkbox(
@@ -213,7 +214,7 @@ fn form(d: &mut PcbDialog, ui: &mut Ui) {
     ui.add_space(8.0);
     let ready = d.copper.is_some() && d.task.is_none();
     if ui
-        .add_enabled(ready, theme::primary_button("Generate preview"))
+        .add_enabled(ready, theme::primary_button(tr("Generate preview")))
         .clicked()
     {
         start(d, ui.ctx().clone());
@@ -221,7 +222,7 @@ fn form(d: &mut PcbDialog, ui: &mut Ui) {
     if d.task.is_some() {
         ui.horizontal(|ui| {
             ui.spinner();
-            ui.label("Working out the laser paths…");
+            ui.label(tr("Working out the laser paths…"));
         });
     }
     if let Some(e) = &d.error {
@@ -230,8 +231,8 @@ fn form(d: &mut PcbDialog, ui: &mut Ui) {
     ui.add_space(6.0);
     ui.label(
         RichText::new(
-            "Diode lasers can't remove copper. Spray the board with thin matte paint, let the laser \
-             remove it where copper must go, then etch.",
+            tr("Diode lasers can't remove copper. Spray the board with thin matte paint, let the laser \
+             remove it where copper must go, then etch."),
         )
         .color(theme::muted())
         .size(12.0),
@@ -422,5 +423,5 @@ fn add_to_design(app: &mut App) {
     app.touched();
     app.canvas.fit_requested = true;
     let _ = board.area();
-    app.info("PCB added: check the layers, then Prepare.");
+    app.info(tr("PCB added: check the layers, then Prepare."));
 }
