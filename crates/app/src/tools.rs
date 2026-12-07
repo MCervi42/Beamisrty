@@ -41,11 +41,7 @@ impl ToolDialog {
     /// Material grid centred on the chosen material's engrave preset.
     pub fn grid(app: &App) -> Self {
         let mut p = testgen::GridParams::default();
-        let watts = app.settings.profile().laser_watts;
-        if let Some(s) = app
-            .material()
-            .and_then(|m| m.settings_for(Operation::Engrave, watts, app.thickness()))
-        {
+        if let Some(s) = app.material().and_then(|m| m.settings(Operation::Engrave)) {
             p.speed_min = (s.speed_mm_min * 0.5).round();
             p.speed_max = (s.speed_mm_min * 1.5).round();
             p.power_min = (s.power_pct * 0.5).round().max(5.0);

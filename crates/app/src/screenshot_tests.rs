@@ -98,7 +98,21 @@ fn sample(app: &mut App) {
     if let Some(l) = app.doc.layer_mut(fill) {
         l.mode = LayerMode::Fill;
     }
-    let ply = materials::find("plywood-basswood").unwrap();
+    let ply = materials::UserMaterial {
+        name: "Basswood plywood 3 mm".into(),
+        notes: "Air assist on. Tested 08.12.".into(),
+        ..Default::default()
+    };
+    let slate = materials::UserMaterial {
+        name: "Slate coaster".into(),
+        thickness_mm: 5.0,
+        cut: materials::OpSettings {
+            enabled: false,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    app.settings.materials = vec![ply.clone(), slate];
     app.apply_material(&ply, 3.0);
     if let Some(l) = app.doc.layer_mut(fill) {
         l.settings.interval_mm = 2.0;
@@ -177,6 +191,17 @@ fn screenshots() {
         app.wizard = Some(w);
     });
     shoot("2-material", |app| app.phase = Phase::Material);
+    shoot("2b-material-editor", |app| {
+        app.phase = Phase::Material;
+        app.material_edit = Some((app.settings.materials[0].clone(), false));
+    });
+    shoot("3b-design-material-modified", |app| {
+        app.phase = Phase::Design;
+        app.selection.clear();
+        if let Some(d) = app.material_draft.as_mut() {
+            d.engrave.speed_mm_min = 2400.0;
+        }
+    });
     shoot("3-design", |app| {
         app.phase = Phase::Design;
         app.tool = Tool::Select;

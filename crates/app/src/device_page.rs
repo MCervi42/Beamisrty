@@ -107,6 +107,13 @@ fn page(app: &mut App, ui: &mut Ui) {
                     controls::head_card(app, ui);
                     ui.add_space(10.0);
                 }
+                if let openlaser_core::Connection::Moonraker { url } = prof.connection.clone() {
+                    theme::card().show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        crate::backups::panel(app, ui, &url);
+                    });
+                    ui.add_space(10.0);
+                }
                 if prof.firmware == Firmware::Klipper {
                     theme::section_label(ui, tr("Temperatures"));
                     temperatures(app, ui);

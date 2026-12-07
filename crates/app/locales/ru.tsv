@@ -533,3 +533,74 @@ What's new	Что нового
 You have the latest version.	У вас последняя версия.
 printer.cfg will include openlaser-mode.cfg, which switches between printer mode and laser mode. The printer starts in printer mode.	printer.cfg будет подключать openlaser-mode.cfg, который переключает режим печати и режим лазера. Принтер начинает в режиме печати.
 unknown (not connected)	неизвестно (нет подключения)
++ Create new	+ Создать
+A copy to start a similar material from	Копия, чтобы начать похожий материал
+Apply to all layers	Применить ко всем слоям
+Config backups	Резервные копии конфигурации
+Could not import: {}	Не удалось импортировать: {}
+Could not write the file: {}	Не удалось записать файл: {}
+Create your first one with + Create new. Tip: Tools › Material test grid helps find the right power and speed.	Создайте первый кнопкой «+ Создать». Совет: Инструменты › Тестовая сетка материала помогает подобрать мощность и скорость.
+Cut	Резка
+Deleted {}	Удалено: {}
+Distance between fill lines	Расстояние между линиями заливки
+Edit material	Изменить материал
+Edit…	Изменить…
+Engrave	Гравировка
+Export…	Экспорт…
+Fill layers engrave, line layers cut (or score)	Слои заливки — гравировка, линии — резка (или надрез)
+Give it a name first	Сначала укажите название
+Imported {} materials	Импортировано материалов: {}
+In use	Используется
+Install in laser mode	Установить в режиме лазера
+Interval	Шаг
+Keep the original as it was and save these settings as a new material	Оставить исходный как есть и сохранить эти настройки как новый материал
+Klipper stopped because a temperature sensor reads out of range (usually an unplugged thermistor), not because of the laser config. If the laser head replaces the print head, go back and tick Swappable head.	Klipper остановился, потому что датчик температуры вне диапазона (обычно отключён термистор), а не из-за конфигурации лазера. Если лазерная голова ставится вместо печатающей, вернитесь и отметьте «Сменная голова».
+Laser head	Лазерная голова
+Material thickness for this job	Толщина материала для этой работы
+Materials exported	Материалы экспортированы
+Modified	Изменено
+New material	Новый материал
+No OpenLaser backups on this printer.	На этом принтере нет резервных копий OpenLaser.
+No material	Без материала
+No materials yet	Материалов пока нет
+No materials yet. Create one to reuse your settings.	Материалов пока нет. Создайте материал, чтобы повторно использовать настройки.
+None (set layers by hand)	Нет (слои вручную)
+Notes	Заметки
+OpenLaser copies every config file before changing it. Restoring puts all files of that moment back and restarts Klipper.	OpenLaser копирует каждый файл конфигурации перед изменением. Восстановление возвращает все файлы того момента и перезапускает Klipper.
+OpenLaser installs straight into the matching mode. With the wrong one, Klipper can't read the hotend temperature and stops (ADC out of range).	OpenLaser сразу устанавливает подходящий режим. При неверном выборе Klipper не сможет прочитать температуру хотэнда и остановится (ADC out of range).
+OpenLaser materials	Материалы OpenLaser
+Print head	Печатающая голова
+Restore	Восстановить
+Restored, but Klipper is {}: {}	Восстановлено, но Klipper в состоянии {}: {}
+Restored. Klipper is ready.	Восстановлено. Klipper готов.
+Revert	Отменить изменения
+Save	Сохранить
+Save all your materials to a file, to back them up or share them	Сохранить все материалы в файл для резервной копии или обмена
+Save as new…	Сохранить как новый…
+Save these settings to the material	Сохранить эти настройки в материал
+Save this layer's settings to the material	Сохранить настройки слоя в материал
+Save this layer's settings to the material as:	Сохранить настройки слоя в материал как:
+Saved {}	Сохранено: {}
+Score	Надрез
+Set each layer by hand	Задавать каждый слой вручную
+Show backups	Показать резервные копии
+Supplier, lens, air assist, results…	Поставщик, линза, обдув, результаты…
+The configuration is fine: Klipper stopped because it can't read the hotend temperature. That happens in printer mode while the laser head is fitted. Install in laser mode instead:	Конфигурация в порядке: Klipper остановился, потому что не может прочитать температуру хотэнда. Так бывает в режиме печати, когда стоит лазерная голова. Установите в режиме лазера:
+Thickness for this job	Толщина для этой работы
+This project's material isn't in your library.	Материала этого проекта нет в вашей библиотеке.
+Untick if this material can't be used for this	Снимите отметку, если этот материал для этого не подходит
+Use {}'s {} settings for this layer	Использовать настройки «{}» для {} на этом слое
+Usual thickness. Can be changed for each job; the focus height follows it.	Обычная толщина. Можно менять для каждой работы; высота фокуса следует за ней.
+Which head is fitted right now?	Какая голова установлена сейчас?
+Working…	Выполняется…
+Yes, restore	Да, восстановить
+Your materials, with the settings you found for them. Create one for each material (and thickness) you use. Choosing one fills in every layer; you can still change each layer in Design.	Ваши материалы с найденными вами настройками. Создайте материал для каждого материала (и толщины), с которым работаете. Выбор материала заполняет все слои; каждый слой можно изменить в «Макете».
+e.g. Birch plywood 3 mm	напр. Фанера берёзовая 3 мм
+just now	только что
+printer.cfg will include openlaser-mode.cfg (added at its end), which switches between printer mode and laser mode.	printer.cfg будет подключать openlaser-mode.cfg (в конце файла), который переключает режим печати и режим лазера.
+{} (copy)	{} (копия)
+{} days ago	{} дн. назад
+{} h ago	{} ч назад
+{} has no {} settings	У «{}» нет настроек для {}
+{} min ago	{} мин назад
+Newest first. The oldest one is your config from before OpenLaser changed anything.	Сначала новые. Самая старая — ваша конфигурация до любых изменений OpenLaser.

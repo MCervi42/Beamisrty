@@ -410,6 +410,9 @@ fn hermit_crab() -> Value {
     v["heater_fan nozzle_cooling_fan"] = json!({"pin": "PC6"});
     v["tmc2209 extruder"] = json!({"uart_pin": "PF9"});
     v["controller_fan electronics"] = json!({"pin": "PD12", "heater": "heater_bed"});
+    // Klipper reports defaults too: this one watches the extruder.
+    v["controller_fan hotend_board"] =
+        json!({"pin": "PD13", "heater": "extruder", "stepper": "stepper_x, extruder"});
     v
 }
 

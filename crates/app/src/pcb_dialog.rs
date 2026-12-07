@@ -7,7 +7,7 @@ use std::sync::mpsc::{channel, Receiver};
 
 use egui::{pos2, vec2, Color32, DragValue, RichText, Sense, Shape, Stroke, Ui};
 use kurbo::{Affine, BezPath, PathEl};
-use openlaser_core::{materials, LayerMode, MaterialChoice, PALETTE};
+use openlaser_core::{LayerMode, PALETTE};
 use openlaser_pcb::{PcbFiles, PcbResult, PcbSettings, Process};
 
 use crate::app::App;
@@ -348,18 +348,9 @@ fn add_to_design(app: &mut App) {
 
     // Place the board 10 mm in from the origin.
     let place = Affine::translate((10.0, 10.0));
-    let watts = app.settings.profile().laser_watts;
-    let mat = materials::find("pcb-paint");
-    if app.doc.material.is_none() {
-        if let Some(m) = &mat {
-            app.doc.material = Some(MaterialChoice {
-                id: m.id.into(),
-                name: m.name.into(),
-                thickness_mm: m.thickness_mm,
-            });
-        }
-    }
-    let t = app.thickness();
+    // The chosen material's settings, if it has them; otherwise the layers
+    // keep their defaults for the user to set.
+    let mat = app.material();
     let mut new_ids = Vec::new();
     let mut add_layer = |app: &mut App,
                          color: [u8; 3],
@@ -373,7 +364,7 @@ fn add_to_design(app: &mut App) {
             l.name = name.into();
             l.mode = mode;
             l.enabled = enabled;
-            if let Some(s) = mat.as_ref().and_then(|m| m.settings_for(op, watts, t)) {
+            if let Some(s) = mat.as_ref().and_then(|m| m.settings(op)) {
                 l.settings = s;
             }
             l.settings.interval_mm = (spot * 0.85).max(0.02);

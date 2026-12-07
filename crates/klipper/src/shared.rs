@@ -81,9 +81,19 @@ pub struct HeadPlan {
     pub off: Vec<String>,
     /// (section, pin): a laser pin used by something that can't be turned off.
     pub blocked: Vec<(String, String)>,
-    /// Sections that mention a turned-off section in a list the user must
-    /// edit by hand (e.g. a controller fan watching several heaters).
-    pub mentions: Vec<String>,
+    /// Lists in other sections that name a turned-off section, e.g. a
+    /// controller fan watching the extruder. Laser mode overrides them with
+    /// what's left (see [`overrides`]).
+    pub mentions: Vec<Mention>,
+}
+
+/// A list option that names turned-off sections.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Mention {
+    pub section: String,
+    pub key: String,
+    /// The list without the turned-off names (may be empty).
+    pub remaining: Vec<String>,
 }
 
 /// Works out which sections laser mode turns off: the ones using a laser
@@ -142,21 +152,69 @@ pub fn head_plan(setup: &KlipperSetup, facts: &PrinterFacts) -> HeadPlan {
             break;
         }
     }
-    // Lists that mention a turned-off heater need a hand edit.
+    // Lists that name a turned-off heater or stepper. Klipper's
+    // configfile.settings includes defaults, so a [controller_fan] that
+    // watches the extruder by default shows up here too.
     for (name, opts) in &facts.sections {
-        if off.contains(name) {
+        if off.contains(name) || name.contains("openlaser") {
             continue;
         }
         for key in ["heater", "heaters", "stepper"] {
             if let Some(v) = opts.get(key) {
-                if v.split(',').any(|x| off.contains(x.trim())) {
-                    plan.mentions.push(name.clone());
+                let items: Vec<String> = v
+                    .split(',')
+                    .map(|x| x.trim().to_string())
+                    .filter(|x| !x.is_empty())
+                    .collect();
+                if items.iter().any(|x| off.contains(x)) {
+                    plan.mentions.push(Mention {
+                        section: name.clone(),
+                        key: key.to_string(),
+                        remaining: items.into_iter().filter(|x| !off.contains(x)).collect(),
+                    });
                 }
             }
         }
     }
     plan.off = off.into_iter().collect();
     plan
+}
+
+/// Config lines for laser mode that take turned-off names out of other
+/// sections' lists. They work because the mode file is included at the end
+/// of printer.cfg, after the user's own sections.
+pub fn overrides(plan: &HeadPlan) -> String {
+    let mut out = String::new();
+    for m in &plan.mentions {
+        out.push_str(&format!(
+            "# Laser mode: [{}] no longer watches what's turned off.\n[{}]\n{}: {}\n\n",
+            m.section,
+            m.section,
+            m.key,
+            m.remaining.join(", ")
+        ));
+    }
+    out
+}
+
+/// Puts `line` at the end of a config, before the SAVE_CONFIG block.
+fn insert_at_end(cfg: &str, line: &str) -> String {
+    let (main, autosave) = match cfg.find(AUTOSAVE_MARK) {
+        Some(i) => cfg.split_at(i),
+        None => (cfg, ""),
+    };
+    let mut out = main.trim_end().to_string();
+    if !out.is_empty() {
+        out.push_str("\n\n");
+    }
+    out.push_str("# Added by OpenLaser: printer mode / laser mode. Keep it last.\n");
+    out.push_str(line);
+    out.push('\n');
+    if !autosave.is_empty() {
+        out.push('\n');
+        out.push_str(autosave);
+    }
+    out
 }
 
 fn normalize_section(header: &str) -> String {
@@ -244,28 +302,31 @@ pub fn has_mode_include(printer_cfg: &str) -> bool {
     })
 }
 
-/// Makes printer.cfg include the mode file instead of `openlaser.cfg`
-/// directly (an earlier normal install may have added that).
+/// Makes printer.cfg include the mode file at its end (after the user's
+/// sections, so laser-mode settings win), instead of `openlaser.cfg`
+/// directly. Moves an include that's somewhere else.
 pub fn use_mode_include(printer_cfg: &str) -> String {
-    let mut out = String::with_capacity(printer_cfg.len() + 64);
-    let mut have = has_mode_include(printer_cfg);
+    let mut kept = String::with_capacity(printer_cfg.len() + 64);
+    let mut skip_comment = false;
     for line in printer_cfg.split_inclusive('\n') {
         let code = line.split('#').next().unwrap_or("").trim();
-        if code.eq_ignore_ascii_case(crate::INCLUDE_LINE) {
-            if !have {
-                out.push_str(MODE_INCLUDE_LINE);
-                out.push('\n');
-                have = true;
-            }
+        if line.starts_with("# Added by OpenLaser: printer mode / laser mode") {
+            skip_comment = true;
             continue;
         }
-        out.push_str(line);
+        if code.eq_ignore_ascii_case(crate::INCLUDE_LINE)
+            || code.eq_ignore_ascii_case(MODE_INCLUDE_LINE)
+        {
+            skip_comment = false;
+            continue;
+        }
+        if skip_comment && line.trim().is_empty() {
+            continue;
+        }
+        skip_comment = false;
+        kept.push_str(line);
     }
-    if have {
-        return out;
-    }
-    // Same placement as the normal include: before the first section.
-    crate::add_include(&out).replacen(crate::INCLUDE_LINE, MODE_INCLUDE_LINE, 1)
+    insert_at_end(&kept, MODE_INCLUDE_LINE)
 }
 
 /// `[include …]` patterns in a file, relative to that file's folder.
@@ -422,9 +483,19 @@ pin: PA8
         let out = use_mode_include(cfg);
         assert!(has_mode_include(&out));
         assert!(!out.contains("[include openlaser.cfg]"), "{out}");
-        let fresh = use_mode_include("[printer]\nkinematics: corexy\n");
-        assert!(fresh.starts_with(MODE_INCLUDE_LINE), "{fresh}");
-        assert_eq!(use_mode_include(&fresh), fresh);
+        assert!(
+            out.trim_end().ends_with(MODE_INCLUDE_LINE),
+            "at the end: {out}"
+        );
+        // Before the SAVE_CONFIG block, and moved there from the top.
+        let out = use_mode_include(&format!("{MODE_INCLUDE_LINE}\n{PRINTER}"));
+        let inc = out.find(MODE_INCLUDE_LINE).unwrap();
+        assert!(
+            inc > out.find("[fan]").unwrap() && inc < out.find("#*# <---").unwrap(),
+            "{out}"
+        );
+        assert_eq!(out.matches(MODE_INCLUDE_LINE).count(), 1);
+        assert_eq!(use_mode_include(&out), out, "stable");
     }
 
     #[test]

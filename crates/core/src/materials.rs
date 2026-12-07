@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Built-in material library with starting-point settings.
-//!
-//! The numbers are starting points for diode lasers, measured against a
-//! 10 W optical-output reference and scaled by the machine's power. Every
-//! laser, lens and batch of material differs: run a test grid before relying
-//! on them.
+//! Materials: the user's own, with their own settings for cutting,
+//! scoring and engraving. OpenLaser ships none: every laser, lens and batch
+//! of material differs, so settings come from the user's own tests.
 
 use serde::{Deserialize, Serialize};
 
@@ -41,202 +38,172 @@ impl Operation {
     }
 }
 
-/// Settings for one operation at the reference power and thickness.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Preset {
-    pub op: Operation,
-    pub speed_mm_min: f64,
+/// Settings for one operation of a material.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OpSettings {
+    /// This material can be used for this operation.
+    pub enabled: bool,
     pub power_pct: f64,
+    pub speed_mm_min: f64,
     pub passes: u32,
+    /// Line interval for fills, mm.
     pub interval_mm: f64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Material {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub category: &'static str,
-    pub thickness_mm: f64,
-    /// Operations this material supports. A missing operation means a
-    /// diode laser can't do it (for example cutting clear acrylic).
-    pub presets: Vec<Preset>,
-    pub note: &'static str,
-}
-
-/// Laser power the presets were written for, in watts of optical output.
-pub const REFERENCE_WATTS: f64 = 10.0;
-
-const fn p(op: Operation, speed: f64, power: f64, passes: u32, interval: f64) -> Preset {
-    Preset {
-        op,
-        speed_mm_min: speed,
-        power_pct: power,
-        passes,
-        interval_mm: interval,
-    }
-}
-
-use Operation::{Cut, Engrave, Score};
-
-/// The built-in library.
-pub fn library() -> Vec<Material> {
-    vec![
-        Material {
-            id: "plywood-basswood",
-            name: "Basswood plywood",
-            category: "Wood",
-            thickness_mm: 3.0,
-            presets: vec![
-                p(Cut, 300.0, 100.0, 2, 0.1),
-                p(Score, 1500.0, 40.0, 1, 0.1),
-                p(Engrave, 3000.0, 30.0, 1, 0.1),
-            ],
-            note: "Use air assist when cutting to keep edges clean.",
-        },
-        Material {
-            id: "mdf",
-            name: "MDF",
-            category: "Wood",
-            thickness_mm: 3.0,
-            presets: vec![
-                p(Cut, 200.0, 100.0, 3, 0.1),
-                p(Score, 1200.0, 45.0, 1, 0.1),
-                p(Engrave, 2500.0, 35.0, 1, 0.1),
-            ],
-            note: "MDF smokes a lot. Good ventilation is essential.",
-        },
-        Material {
-            id: "hardwood",
-            name: "Hardwood (oak, walnut)",
-            category: "Wood",
-            thickness_mm: 5.0,
-            presets: vec![
-                p(Score, 1200.0, 50.0, 1, 0.1),
-                p(Engrave, 2500.0, 40.0, 1, 0.1),
-            ],
-            note: "Engrave only: solid hardwood is too thick to cut with a diode.",
-        },
-        Material {
-            id: "cardboard",
-            name: "Cardboard",
-            category: "Paper",
-            thickness_mm: 2.0,
-            presets: vec![
-                p(Cut, 800.0, 80.0, 1, 0.1),
-                p(Score, 3000.0, 20.0, 1, 0.1),
-                p(Engrave, 4000.0, 15.0, 1, 0.15),
-            ],
-            note: "Catches fire easily. Never leave it unattended.",
-        },
-        Material {
-            id: "paper",
-            name: "Paper and card stock",
-            category: "Paper",
-            thickness_mm: 0.3,
-            presets: vec![
-                p(Cut, 1500.0, 30.0, 1, 0.1),
-                p(Score, 4000.0, 10.0, 1, 0.1),
-                p(Engrave, 5000.0, 8.0, 1, 0.15),
-            ],
-            note: "Hold it flat with magnets or a honeycomb bed.",
-        },
-        Material {
-            id: "acrylic-black",
-            name: "Acrylic, black or dark",
-            category: "Plastic",
-            thickness_mm: 3.0,
-            presets: vec![
-                p(Cut, 200.0, 100.0, 4, 0.1),
-                p(Engrave, 2500.0, 40.0, 1, 0.1),
-            ],
-            note: "Blue diode light passes through clear and blue acrylic: those can't be cut.",
-        },
-        Material {
-            id: "leather",
-            name: "Leather (vegetable-tanned)",
-            category: "Fabric",
-            thickness_mm: 2.0,
-            presets: vec![
-                p(Cut, 400.0, 100.0, 2, 0.1),
-                p(Score, 2000.0, 25.0, 1, 0.1),
-                p(Engrave, 3000.0, 25.0, 1, 0.1),
-            ],
-            note: "Never laser chrome-tanned leather or anything with PVC: the fumes are toxic.",
-        },
-        Material {
-            id: "felt",
-            name: "Felt (wool or polyester)",
-            category: "Fabric",
-            thickness_mm: 2.0,
-            presets: vec![
-                p(Cut, 900.0, 70.0, 1, 0.1),
-                p(Engrave, 4000.0, 15.0, 1, 0.15),
-            ],
-            note: "Polyester melts at the edge, which seals it.",
-        },
-        Material {
-            id: "slate",
-            name: "Slate",
-            category: "Stone and metal",
-            thickness_mm: 5.0,
-            presets: vec![p(Engrave, 2000.0, 40.0, 1, 0.1)],
-            note: "Engraving turns slate light grey. Wipe the dust off afterwards.",
-        },
-        Material {
-            id: "pcb-paint",
-            name: "PCB with paint resist",
-            category: "PCB",
-            thickness_mm: 1.6,
-            presets: vec![p(Score, 1200.0, 40.0, 1, 0.1), p(Engrave, 1500.0, 50.0, 2, 0.07)],
-            note: "Copper board sprayed with thin matte paint. The laser removes the paint, then you etch. Use PCB mode in Design.",
-        },
-        Material {
-            id: "anodized-aluminium",
-            name: "Anodized aluminium",
-            category: "Stone and metal",
-            thickness_mm: 1.0,
-            presets: vec![p(Engrave, 1500.0, 80.0, 1, 0.08)],
-            note: "Removes the anodized colour. Bare metal needs a fiber laser.",
-        },
-    ]
-}
-
-pub fn find(id: &str) -> Option<Material> {
-    library().into_iter().find(|m| m.id == id)
-}
-
-impl Material {
-    pub fn preset(&self, op: Operation) -> Option<Preset> {
-        self.presets.iter().copied().find(|p| p.op == op)
-    }
-
-    /// Starting-point settings for this material on a laser of `watts`
-    /// optical output, for material `thickness_mm` thick.
-    ///
-    /// Speed scales with power. For cuts, extra thickness adds passes.
-    pub fn settings_for(
-        &self,
-        op: Operation,
-        watts: f64,
-        thickness_mm: f64,
-    ) -> Option<CutSettings> {
-        let p = self.preset(op)?;
-        let power_ratio = (watts / REFERENCE_WATTS).clamp(0.2, 4.0);
-        let mut passes = p.passes;
-        if op == Operation::Cut && self.thickness_mm > 0.0 {
-            let t = (thickness_mm / self.thickness_mm).max(0.1);
-            passes = ((p.passes as f64) * t).ceil().max(1.0) as u32;
+impl Default for OpSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            power_pct: 50.0,
+            speed_mm_min: 1000.0,
+            passes: 1,
+            interval_mm: 0.1,
         }
-        Some(
-            CutSettings {
-                speed_mm_min: (p.speed_mm_min * power_ratio).round().clamp(50.0, 12_000.0),
-                power_pct: p.power_pct,
-                passes,
-                interval_mm: p.interval_mm,
-            }
-            .sanitized(),
-        )
     }
+}
+
+impl OpSettings {
+    pub fn cut_settings(&self) -> CutSettings {
+        CutSettings {
+            speed_mm_min: self.speed_mm_min,
+            power_pct: self.power_pct,
+            passes: self.passes,
+            interval_mm: self.interval_mm,
+        }
+        .sanitized()
+    }
+
+    pub fn from_cut(c: &CutSettings) -> Self {
+        Self {
+            enabled: true,
+            power_pct: c.power_pct,
+            speed_mm_min: c.speed_mm_min,
+            passes: c.passes,
+            interval_mm: c.interval_mm,
+        }
+    }
+}
+
+/// A material the user made, with their own settings: there are no
+/// built-in presets, because every laser, lens and batch differs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UserMaterial {
+    /// Unique and stable, so projects can refer to it.
+    pub id: String,
+    pub name: String,
+    /// Usual thickness, mm (can be changed per job).
+    pub thickness_mm: f64,
+    pub notes: String,
+    pub cut: OpSettings,
+    pub score: OpSettings,
+    pub engrave: OpSettings,
+}
+
+impl Default for UserMaterial {
+    fn default() -> Self {
+        Self {
+            id: new_id(),
+            name: String::new(),
+            thickness_mm: 3.0,
+            notes: String::new(),
+            cut: OpSettings {
+                enabled: true,
+                power_pct: 100.0,
+                speed_mm_min: 300.0,
+                passes: 2,
+                interval_mm: 0.1,
+            },
+            score: OpSettings {
+                enabled: true,
+                power_pct: 40.0,
+                speed_mm_min: 1500.0,
+                passes: 1,
+                interval_mm: 0.1,
+            },
+            engrave: OpSettings {
+                enabled: true,
+                power_pct: 40.0,
+                speed_mm_min: 3000.0,
+                passes: 1,
+                interval_mm: 0.1,
+            },
+        }
+    }
+}
+
+impl UserMaterial {
+    pub fn op(&self, op: Operation) -> &OpSettings {
+        match op {
+            Operation::Cut => &self.cut,
+            Operation::Score => &self.score,
+            Operation::Engrave => &self.engrave,
+        }
+    }
+
+    pub fn op_mut(&mut self, op: Operation) -> &mut OpSettings {
+        match op {
+            Operation::Cut => &mut self.cut,
+            Operation::Score => &mut self.score,
+            Operation::Engrave => &mut self.engrave,
+        }
+    }
+
+    /// Layer settings for `op`, if the material has that operation.
+    pub fn settings(&self, op: Operation) -> Option<CutSettings> {
+        let o = self.op(op);
+        o.enabled.then(|| o.cut_settings())
+    }
+}
+
+/// A new unique id.
+pub fn new_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as u64);
+    format!("m{:x}{:x}", t, N.fetch_add(1, Ordering::Relaxed))
+}
+
+/// What a materials file looks like (for sharing and backups).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MaterialFile {
+    pub format: String,
+    pub version: u32,
+    pub materials: Vec<UserMaterial>,
+}
+
+const FORMAT: &str = "openlaser-materials";
+
+/// Materials as a file to save or share.
+pub fn export(materials: &[UserMaterial]) -> String {
+    serde_json::to_string_pretty(&MaterialFile {
+        format: FORMAT.into(),
+        version: 1,
+        materials: materials.to_vec(),
+    })
+    .expect("materials serialize")
+}
+
+/// Reads a materials file. Materials whose id is already in `existing` get a
+/// new id, so importing never overwrites.
+pub fn import(text: &str, existing: &[UserMaterial]) -> Result<Vec<UserMaterial>, String> {
+    let f: MaterialFile =
+        serde_json::from_str(text).map_err(|e| format!("not an OpenLaser materials file ({e})"))?;
+    if f.format != FORMAT {
+        return Err("not an OpenLaser materials file".into());
+    }
+    Ok(f.materials
+        .into_iter()
+        .map(|mut m| {
+            if m.id.is_empty() || existing.iter().any(|e| e.id == m.id) {
+                m.id = new_id();
+            }
+            m
+        })
+        .collect())
 }
 
 /// The material chosen for a project.
@@ -253,36 +220,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ids_are_unique_and_every_material_has_presets() {
-        let lib = library();
-        let mut ids: Vec<_> = lib.iter().map(|m| m.id).collect();
-        ids.sort();
-        ids.dedup();
-        assert_eq!(ids.len(), lib.len());
-        assert!(lib.iter().all(|m| !m.presets.is_empty()));
+    fn disabled_operations_have_no_settings() {
+        let mut m = UserMaterial {
+            name: "Birch ply".into(),
+            ..Default::default()
+        };
+        assert!(m.settings(Operation::Cut).is_some());
+        m.cut.enabled = false;
+        assert!(m.settings(Operation::Cut).is_none());
+        m.engrave.speed_mm_min = 2500.0;
+        assert_eq!(m.settings(Operation::Engrave).unwrap().speed_mm_min, 2500.0);
     }
 
     #[test]
-    fn speed_scales_with_power() {
-        let ply = find("plywood-basswood").unwrap();
-        let at10 = ply.settings_for(Operation::Engrave, 10.0, 3.0).unwrap();
-        let at20 = ply.settings_for(Operation::Engrave, 20.0, 3.0).unwrap();
-        assert_eq!(at20.speed_mm_min, at10.speed_mm_min * 2.0);
-        assert_eq!(at20.power_pct, at10.power_pct);
-    }
-
-    #[test]
-    fn thicker_material_needs_more_cut_passes() {
-        let ply = find("plywood-basswood").unwrap();
-        let thin = ply.settings_for(Operation::Cut, 10.0, 3.0).unwrap();
-        let thick = ply.settings_for(Operation::Cut, 10.0, 6.0).unwrap();
-        assert_eq!(thin.passes, 2);
-        assert_eq!(thick.passes, 4);
-    }
-
-    #[test]
-    fn unsupported_operations_return_none() {
-        let slate = find("slate").unwrap();
-        assert!(slate.settings_for(Operation::Cut, 10.0, 5.0).is_none());
+    fn export_import_round_trip_without_overwriting() {
+        let a = UserMaterial {
+            name: "Slate".into(),
+            ..Default::default()
+        };
+        let text = export(std::slice::from_ref(&a));
+        let fresh = import(&text, &[]).unwrap();
+        assert_eq!(fresh, vec![a.clone()]);
+        let again = import(&text, std::slice::from_ref(&a)).unwrap();
+        assert_ne!(again[0].id, a.id, "a second import gets its own id");
+        assert_eq!(again[0].name, "Slate");
+        assert!(import("{}", &[]).is_err());
+        assert!(new_id() != new_id());
     }
 }

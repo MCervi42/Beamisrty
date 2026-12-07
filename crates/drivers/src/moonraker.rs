@@ -20,6 +20,8 @@ pub struct Moonraker {
     sensors: Vec<String>,
     /// Macros to announce once after connecting.
     pending_macros: Option<Vec<String>>,
+    /// Klipper's own state (ready, startup, shutdown, error).
+    klippy: String,
 }
 
 impl Moonraker {
@@ -35,9 +37,26 @@ impl Moonraker {
             job_running: false,
             sensors: Vec::new(),
             pending_macros: None,
+            klippy: String::new(),
         };
         let info = m.get("/printer/info")?;
-        if let Ok(list) = m.get("/printer/objects/list") {
+        m.refresh_objects();
+        let r = &info["result"];
+        let state = r["state"].as_str().unwrap_or("unknown");
+        m.klippy = state.to_string();
+        let host = r["hostname"].as_str().unwrap_or("printer");
+        if state != "ready" {
+            let msg = r["state_message"].as_str().unwrap_or("");
+            m.last_state = state.to_string();
+            return Ok((m, format!("Klipper on {host} is {state}: {msg}")));
+        }
+        Ok((m, format!("Klipper ready on {host}")))
+    }
+
+    /// Reads the printer's sensors and macros again (after a restart they
+    /// can change: e.g. a swappable head's laser mode adds OpenLaser's).
+    fn refresh_objects(&mut self) {
+        if let Ok(list) = self.get("/printer/objects/list") {
             let objects: Vec<String> = list["result"]["objects"]
                 .as_array()
                 .map(|a| {
@@ -47,18 +66,9 @@ impl Moonraker {
                 })
                 .unwrap_or_default();
             let (sensors, macros) = classify_objects(&objects);
-            m.sensors = sensors;
-            m.pending_macros = Some(macros);
+            self.sensors = sensors;
+            self.pending_macros = Some(macros);
         }
-        let r = &info["result"];
-        let state = r["state"].as_str().unwrap_or("unknown");
-        let host = r["hostname"].as_str().unwrap_or("printer");
-        if state != "ready" {
-            let msg = r["state_message"].as_str().unwrap_or("");
-            m.last_state = state.to_string();
-            return Ok((m, format!("Klipper on {host} is {state}: {msg}")));
-        }
-        Ok((m, format!("Klipper ready on {host}")))
     }
 
     fn get(&mut self, path: &str) -> Result<Value> {
@@ -95,13 +105,45 @@ impl Machine for Moonraker {
         if let Some(macros) = self.pending_macros.take() {
             events.push(Event::Macros(macros));
         }
-        let mut query = String::from("/printer/objects/query?print_stats&toolhead&virtual_sdcard");
+        let mut query =
+            String::from("/printer/objects/query?webhooks&print_stats&toolhead&virtual_sdcard");
         for s in &self.sensors {
             query.push('&');
             query.push_str(&s.replace(' ', "%20"));
         }
         let v = self.get(&query)?;
         let st = &v["result"]["status"];
+        // Klipper itself: ready, or stopped (shutdown, config error, starting).
+        let klippy = st["webhooks"]["state"]
+            .as_str()
+            .unwrap_or("ready")
+            .to_string();
+        if klippy != self.klippy {
+            let msg = st["webhooks"]["state_message"]
+                .as_str()
+                .unwrap_or("")
+                .trim();
+            if klippy != "ready" && !msg.is_empty() {
+                events.push(Event::Error(format!("Klipper is {klippy}: {msg}")));
+            } else {
+                events.push(Event::Log(format!("Klipper is {klippy}")));
+            }
+            if klippy == "ready" {
+                // Back after a restart: objects and macros may have changed.
+                self.refresh_objects();
+                if let Some(macros) = self.pending_macros.take() {
+                    events.push(Event::Macros(macros));
+                }
+            }
+            self.klippy = klippy.clone();
+        }
+        if klippy != "ready" {
+            events.push(Event::Status(MachineStatus {
+                state: klippy,
+                ..Default::default()
+            }));
+            return Ok(());
+        }
         let state = st["print_stats"]["state"]
             .as_str()
             .unwrap_or("unknown")
