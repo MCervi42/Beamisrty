@@ -533,3 +533,74 @@ What's new	新功能
 You have the latest version.	你已经是最新版本。
 printer.cfg will include openlaser-mode.cfg, which switches between printer mode and laser mode. The printer starts in printer mode.	printer.cfg 将包含 openlaser-mode.cfg，用于在打印模式和激光模式之间切换。打印机从打印模式开始。
 unknown (not connected)	未知（未连接）
++ Create new	+ 新建
+A copy to start a similar material from	复制一份，用来创建相似的材料
+Apply to all layers	应用到所有图层
+Config backups	配置备份
+Could not import: {}	无法导入：{}
+Could not write the file: {}	无法写入文件：{}
+Create your first one with + Create new. Tip: Tools › Material test grid helps find the right power and speed.	点击“+ 新建”创建第一个材料。提示：工具 › 材料测试网格可帮助找到合适的功率和速度。
+Cut	切割
+Deleted {}	已删除 {}
+Distance between fill lines	填充线间距
+Edit material	编辑材料
+Edit…	编辑……
+Engrave	雕刻
+Export…	导出……
+Fill layers engrave, line layers cut (or score)	填充图层用雕刻，线条图层用切割（或划线）
+Give it a name first	请先填写名称
+Imported {} materials	已导入 {} 个材料
+In use	使用中
+Install in laser mode	以激光模式安装
+Interval	间距
+Keep the original as it was and save these settings as a new material	保留原材料不变，把这些设置另存为新材料
+Klipper stopped because a temperature sensor reads out of range (usually an unplugged thermistor), not because of the laser config. If the laser head replaces the print head, go back and tick Swappable head.	Klipper 停止是因为某个温度传感器读数超出范围（通常是热敏电阻未连接），与激光配置无关。如果激光头替换打印头，请返回并勾选“可换头”。
+Laser head	激光头
+Material thickness for this job	本次任务的材料厚度
+Materials exported	材料已导出
+Modified	已修改
+New material	新材料
+No OpenLaser backups on this printer.	这台打印机上没有 OpenLaser 的备份。
+No material	不使用材料
+No materials yet	还没有材料
+No materials yet. Create one to reuse your settings.	还没有材料。创建一个，以便重复使用你的设置。
+None (set layers by hand)	无（手动设置图层）
+Notes	备注
+OpenLaser copies every config file before changing it. Restoring puts all files of that moment back and restarts Klipper.	OpenLaser 在修改每个配置文件前都会先复制。恢复会把那一时刻的所有文件放回并重启 Klipper。
+OpenLaser installs straight into the matching mode. With the wrong one, Klipper can't read the hotend temperature and stops (ADC out of range).	OpenLaser 会直接安装到对应的模式。如果选错，Klipper 无法读取热端温度并会停止（ADC out of range）。
+OpenLaser materials	OpenLaser 材料
+Print head	打印头
+Restore	恢复
+Restored, but Klipper is {}: {}	已恢复，但 Klipper 处于 {}：{}
+Restored. Klipper is ready.	已恢复。Klipper 已就绪。
+Revert	还原
+Save	保存
+Save all your materials to a file, to back them up or share them	把所有材料保存到文件，用于备份或分享
+Save as new…	另存为新材料……
+Save these settings to the material	把这些设置保存到材料
+Save this layer's settings to the material	把此图层的设置保存到材料
+Save this layer's settings to the material as:	把此图层的设置保存到材料，作为：
+Saved {}	已保存 {}
+Score	划线
+Set each layer by hand	逐个手动设置图层
+Show backups	显示备份
+Supplier, lens, air assist, results…	供应商、镜头、气泵、效果……
+The configuration is fine: Klipper stopped because it can't read the hotend temperature. That happens in printer mode while the laser head is fitted. Install in laser mode instead:	配置没有问题：Klipper 停止是因为无法读取热端温度。在打印模式下装着激光头时会这样。请改用激光模式安装：
+Thickness for this job	本次任务的厚度
+This project's material isn't in your library.	此项目的材料不在你的材料库中。
+Untick if this material can't be used for this	如果此材料不能用于该操作，请取消勾选
+Use {}'s {} settings for this layer	此图层使用“{}”的{}设置
+Usual thickness. Can be changed for each job; the focus height follows it.	常用厚度。每个任务都可以修改；焦点高度会随之变化。
+Which head is fitted right now?	现在装的是哪个头？
+Working…	处理中……
+Yes, restore	是，恢复
+Your materials, with the settings you found for them. Create one for each material (and thickness) you use. Choosing one fills in every layer; you can still change each layer in Design.	你的材料，以及你找到的设置。为你使用的每种材料（和厚度）各建一个。选择材料会填好所有图层；之后仍可在设计中修改每个图层。
+e.g. Birch plywood 3 mm	例如 桦木胶合板 3 mm
+just now	刚刚
+printer.cfg will include openlaser-mode.cfg (added at its end), which switches between printer mode and laser mode.	printer.cfg 将包含 openlaser-mode.cfg（添加在文件末尾），用于在打印模式和激光模式之间切换。
+{} (copy)	{}（副本）
+{} days ago	{} 天前
+{} h ago	{} 小时前
+{} has no {} settings	“{}”没有{}设置
+{} min ago	{} 分钟前
+Newest first. The oldest one is your config from before OpenLaser changed anything.	最新的在前。最早的一个是 OpenLaser 修改任何内容之前的配置。

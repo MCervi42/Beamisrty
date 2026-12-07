@@ -24,8 +24,12 @@ More screens in [`docs/screens/`](docs/screens/).
   any error. Inverted (active-low) lasers are supported, and the laser's power
   supply can be switched by a spare board output (e.g. a heater output on the
   tool board) so it's only powered during jobs.
-- **Material library:** 11 materials with starting settings for Cut, Score and
-  Engrave, scaled to your laser's power and the material's thickness.
+- **Your materials:** no built-in presets: create each material with your
+  own settings for Cut, Score and Engrave (power, speed, passes, line
+  interval), its usual thickness and notes. Pick one and every layer is filled
+  in. In Design, a slicer-style material bar lets you change the settings
+  inline, then Save, Revert or Save as new; any layer's settings can be saved
+  back to the material. Import and export as `.olmat` files.
 - **Design canvas:** pan and zoom, select, move, scale, rotate, flip,
   duplicate, delete, undo/redo. Draw rectangles and ellipses. Import SVG, DXF
   and images (PNG, JPEG, BMP, GIF) from the menu or by dropping files on the
@@ -105,6 +109,22 @@ Making a release: push a version tag (`git tag v0.1.0 && git push origin v0.1.0`
 or create a release on GitHub's website with a new tag. GitHub Actions builds
 the files and attaches them. Tags with a dash (`v0.2.0-beta.1`) become
 pre-releases.
+
+## Klipper: if something goes wrong
+
+- **"ADC out of range" / "Sensor 'extruder' temperature … not in range"**:
+  Klipper can't read the hotend thermistor. With a swappable head this is
+  normal in printer mode while the laser head is fitted: switch to laser mode
+  (Device page, Head). The setup assistant asks which head is fitted and
+  installs straight into the matching mode.
+- **"Option 'serial' in section 'mcu' must be specified"**: `printer.cfg` lost
+  its `[mcu]` section, usually because it was replaced by another file.
+  `openlaser.cfg` only *adds* the laser; never use it instead of `printer.cfg`.
+- **Restoring**: OpenLaser backs up every config file before changing it
+  (`<file>.openlaser-backup-<time>`). The setup assistant (when Klipper can't
+  load its config) and the Device page list these backups: Restore puts all
+  files of that moment back and restarts Klipper. The oldest one is your config
+  from before OpenLaser changed anything.
 
 ## Build and run
 

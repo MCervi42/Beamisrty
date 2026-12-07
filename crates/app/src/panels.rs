@@ -339,6 +339,8 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
         .map(|(id, l)| (id, l.clone()))
         .collect();
 
+    crate::materials_ui::design_bar(app, ui);
+    ui.add_space(8.0);
     theme::section_label(ui, tr("Layers"));
     if layers.is_empty() {
         theme::card().show(ui, |ui| {
@@ -446,6 +448,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
             let mut l = layer.clone();
             let mut move_dir = None;
             let mut preset_op = None;
+            let mut to_material = None;
             let mut show_result = app.show_image_result;
             theme::card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -466,35 +469,40 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         ui.end_row();
 
                         if let Some(m) = app.material() {
-                            ui.label(tr("Preset"));
+                            ui.label(tr("Material"));
                             ui.horizontal(|ui| {
                                 for op in openlaser_core::Operation::ALL {
-                                    let ok = m.preset(op).is_some();
-                                    let tip = if ok {
-                                        format!(
-                                            "Starting settings to {} {}",
-                                            op.label().to_lowercase(),
-                                            m.name
-                                        )
-                                    } else {
-                                        format!(
-                                            "{} can't be {}d with a diode laser",
-                                            m.name,
-                                            op.label().to_lowercase()
-                                        )
-                                    };
+                                    let ok = m.settings(op).is_some();
                                     if ui
-                                        .add_enabled(ok, egui::Button::new(op.label()).small())
-                                        .on_hover_text(tip)
-                                        .on_disabled_hover_text(format!(
-                                            "Not possible on {}",
-                                            m.name
+                                        .add_enabled(ok, egui::Button::new(tr(op.label())).small())
+                                        .on_hover_text(crate::i18n::tf(
+                                            "Use {}'s {} settings for this layer",
+                                            &[&m.name, &tr(op.label())],
+                                        ))
+                                        .on_disabled_hover_text(crate::i18n::tf(
+                                            "{} has no {} settings",
+                                            &[&m.name, &tr(op.label())],
                                         ))
                                         .clicked()
                                     {
                                         preset_op = Some(op);
                                     }
                                 }
+                                ui.menu_button("›", |ui| {
+                                    ui.label(
+                                        RichText::new(tr("Save this layer's settings to the material as:"))
+                                            .color(theme::muted())
+                                            .size(12.0),
+                                    );
+                                    for op in openlaser_core::Operation::ALL {
+                                        if ui.button(tr(op.label())).clicked() {
+                                            to_material = Some(op);
+                                            ui.close();
+                                        }
+                                    }
+                                })
+                                .response
+                                .on_hover_text(tr("Save this layer's settings to the material"));
                             });
                             ui.end_row();
                         }
@@ -731,6 +739,9 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
             }
             if let Some(op) = preset_op {
                 app.apply_operation(id, op);
+            }
+            if let Some(op) = to_material {
+                app.layer_to_material(id, op);
             }
             if let Some(up) = move_dir {
                 app.checkpoint();

@@ -4,12 +4,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // no console window on Windows
 
 mod app;
+mod backups;
 mod canvas;
 mod controls;
 mod device_page;
 mod fonts;
 mod i18n;
 mod icons;
+mod materials_ui;
 mod pages;
 mod panels;
 mod pcb_dialog;

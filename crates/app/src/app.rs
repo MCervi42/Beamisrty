@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use egui::{Key, KeyboardShortcut, Modifiers};
 use kurbo::{Affine, Point, Rect};
-use openlaser_core::materials::Material;
+use openlaser_core::materials::UserMaterial;
 use openlaser_core::{
     Document, History, LayerId, LayerMode, MachineProfile, MaterialChoice, Operation, ShapeId,
     PALETTE, PROJECT_EXTENSION,
@@ -102,6 +102,8 @@ pub struct Settings {
     pub placement: openlaser_core::placement::Placement,
     /// The piece of material on the bed (x0, y0, x1, y1), mm, if marked.
     pub material_area: Option<[f64; 4]>,
+    /// The user's materials.
+    pub materials: Vec<UserMaterial>,
     pub language: crate::i18n::Lang,
     /// Look for a new version when OpenLaser starts.
     pub check_updates: bool,
@@ -122,6 +124,7 @@ impl Default for Settings {
             z_step_mm: 1.0,
             placement: Default::default(),
             material_area: None,
+            materials: Vec::new(),
             language: Default::default(),
             check_updates: true,
             update_prereleases: true,
@@ -238,7 +241,11 @@ pub struct App {
     pub job_estimate_s: f64,
     pub job_done: bool,
     pub wizard: Option<crate::setup_wizard::Wizard>,
-    pub material_category: Option<&'static str>,
+    /// The chosen material as being edited in Design (slicer style): saved
+    /// to the library only with Save.
+    pub material_draft: Option<UserMaterial>,
+    /// The material editor window: (material, is it new).
+    pub material_edit: Option<(UserMaterial, bool)>,
     /// The phase to return to from the Device page.
     pub last_flow_phase: Phase,
     pub settings_open: bool,
@@ -253,6 +260,7 @@ pub struct App {
     /// Asking to confirm a switch: Some(true) = to laser mode.
     pub head_confirm: Option<bool>,
     pub updater: crate::update::Updater,
+    pub backups: crate::backups::Backups,
     /// Last level sent to each device, by index in the profile.
     pub device_levels: std::collections::HashMap<usize, f64>,
     /// A user macro waiting for confirmation.
@@ -329,7 +337,8 @@ impl App {
             job_estimate_s: 0.0,
             job_done: false,
             wizard: None,
-            material_category: None,
+            material_draft: None,
+            material_edit: None,
             last_flow_phase: Phase::Design,
             settings_open: false,
             settings_tab: crate::settings::Tab::General,
@@ -342,6 +351,7 @@ impl App {
             head_task: None,
             head_confirm: None,
             updater: crate::update::Updater::default(),
+            backups: Default::default(),
             device_levels: std::collections::HashMap::new(),
             confirm_macro: None,
             applied_look: None,
@@ -1088,16 +1098,17 @@ impl App {
         self.checklist.iter().take(n).all(|&c| c) && self.checklist.len() >= n
     }
 
-    /// Chooses the material and fills every layer with its starting settings:
-    /// Fill layers engrave, Line layers cut (or score where it can't cut).
-    pub fn apply_material(&mut self, m: &Material, thickness_mm: f64) {
+    /// Chooses a material: remembers it in the project and fills every
+    /// layer with its settings (Fill layers engrave, Line layers cut, or
+    /// score when the material has no cut).
+    pub fn apply_material(&mut self, m: &UserMaterial, thickness_mm: f64) {
         self.checkpoint();
         self.doc.material = Some(MaterialChoice {
-            id: m.id.to_string(),
-            name: m.name.to_string(),
+            id: m.id.clone(),
+            name: m.name.clone(),
             thickness_mm,
         });
-        let watts = self.settings.profile().laser_watts;
+        self.material_draft = Some(m.clone());
         let ids: Vec<LayerId> = self.doc.layers().map(|(id, _)| id).collect();
         for id in ids {
             let mode = self.doc.layer(id).map(|l| l.mode);
@@ -1105,10 +1116,7 @@ impl App {
                 Some(LayerMode::Fill) => &[Operation::Engrave],
                 _ => &[Operation::Cut, Operation::Score],
             };
-            if let Some(s) = ops
-                .iter()
-                .find_map(|&op| m.settings_for(op, watts, thickness_mm))
-            {
+            if let Some(s) = ops.iter().find_map(|&op| m.settings(op)) {
                 if let Some(l) = self.doc.layer_mut(id) {
                     l.settings = s;
                 }
@@ -1117,23 +1125,81 @@ impl App {
         self.touched();
     }
 
-    /// The chosen library material, if any.
-    pub fn material(&self) -> Option<Material> {
+    /// The material as saved in the library.
+    pub fn saved_material(&self) -> Option<&UserMaterial> {
         let id = &self.doc.material.as_ref()?.id;
-        openlaser_core::materials::find(id)
+        self.settings.materials.iter().find(|m| &m.id == id)
     }
 
-    /// Fills one layer with the material's starting settings for `op`.
+    /// The chosen material, with any unsaved edits from Design.
+    pub fn material(&self) -> Option<UserMaterial> {
+        let id = &self.doc.material.as_ref()?.id;
+        match &self.material_draft {
+            Some(d) if &d.id == id => Some(d.clone()),
+            _ => self.saved_material().cloned(),
+        }
+    }
+
+    /// The draft differs from what's saved.
+    pub fn material_modified(&self) -> bool {
+        match (&self.material_draft, self.saved_material()) {
+            (Some(d), Some(s)) => d.id == s.id && d != s,
+            _ => false,
+        }
+    }
+
+    /// Saves Design's edits to the material library.
+    pub fn save_material_draft(&mut self) {
+        let Some(d) = self.material_draft.clone() else {
+            return;
+        };
+        if let Some(m) = self.settings.materials.iter_mut().find(|m| m.id == d.id) {
+            *m = d.clone();
+        }
+        if let Some(c) = self.doc.material.as_mut() {
+            c.name = d.name.clone();
+        }
+        self.info(format!("Saved {}", d.name));
+    }
+
+    /// Saves Design's edits as a new material, and uses that one.
+    pub fn save_material_draft_as(&mut self, name: String) {
+        let Some(mut d) = self.material_draft.clone() else {
+            return;
+        };
+        d.id = openlaser_core::materials::new_id();
+        d.name = name;
+        self.settings.materials.push(d.clone());
+        // The original keeps its saved settings; the project uses the new one.
+        if let Some(c) = self.doc.material.as_mut() {
+            c.id = d.id.clone();
+            c.name = d.name.clone();
+        }
+        self.material_draft = Some(d.clone());
+        self.info(format!("Saved {}", d.name));
+    }
+
+    pub fn revert_material_draft(&mut self) {
+        self.material_draft = self.saved_material().cloned();
+    }
+
+    /// Puts a layer's current settings into the draft material for `op`.
+    pub fn layer_to_material(&mut self, layer: LayerId, op: Operation) {
+        let Some(l) = self.doc.layer(layer) else {
+            return;
+        };
+        let o = openlaser_core::materials::OpSettings::from_cut(&l.settings);
+        if let Some(d) = self.material_draft.as_mut() {
+            *d.op_mut(op) = o;
+        }
+    }
+
+    /// Fills one layer with the material's settings for `op`.
     pub fn apply_operation(&mut self, layer: LayerId, op: Operation) {
         let Some(m) = self.material() else { return };
-        let thickness = self
-            .doc
-            .material
-            .as_ref()
-            .map_or(m.thickness_mm, |c| c.thickness_mm);
-        let Some(s) = m.settings_for(op, self.settings.profile().laser_watts, thickness) else {
+        let Some(s) = m.settings(op) else {
             return self.error(format!(
-                "{} can't be {}d with a diode laser.",
+                "{} has no {} settings. Edit the material to add them.",
                 m.name,
                 op.label().to_lowercase()
             ));
@@ -1447,6 +1513,7 @@ impl eframe::App for App {
         crate::pcb_dialog::window(self, &ctx);
         crate::tools::window(self, &ctx);
         crate::controls::head_confirm_dialog(self, &ctx);
+        crate::materials_ui::editor_window(self, &ctx);
 
         // Drop files anywhere to import them.
         let dropped: Vec<std::path::PathBuf> = ctx.input(|i| {

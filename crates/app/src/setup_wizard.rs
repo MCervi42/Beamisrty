@@ -64,6 +64,10 @@ pub struct Wizard {
     state: Option<KlipperState>,
     checks: Option<Vec<(String, bool)>>,
     error: Option<String>,
+    /// Swappable head: the laser head is fitted right now.
+    laser_fitted: bool,
+    /// The install was into laser mode.
+    installed_laser: bool,
 }
 
 impl Wizard {
@@ -105,6 +109,8 @@ impl Wizard {
             state: None,
             checks: None,
             error: None,
+            laser_fitted: true,
+            installed_laser: false,
         }
     }
 
@@ -288,6 +294,17 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 ui.add_space(6.0);
                 ui.label(RichText::new(e).color(theme::danger()));
             }
+        }
+        let show_backups = app.wizard.as_ref().is_some_and(|w| {
+            w.error
+                .as_deref()
+                .is_some_and(|e| e.contains("can't load its configuration"))
+                || w.state.as_ref().is_some_and(|s| !s.ready)
+        });
+        if show_backups {
+            let url = app.wizard.as_ref().map(|w| w.url()).unwrap_or_default();
+            ui.add_space(6.0);
+            crate::backups::panel(app, ui, &url);
         }
         ui.add_space(8.0);
         ui.separator();
@@ -894,10 +911,23 @@ fn review_step(app: &mut App, ui: &mut Ui) {
     if shared {
         ui.label(
             RichText::new(tr(
-                "printer.cfg will include openlaser-mode.cfg, which switches between printer mode \
-                 and laser mode. The printer starts in printer mode.",
+                "printer.cfg will include openlaser-mode.cfg (added at its end), which switches \
+                 between printer mode and laser mode.",
             ))
             .color(theme::muted()),
+        );
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("Which head is fitted right now?")).strong());
+            ui.radio_value(&mut w.laser_fitted, true, tr("Laser head"));
+            ui.radio_value(&mut w.laser_fitted, false, tr("Print head"));
+        });
+        ui.label(
+            RichText::new(tr(
+                "OpenLaser installs straight into the matching mode. With the wrong one, Klipper \
+                 can't read the hotend temperature and stops (ADC out of range).",
+            ))
+            .color(theme::muted())
+            .size(12.0),
         );
     } else if already {
         ui.label(
@@ -935,6 +965,13 @@ fn review_step(app: &mut App, ui: &mut Ui) {
             let url = w.url();
             let add = w.add_include && !already;
             let current = w.printer.clone().expect("read before review");
+            let shared_opts = w.draft.klipper.as_ref().filter(|k| k.shared_pins).map(|k| {
+                openlaser_drivers::setup::SharedInstall {
+                    laser_now: w.laser_fitted,
+                    head_sections: k.head_sections.clone(),
+                }
+            });
+            w.installed_laser = shared_opts.as_ref().is_some_and(|o| o.laser_now);
             let text = cfg.clone();
             w.step = Step::Install;
             w.installed = None;
@@ -945,16 +982,17 @@ fn review_step(app: &mut App, ui: &mut Ui) {
                 move || {
                     let run = || -> Result<_, openlaser_drivers::DriverError> {
                         let s = Setup::new(&url)?;
-                        let installed = s.install(&text, add, shared, &current)?;
+                        let installed = s.install(&text, add, shared_opts.as_ref(), &current)?;
                         let state = s.restart_and_wait(Duration::from_secs(45))?;
-                        let checks = match (state.ready, shared) {
+                        let printer_mode = shared_opts.as_ref().is_some_and(|o| !o.laser_now);
+                        let checks = match (state.ready, printer_mode) {
                             (false, _) => Vec::new(),
                             (true, false) => s.verify()?,
                             (true, true) => vec![
                                 ("Klipper accepted the configuration".to_string(), true),
                                 (
-                                    "Printer mode is on. Fit the laser head, then switch to laser \
-                                     mode on the Device page"
+                                    "Printer mode is on. When the laser head is fitted, switch to \
+                                     laser mode on the Device page"
                                         .to_string(),
                                     true,
                                 ),
@@ -1053,6 +1091,34 @@ fn install_step(app: &mut App, ui: &mut Ui) {
             );
             if !state.message.is_empty() {
                 code_block(ui, &state.message, 120.0);
+            }
+            let adc = state.message.to_lowercase().contains("adc out of range");
+            let shared = w.draft.klipper.as_ref().is_some_and(|k| k.shared_pins);
+            if adc && shared && !w.installed_laser {
+                ui.label(
+                    RichText::new(tr(
+                        "The configuration is fine: Klipper stopped because it can't read the \
+                         hotend temperature. That happens in printer mode while the laser head is \
+                         fitted. Install in laser mode instead:",
+                    ))
+                    .color(theme::warn()),
+                );
+                if ui
+                    .add(theme::primary_button(tr("Install in laser mode")))
+                    .clicked()
+                {
+                    w.laser_fitted = true;
+                    w.step = Step::Review;
+                }
+            } else if adc {
+                ui.label(
+                    RichText::new(tr(
+                        "Klipper stopped because a temperature sensor reads out of range (usually \
+                         an unplugged thermistor), not because of the laser config. If the laser \
+                         head replaces the print head, go back and tick Swappable head.",
+                    ))
+                    .color(theme::warn()),
+                );
             }
             ui.label(tr(
                 "Check the pin names, then try again, or restore your previous configuration.",
