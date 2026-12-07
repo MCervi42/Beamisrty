@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The Device page: the machine's own controls, like the Device tab in
+//! slicers. Status, temperatures, homing, the printer's macros, devices,
+//! console, and a link to the printer's web interface.
+
+use egui::{vec2, DragValue, RichText, Ui};
+use openlaser_core::{Connection, Firmware};
+use openlaser_drivers::Command;
+
+use crate::app::{App, Link};
+use crate::{controls, theme, workflow};
+
+/// Mainsail/Fluidd usually run on the same host as Moonraker, on port 80.
+fn web_ui_url(moonraker: &str) -> String {
+    let u = moonraker.trim().trim_end_matches('/');
+    let u = if u.starts_with("http") {
+        u.to_string()
+    } else {
+        format!("http://{u}")
+    };
+    u.strip_suffix(":7125").map(str::to_string).unwrap_or(u)
+}
+
+pub fn show(app: &mut App, ui: &mut Ui) {
+    egui::Frame::new().fill(theme::bg()).show(ui, |ui| {
+        ui.set_min_size(ui.available_size());
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                egui::Frame::new()
+                    .inner_margin(20)
+                    .show(ui, |ui| page(app, ui));
+            });
+    });
+}
+
+fn page(app: &mut App, ui: &mut Ui) {
+    let prof = app.settings.profile().clone();
+    let connected = app.is_connected();
+    ui.horizontal(|ui| {
+        ui.heading(RichText::new(&prof.name).size(22.0));
+        ui.label(RichText::new(prof.firmware.label()).color(theme::muted()));
+        let state = if app.status.state.is_empty() {
+            "-".to_string()
+        } else {
+            app.status.state.clone()
+        };
+        ui.label(
+            RichText::new(format!("State: {state}")).color(if connected {
+                theme::ok()
+            } else {
+                theme::muted()
+            }),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add_enabled(connected, theme::danger_button("EMERGENCY STOP"))
+                .on_hover_text(
+                    "Halts the firmware at once (Klipper M112). Restart the firmware afterwards.",
+                )
+                .clicked()
+            {
+                app.machine.send(Command::EmergencyStop);
+                app.job_running = false;
+                app.error("Emergency stop sent.");
+            }
+            if let Connection::Moonraker { url } = &prof.connection {
+                if ui
+                    .button("Open web interface")
+                    .on_hover_text("Mainsail or Fluidd, in your browser")
+                    .clicked()
+                {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(web_ui_url(url)));
+                }
+                if ui
+                    .add_enabled(connected, egui::Button::new("Restart firmware"))
+                    .clicked()
+                {
+                    app.machine.send(Command::FirmwareRestart);
+                }
+            }
+            if ui
+                .button(format!("‹ Back to {}", app.last_flow_phase.label()))
+                .clicked()
+            {
+                let back = app.last_flow_phase;
+                workflow::go(app, back);
+            }
+        });
+    });
+    ui.add_space(12.0);
+
+    if !matches!(app.link, Link::Connected(_)) {
+        controls::connection_card(app, ui);
+        return;
+    }
+
+    let col_w = ((ui.available_width() - 16.0) / 2.0).max(320.0);
+    ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(
+            vec2(col_w, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_max_width(col_w);
+                if prof.firmware == Firmware::Klipper {
+                    theme::section_label(ui, "Temperatures");
+                    temperatures(app, ui);
+                    ui.add_space(10.0);
+                }
+                theme::section_label(ui, "Position");
+                controls::position_card(app, ui);
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if ui.button("Home all").clicked() {
+                        app.run_now(if prof.firmware == Firmware::Grbl {
+                            "$H".into()
+                        } else {
+                            "G28".into()
+                        });
+                    }
+                    if let Some(h) = &app.status.homed {
+                        ui.label(
+                            RichText::new(format!(
+                                "Homed: {}",
+                                if h.is_empty() { "none" } else { h }
+                            ))
+                            .color(theme::muted()),
+                        );
+                    }
+                });
+                ui.add_space(10.0);
+                theme::section_label(ui, "Z and focus");
+                controls::z_card(app, ui);
+            },
+        );
+        ui.allocate_ui_with_layout(
+            vec2(col_w, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_max_width(col_w);
+                theme::section_label(ui, "Devices");
+                controls::devices_card(app, ui);
+                ui.add_space(10.0);
+                theme::section_label(ui, "Macros");
+                controls::macros_card(app, ui);
+                ui.add_space(10.0);
+                theme::section_label(ui, "Console");
+                controls::console(app, ui);
+            },
+        );
+    });
+}
+
+fn temperatures(app: &mut App, ui: &mut Ui) {
+    let temps = app.status.temps.clone();
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        if temps.is_empty() {
+            ui.label(RichText::new("No heaters reported.").color(theme::muted()));
+            return;
+        }
+        egui::Grid::new("temps")
+            .num_columns(3)
+            .spacing(vec2(16.0, 6.0))
+            .show(ui, |ui| {
+                for t in &temps {
+                    let name = t
+                        .name
+                        .trim_start_matches("temperature_sensor ")
+                        .trim_start_matches("heater_generic ");
+                    let lbl = ui.label(name);
+                    ui.label(RichText::new(format!("{:.1} °C", t.actual)).strong());
+                    if let Some(target) = t.target {
+                        let mut v = target;
+                        let r = ui
+                            .add(
+                                DragValue::new(&mut v)
+                                    .range(0.0..=350.0)
+                                    .suffix(" °C target"),
+                            )
+                            .labelled_by(lbl.id);
+                        if r.lost_focus() || r.drag_stopped() {
+                            let heater = t.name.trim_start_matches("heater_generic ");
+                            app.run_now(format!(
+                                "SET_HEATER_TEMPERATURE HEATER={heater} TARGET={v:.0}"
+                            ));
+                        }
+                    } else {
+                        ui.label("");
+                    }
+                    ui.end_row();
+                }
+            });
+        ui.add_space(4.0);
+        if ui
+            .button("Cool down: all heaters off")
+            .on_hover_text("Useful before laser jobs on a toolchanger")
+            .clicked()
+        {
+            app.run_now("TURN_OFF_HEATERS".into());
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn web_ui_address() {
+        assert_eq!(super::web_ui_url("voron.local:7125"), "http://voron.local");
+        assert_eq!(super::web_ui_url("http://10.0.0.5"), "http://10.0.0.5");
+    }
+}

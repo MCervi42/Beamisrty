@@ -1,0 +1,550 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The guided flow: the phase bar, status lights, Prepare and Run.
+//!
+//! Like a cockpit: the phase bar shows where you are in the job, status
+//! lights show what is ready at a glance, and a checklist gates the one
+//! irreversible action, firing the laser. Every step stays reachable.
+
+use egui::{
+    pos2, vec2, Align, Align2, Color32, FontId, Layout, Margin, RichText, Sense, Stroke, Ui,
+};
+use openlaser_core::{Connection, Firmware};
+use openlaser_drivers::Command;
+
+use crate::app::{App, Link, Phase};
+use crate::panels::format_duration;
+use crate::{controls, theme};
+
+/// Moves to a phase, tidying up what the previous one left behind.
+pub fn go(app: &mut App, phase: Phase) {
+    if phase == Phase::Device && app.phase != Phase::Device {
+        app.last_flow_phase = app.phase;
+    }
+    if phase == Phase::Design {
+        app.preview = false;
+        app.preview_progress = 1.0;
+    }
+    app.phase = phase;
+}
+
+fn phase_state(app: &mut App, p: Phase) -> (bool, String) {
+    match p {
+        Phase::Machine => {
+            if app.settings.has_machine() {
+                let prof = app.settings.profile();
+                (true, format!("{} · {}", prof.name, prof.firmware.label()))
+            } else {
+                (false, "Choose your machine".into())
+            }
+        }
+        Phase::Material => match &app.doc.material {
+            Some(m) => (true, format!("{} · {} mm", m.name, m.thickness_mm)),
+            None => (false, "Optional".into()),
+        },
+        Phase::Design => {
+            let n = app.doc.shape_count();
+            if n == 0 {
+                (false, "Import or draw".into())
+            } else {
+                let layers = app.doc.used_layers().len();
+                (true, format!("{n} shapes · {layers} layers"))
+            }
+        }
+        Phase::Prepare => {
+            let n = app.checklist_items().len();
+            let done = app.checklist.iter().take(n).filter(|&&c| c).count();
+            let ok = app.is_connected() && blockers(app).is_empty();
+            let link = if app.is_connected() {
+                ""
+            } else {
+                "Not connected · "
+            };
+            (ok, format!("{link}Checklist {done}/{n}"))
+        }
+        Phase::Device => (app.is_connected(), String::new()),
+        Phase::Run => {
+            if app.job_running {
+                let p = app.status.progress.unwrap_or(0.0) * 100.0;
+                (false, format!("Running · {p:.0}%"))
+            } else if app.job_done {
+                (true, "Finished".into())
+            } else {
+                (false, "Not started".into())
+            }
+        }
+    }
+}
+
+/// The strip of steps under the menu bar.
+pub fn phase_bar(app: &mut App, ui: &mut Ui) {
+    egui::Panel::top("phases")
+        .frame(
+            egui::Frame::new()
+                .fill(theme::panel())
+                .inner_margin(Margin::symmetric(16, 8))
+                .stroke(Stroke::new(1.0, theme::border())),
+        )
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let current = app.phase;
+                let current_i = Phase::ALL.iter().position(|&p| p == current).unwrap_or(0);
+                for (i, p) in Phase::ALL.into_iter().enumerate() {
+                    if i > 0 {
+                        let (r, _) = ui.allocate_exact_size(vec2(28.0, 36.0), Sense::hover());
+                        let color = if i <= current_i {
+                            theme::accent().gamma_multiply(0.6)
+                        } else {
+                            theme::border()
+                        };
+                        ui.painter().line_segment(
+                            [
+                                pos2(r.left() + 2.0, r.center().y),
+                                pos2(r.right() - 2.0, r.center().y),
+                            ],
+                            Stroke::new(1.5, color),
+                        );
+                    }
+                    let (done, sub) = phase_state(app, p);
+                    if phase_button(ui, i + 1, p.label(), &sub, p == current, done).clicked() {
+                        go(app, p);
+                    }
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let on_device = current == Phase::Device;
+                    let dot = if app.is_connected() { theme::ok() } else { theme::muted() };
+                    let label = RichText::new("Device").color(if on_device { theme::accent() } else { theme::text() });
+                    let resp = ui
+                        .add(egui::Button::new(label).selected(on_device).min_size(vec2(84.0, 32.0)))
+                        .on_hover_text("The machine's own page: temperatures, homing, macros, devices, console");
+                    ui.painter().circle_filled(resp.rect.left_center() + vec2(10.0, 0.0), 4.0, dot);
+                    if resp.clicked() {
+                        if on_device {
+                            let back = app.last_flow_phase;
+                            go(app, back);
+                        } else {
+                            go(app, Phase::Device);
+                        }
+                    }
+                    ui.separator();
+                    if current == Phase::Device {
+                        return;
+                    }
+                    if let Some(next) = current.next() {
+                        if current != Phase::Prepare
+                            && ui
+                                .add(theme::primary_button(&format!("Next: {} ›", next.label())))
+                                .clicked()
+                        {
+                            go(app, next);
+                        }
+                    }
+                    if let Some(prev) = current.prev() {
+                        if ui.button(format!("‹ {}", prev.label())).clicked() {
+                            go(app, prev);
+                        }
+                    }
+                });
+            });
+        });
+}
+
+fn phase_button(
+    ui: &mut Ui,
+    n: usize,
+    title: &str,
+    sub: &str,
+    current: bool,
+    done: bool,
+) -> egui::Response {
+    let width = 168.0;
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 40.0), Sense::click());
+    let resp = resp.on_hover_text(format!("Go to {title}"));
+    let p = ui.painter();
+    if current {
+        p.rect_filled(rect, 8.0, theme::surface_hi());
+    } else if resp.hovered() {
+        p.rect_filled(rect, 8.0, theme::surface());
+    }
+    let c = pos2(rect.left() + 18.0, rect.center().y);
+    let (fill, ring, text) = if current {
+        (theme::accent(), theme::accent(), theme::accent_text())
+    } else if done {
+        (theme::ok().gamma_multiply(0.25), theme::ok(), theme::ok())
+    } else {
+        (Color32::TRANSPARENT, theme::border(), theme::muted())
+    };
+    p.circle(c, 11.0, fill, Stroke::new(1.5, ring));
+    if done && !current {
+        // A check mark.
+        let s = Stroke::new(2.0, theme::ok());
+        p.line_segment([c + vec2(-5.0, 0.0), c + vec2(-1.5, 4.0)], s);
+        p.line_segment([c + vec2(-1.5, 4.0), c + vec2(5.0, -4.0)], s);
+    } else {
+        p.text(
+            c,
+            Align2::CENTER_CENTER,
+            n.to_string(),
+            FontId::proportional(12.0),
+            text,
+        );
+    }
+    let x = rect.left() + 36.0;
+    p.text(
+        pos2(x, rect.top() + 12.0),
+        Align2::LEFT_CENTER,
+        title,
+        FontId::proportional(13.0),
+        if current {
+            theme::text()
+        } else {
+            theme::muted()
+        },
+    );
+    let sub = elide(sub, 22);
+    p.text(
+        pos2(x, rect.top() + 28.0),
+        Align2::LEFT_CENTER,
+        sub,
+        FontId::proportional(11.0),
+        theme::muted(),
+    );
+    resp
+}
+
+fn elide(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_string()
+    } else {
+        let mut t: String = s.chars().take(max - 1).collect();
+        t.push('…');
+        t
+    }
+}
+
+// ---- status lights ------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq)]
+enum Light {
+    Ok,
+    Advisory,
+    Blocking,
+    Off,
+}
+
+struct Lamp {
+    label: &'static str,
+    light: Light,
+    tip: String,
+}
+
+fn lamps(app: &App) -> Vec<Lamp> {
+    let link = match app.link {
+        Link::Connected(_) => (Light::Ok, "Connected".to_string()),
+        Link::Connecting => (Light::Advisory, "Connecting".to_string()),
+        Link::Disconnected => (Light::Blocking, "Not connected".to_string()),
+    };
+    let homed = match (&app.status.homed, app.settings.profile().firmware) {
+        (Some(h), _) if h.contains('x') && h.contains('y') => {
+            (Light::Ok, "X and Y are homed".to_string())
+        }
+        (Some(_), _) => (Light::Blocking, "Home X and Y first".to_string()),
+        (None, Firmware::Grbl) => (Light::Off, "GRBL doesn't report homing".to_string()),
+        (None, Firmware::Klipper) => (Light::Advisory, "Waiting for the printer".to_string()),
+    };
+    let bounds = match app.bounds_problem() {
+        None => (Light::Ok, "The design fits the work area".to_string()),
+        Some(p) => (Light::Blocking, p),
+    };
+    let output = if app.doc.output_bounds().is_some() {
+        (Light::Ok, "There is something to cut".to_string())
+    } else {
+        (
+            Light::Blocking,
+            "The design is empty or every layer is off".to_string(),
+        )
+    };
+    let framed = if app.framed_rev == Some(app.rev) {
+        (Light::Ok, "Framed on the material".to_string())
+    } else {
+        (
+            Light::Advisory,
+            "Recommended: run Frame to check placement".to_string(),
+        )
+    };
+    let check = if app.checklist_complete() {
+        (Light::Ok, "Checklist complete".to_string())
+    } else if app.settings.confirm_start {
+        (Light::Blocking, "Complete the checklist".to_string())
+    } else {
+        (
+            Light::Advisory,
+            "Checklist not done (not required in settings)".to_string(),
+        )
+    };
+    [
+        ("LINK", link),
+        ("HOMED", homed),
+        ("BOUNDS", bounds),
+        ("OUTPUT", output),
+        ("FRAMED", framed),
+        ("CHECK", check),
+    ]
+    .into_iter()
+    .map(|(label, (light, tip))| Lamp { label, light, tip })
+    .collect()
+}
+
+/// What stops the job from starting, as short instructions.
+pub fn blockers(app: &App) -> Vec<String> {
+    lamps(app)
+        .into_iter()
+        .filter(|l| l.light == Light::Blocking)
+        .map(|l| l.tip)
+        .collect()
+}
+
+fn status_lights(app: &App, ui: &mut Ui) {
+    let lamps = lamps(app);
+    let cols = 3;
+    let w = (ui.available_width() - 8.0 * (cols as f32 - 1.0)) / cols as f32;
+    egui::Grid::new("lamps")
+        .spacing(vec2(8.0, 8.0))
+        .show(ui, |ui| {
+            for (i, lamp) in lamps.iter().enumerate() {
+                let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::hover());
+                resp.on_hover_text(&lamp.tip);
+                let (bg, fg) = match lamp.light {
+                    Light::Ok => (theme::ok().gamma_multiply(0.16), theme::ok()),
+                    Light::Advisory => (theme::warn().gamma_multiply(0.16), theme::warn()),
+                    Light::Blocking => (theme::danger().gamma_multiply(0.18), theme::danger()),
+                    Light::Off => (theme::surface(), theme::muted()),
+                };
+                let p = ui.painter();
+                p.rect_filled(rect, 5.0, bg);
+                p.rect_stroke(
+                    rect,
+                    5.0,
+                    Stroke::new(1.0, fg.gamma_multiply(0.6)),
+                    egui::StrokeKind::Inside,
+                );
+                p.text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    lamp.label,
+                    FontId::monospace(11.5),
+                    fg,
+                );
+                if (i + 1) % cols == 0 {
+                    ui.end_row();
+                }
+            }
+        });
+}
+
+// ---- side panel -----------------------------------------------------------
+
+pub fn side_panel(app: &mut App, ui: &mut Ui) {
+    egui::Panel::right("flight")
+        .resizable(true)
+        .default_size(360.0)
+        .min_size(320.0)
+        .frame(
+            egui::Frame::new()
+                .fill(theme::panel())
+                .inner_margin(Margin::same(12))
+                .stroke(Stroke::new(1.0, theme::border())),
+        )
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| match app.phase {
+                    Phase::Run => run_panel(app, ui),
+                    _ => prepare_panel(app, ui),
+                });
+        });
+}
+
+fn prepare_panel(app: &mut App, ui: &mut Ui) {
+    ui.heading("Prepare the job");
+    ui.label(
+        RichText::new("Work down the list. Start unlocks when every light is green or amber.")
+            .color(theme::muted()),
+    );
+    ui.add_space(8.0);
+    status_lights(app, ui);
+
+    ui.add_space(12.0);
+    theme::section_label(ui, "1  Machine");
+    controls::connection_card(app, ui);
+
+    ui.add_space(8.0);
+    theme::section_label(ui, "2  Position");
+    controls::position_card(app, ui);
+    ui.add_space(8.0);
+    theme::section_label(ui, "3  Material and focus");
+    controls::z_card(app, ui);
+    focus_note(app, ui);
+    if !app.settings.profile().devices.is_empty() || !app.settings.profile().macros.is_empty() {
+        ui.add_space(8.0);
+        theme::section_label(ui, "Devices and macros");
+        controls::devices_card(app, ui);
+        ui.add_space(4.0);
+        controls::macros_card(app, ui);
+    }
+
+    ui.add_space(8.0);
+    theme::section_label(ui, "4  Check placement");
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("Frame moves around the job's outline with the laser off.")
+                .color(theme::muted()),
+        );
+        let can = app.is_connected() && !app.job_running;
+        if ui.add_enabled(can, egui::Button::new("Frame")).clicked() {
+            app.frame();
+        }
+    });
+
+    ui.add_space(8.0);
+    theme::section_label(ui, "5  Pre-start checklist");
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let items = app.checklist_items();
+        if app.checklist.len() < items.len() {
+            app.checklist.resize(items.len(), false);
+        }
+        for (i, item) in items.iter().enumerate() {
+            ui.checkbox(&mut app.checklist[i], *item);
+        }
+    });
+
+    ui.add_space(12.0);
+    let blocking = blockers(app);
+    let stats = app.planned().stats;
+    ui.add_enabled_ui(blocking.is_empty() && !app.job_running, |ui| {
+        let btn = theme::primary_button("Start job").min_size(vec2(ui.available_width(), 40.0));
+        if ui.add(btn).clicked() {
+            app.request_start();
+        }
+    });
+    ui.label(
+        RichText::new(format!(
+            "Estimated time {}",
+            format_duration(stats.est_seconds)
+        ))
+        .color(theme::muted())
+        .size(12.0),
+    );
+    for b in blocking {
+        ui.label(RichText::new(b).color(theme::danger()).size(12.0));
+    }
+    ui.add_space(8.0);
+    controls::console(app, ui);
+}
+
+fn focus_note(app: &App, ui: &mut Ui) {
+    let prof = app.settings.profile();
+    if matches!(prof.connection, Connection::Moonraker { .. }) && prof.klipper.is_none() {
+        ui.label(
+            RichText::new("This Klipper machine hasn't been through the setup assistant yet.")
+                .color(theme::warn())
+                .size(12.0),
+        );
+    }
+}
+
+fn run_panel(app: &mut App, ui: &mut Ui) {
+    let progress = app
+        .status
+        .progress
+        .unwrap_or(if app.job_done { 1.0 } else { 0.0 });
+    let elapsed = app.job_started.map_or(0.0, |t| t.elapsed().as_secs_f64());
+    if app.job_done {
+        ui.heading("Job complete");
+    } else if app.job_running {
+        ui.heading(if app.paused { "Paused" } else { "Running" });
+    } else {
+        ui.heading("No job running");
+    }
+    ui.add_space(8.0);
+    status_lights(app, ui);
+    ui.add_space(12.0);
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new(format!("{:.0}%", progress * 100.0))
+                .size(32.0)
+                .strong(),
+        );
+        if app.job_running || app.job_done {
+            ui.add(egui::ProgressBar::new(progress as f32));
+        } else {
+            ui.label(RichText::new("Start the job from Prepare.").color(theme::muted()));
+        }
+        ui.add_space(6.0);
+        let remaining = if progress > 0.02 {
+            elapsed / progress * (1.0 - progress)
+        } else {
+            (app.job_estimate_s - elapsed).max(0.0)
+        };
+        egui::Grid::new("times")
+            .num_columns(2)
+            .spacing(vec2(16.0, 4.0))
+            .show(ui, |ui| {
+                ui.label(RichText::new("Elapsed").color(theme::muted()));
+                ui.label(format_duration(elapsed));
+                ui.end_row();
+                ui.label(RichText::new("Remaining").color(theme::muted()));
+                ui.label(if app.job_running {
+                    format_duration(remaining)
+                } else {
+                    "-".into()
+                });
+                ui.end_row();
+            });
+    });
+    ui.add_space(12.0);
+    let w = ui.available_width();
+    if app.job_running {
+        let label = if app.paused { "Resume" } else { "Pause" };
+        if ui
+            .add(egui::Button::new(label).min_size(vec2(w, 36.0)))
+            .clicked()
+        {
+            app.machine.send(if app.paused {
+                Command::Resume
+            } else {
+                Command::Pause
+            });
+            app.paused = !app.paused;
+        }
+    }
+    let stop = theme::danger_button("STOP: laser off").min_size(vec2(w, 44.0));
+    if ui
+        .add_enabled(app.is_connected(), stop)
+        .on_hover_text(
+            "Stops at once and turns the laser off. The Esc key does the same while a job runs.",
+        )
+        .clicked()
+    {
+        app.machine.send(Command::Stop);
+        app.job_running = false;
+        app.paused = false;
+    }
+    if app.job_done {
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            if ui.add(theme::primary_button("New design")).clicked() {
+                app.job_done = false;
+                go(app, Phase::Design);
+            }
+            if ui.button("Run again").clicked() {
+                app.job_done = false;
+                go(app, Phase::Prepare);
+            }
+        });
+    }
+    ui.add_space(8.0);
+    controls::console(app, ui);
+}

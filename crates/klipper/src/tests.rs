@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+use serde_json::json;
+
+/// A Voron-like printer with Mainsail macros and a toolchanger.
+fn voron() -> Value {
+    json!({
+        "mcu": {"serial": "/dev/serial/by-id/x"},
+        "mcu toolhead": {"canbus_uuid": "abc"},
+        "printer": {"kinematics": "corexy"},
+        "stepper_x": {"step_pin": "PF13", "dir_pin": "!PF12", "position_max": 350.0, "position_min": 0.0},
+        "stepper_y": {"step_pin": "PG0", "dir_pin": "PG1", "position_max": 350.0},
+        "stepper_z": {"step_pin": "PF11", "position_max": 340.0},
+        "fan": {"pin": "toolhead:PA1"},
+        "heater_bed": {"heater_pin": "PA3", "sensor_pin": "PF3"},
+        "probe": {"pin": "^toolhead:PB6"},
+        "fan_generic exhaust": {"pin": "PD13"},
+        "virtual_sdcard": {"path": "~/printer_data/gcodes"},
+        "pause_resume": {},
+        "toolchanger": {},
+        "tool T0": {"tool_number": 0},
+        "tool T1": {"tool_number": 1},
+        "gcode_macro pause": {"rename_existing": "PAUSE_BASE", "gcode": "PAUSE_BASE"},
+        "gcode_macro resume": {"rename_existing": "RESUME_BASE", "gcode": "RESUME_BASE"},
+        "gcode_macro cancel_print": {"rename_existing": "CANCEL_PRINT_BASE", "gcode": "CANCEL_PRINT_BASE"},
+        "gcode_macro t0": {"gcode": "SELECT_TOOL T=0"},
+        "gcode_macro t1": {"gcode": "SELECT_TOOL T=1"}
+    })
+}
+
+fn plain() -> Value {
+    json!({
+        "mcu": {},
+        "printer": {"kinematics": "cartesian"},
+        "stepper_x": {"position_max": 220},
+        "stepper_y": {"position_max": "220"},
+        "virtual_sdcard": {"path": "x"},
+        "fan": {"pin": "PA8"}
+    })
+}
+
+fn validate_(s: &KlipperSetup, f: &PrinterFacts) -> Vec<Issue> {
+    validate(
+        s,
+        &ZAxis {
+            present: true,
+            ..Default::default()
+        },
+        f,
+    )
+}
+
+fn generate_(s: &KlipperSetup, f: &PrinterFacts, v: &str) -> String {
+    generate(
+        s,
+        &ZAxis {
+            present: true,
+            ..Default::default()
+        },
+        f,
+        v,
+    )
+}
+
+fn setup(pin: &str) -> KlipperSetup {
+    KlipperSetup {
+        laser_pin: pin.into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn reads_basic_facts() {
+    let f = analyse(&voron(), None);
+    assert_eq!(f.kinematics.as_deref(), Some("corexy"));
+    assert_eq!(f.bed_size(), Some((350.0, 350.0)));
+    assert_eq!(f.z_max, Some(340.0));
+    assert!(f.has_probe && f.has_toolchanger && f.has_pause_resume && f.has_virtual_sdcard);
+    assert_eq!(f.tools, vec![0, 1]);
+    assert_eq!(f.generic_fans, vec!["exhaust".to_string()]);
+    assert!(f.mcus.contains(&"toolhead".to_string()));
+    assert!(!f.already_installed);
+}
+
+#[test]
+fn toolhead_limits_win_over_stepper_sections() {
+    let th =
+        json!({"axis_minimum": [-5.0, 0.0, 0.0, 0.0], "axis_maximum": [300.0, 310.0, 250.0, 0.0]});
+    let f = analyse(&voron(), Some(&th));
+    assert_eq!(f.bed_size(), Some((305.0, 310.0)));
+    assert_eq!(f.z_max, Some(250.0));
+}
+
+#[test]
+fn pins_are_normalised() {
+    assert_eq!(normalize_pin("^!pa1").as_deref(), Some("mcu:PA1"));
+    assert_eq!(
+        normalize_pin(" toolhead:^gpio5 ").as_deref(),
+        Some("toolhead:GPIO5")
+    );
+    assert_eq!(normalize_pin("probe:z_virtual_endstop"), None);
+    assert_eq!(normalize_pin(""), None);
+}
+
+#[test]
+fn used_pin_is_an_error() {
+    let f = analyse(&voron(), None);
+    let issues = validate_(&setup("toolhead:pa1"), &f);
+    assert!(issues
+        .iter()
+        .any(|i| i.level == Level::Error && i.message.contains("[fan]")));
+}
+
+#[test]
+fn unknown_mcu_is_an_error() {
+    let f = analyse(&plain(), None);
+    let issues = validate_(&setup("ebb:PB3"), &f);
+    assert!(issues
+        .iter()
+        .any(|i| i.level == Level::Error && i.message.contains("'ebb'")));
+}
+
+#[test]
+fn free_pin_on_plain_printer_has_no_errors() {
+    let f = analyse(&plain(), None);
+    let issues = validate_(&setup("PA0"), &f);
+    assert!(issues.iter().all(|i| i.level != Level::Error), "{issues:?}");
+}
+
+#[test]
+fn toolchanger_without_tool_warns() {
+    let f = analyse(&voron(), None);
+    let issues = validate_(&setup("PD15"), &f);
+    assert!(issues
+        .iter()
+        .any(|i| i.level == Level::Warning && i.message.contains("toolchanger")));
+}
+
+#[test]
+fn foreign_m3_is_a_conflict_but_ours_is_not() {
+    let mut s = plain();
+    s["gcode_macro m3"] = json!({"gcode": "SET_SPINDLE"});
+    assert_eq!(analyse(&s, None).conflicting_macros, vec!["M3"]);
+    s["gcode_macro m3"] = json!({"gcode": "SET_PIN PIN=openlaser_laser VALUE=1"});
+    assert!(analyse(&s, None).conflicting_macros.is_empty());
+}
+
+#[test]
+fn pause_hook_detection() {
+    assert_eq!(analyse(&plain(), None).pause_hooks, PauseHooks::Wrappers);
+    assert_eq!(
+        analyse(&voron(), None).pause_hooks,
+        PauseHooks::ClientMacros {
+            user_defined: false,
+            configured: false
+        }
+    );
+    let mut v = voron();
+    v["gcode_macro _client_variable"] = json!({"variable_user_pause_macro": "\"\"", "gcode": ""});
+    assert_eq!(
+        analyse(&v, None).pause_hooks,
+        PauseHooks::ClientMacros {
+            user_defined: true,
+            configured: false
+        }
+    );
+    assert!(manual_steps(&analyse(&v, None)).is_some());
+    let mut c = plain();
+    c["gcode_macro pause"] = json!({"rename_existing": "BASE_PAUSE", "gcode": "BASE_PAUSE"});
+    assert_eq!(
+        analyse(&c, None).pause_hooks,
+        PauseHooks::Manual {
+            pause_ok: false,
+            cancel_ok: true
+        }
+    );
+}
+
+#[test]
+fn generated_config_has_safety_and_requested_parts() {
+    let f = analyse(&voron(), None);
+    let s = KlipperSetup {
+        laser_pin: "PD15".into(),
+        air_assist_pin: "PD14".into(),
+        exhaust_fan: "exhaust".into(),
+        door_pin: "^PG11".into(),
+        laser_tool: Some(1),
+        ..Default::default()
+    };
+    assert!(validate_(&s, &f).iter().all(|i| i.level != Level::Error));
+    let cfg = generate_(&s, &f, "0.1.0");
+    for needle in [
+        "[output_pin openlaser_laser]",
+        "pin: PD15",
+        "shutdown_value: 0",
+        "[output_pin openlaser_air]",
+        "[gcode_button openlaser_door]",
+        "T1 ; pick up the laser tool",
+        "G0 Z{z} F600",
+        "params.FOCUS|default(20.000)",
+        "SET_FAN_SPEED FAN=exhaust SPEED=1",
+        "[gcode_macro _CLIENT_VARIABLE]",
+        "variable_user_pause_macro : \"_OPENLASER_SAFE_OFF\"",
+        "[gcode_macro OPENLASER_RESUME]",
+    ] {
+        assert!(cfg.contains(needle), "missing {needle:?} in:\n{cfg}");
+    }
+    // Mainsail already wraps PAUSE: we must not define it again.
+    assert!(!cfg.contains("[gcode_macro PAUSE]"));
+    // Always declared (Klipper merges repeated sections).
+    assert!(cfg.contains("[pause_resume]"));
+}
+
+#[test]
+fn plain_printer_gets_wrappers_and_pause_resume() {
+    let mut p = plain();
+    p.as_object_mut().unwrap().remove("pause_resume");
+    let f = analyse(&p, None);
+    let cfg = generate_(&setup("PA0"), &f, "0.1.0");
+    assert!(cfg.contains("[pause_resume]"));
+    assert!(cfg.contains("[gcode_macro PAUSE]\n"));
+    assert!(cfg.contains("rename_existing: BASE_CANCEL_PRINT"));
+    // Generated sections are all distinct.
+    let headers: Vec<_> = cfg.lines().filter(|l| l.starts_with('[')).collect();
+    let unique: BTreeSet<_> = headers.iter().collect();
+    assert_eq!(headers.len(), unique.len());
+}
+
+#[test]
+fn include_goes_before_first_section_and_keeps_save_config() {
+    let cfg = "# My printer\n\n[mcu]\nserial: x\n\n#*# <---------------------- SAVE_CONFIG ---------------------->\n#*# [probe]\n#*# z_offset = 1\n";
+    let out = add_include(cfg);
+    assert!(out.starts_with("# My printer\n\n[include openlaser.cfg]\n\n[mcu]"));
+    assert!(out.ends_with("#*# z_offset = 1\n"));
+    assert!(has_include(&out));
+    assert_eq!(add_include(&out), out, "adding twice changes nothing");
+    assert!(!has_include("# [include openlaser.cfg]\n"));
+}
+
+/// Installing twice must give the same config: our own macros are not "the user's".
+#[test]
+fn reinstall_is_stable() {
+    for printer in [voron(), plain()] {
+        let s = setup("PD15");
+        let first = analyse(&printer, None);
+        let cfg = generate_(&s, &first, "0.1.0");
+        // Simulate Klipper loading the generated sections.
+        let mut loaded = printer.clone();
+        let mut current: Option<String> = None;
+        let mut desc = String::new();
+        let mut gcode = String::new();
+        let flush = |name: &Option<String>, desc: &str, gcode: &str, loaded: &mut Value| {
+            if let Some(n) = name {
+                loaded[n.to_lowercase()] = json!({"description": desc, "gcode": gcode});
+            }
+        };
+        for line in cfg.lines() {
+            if line.starts_with('[') {
+                flush(&current, &desc, &gcode, &mut loaded);
+                current = Some(line.trim_matches(['[', ']']).to_string());
+                desc.clear();
+                gcode.clear();
+            } else if let Some(d) = line.strip_prefix("description: ") {
+                desc = d.to_string();
+            } else if line.starts_with("  ") {
+                gcode.push_str(line);
+            }
+        }
+        flush(&current, &desc, &gcode, &mut loaded);
+        let second = analyse(&loaded, None);
+        assert!(
+            second.conflicting_macros.is_empty(),
+            "{:?}",
+            second.conflicting_macros
+        );
+        assert_eq!(
+            generate_(&s, &second, "0.1.0"),
+            cfg,
+            "config changed on reinstall"
+        );
+        assert!(manual_steps(&second).is_none());
+    }
+}
+
+#[test]
+fn outputs_become_devices() {
+    let mut v = voron();
+    v["output_pin caselight"] = json!({"pin": "PE5", "pwm": true});
+    v["neopixel sb_leds"] = json!({"pin": "toolhead:PD3"});
+    let f = analyse(&v, None);
+    let find = |section: &str| {
+        f.outputs
+            .iter()
+            .find(|o| o.section == section)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(find("fan").control, DeviceControl::KlipperPartFan);
+    let exhaust = find("fan_generic exhaust").to_device();
+    assert_eq!(exhaust.kind, DeviceKind::Exhaust);
+    assert!(exhaust.during_job);
+    let light = find("output_pin caselight").to_device();
+    assert_eq!(light.kind, DeviceKind::Light);
+    assert_eq!(light.name, "Caselight");
+    assert_eq!(
+        light.control,
+        DeviceControl::KlipperPin {
+            name: "caselight".into(),
+            pwm: true
+        }
+    );
+    assert_eq!(
+        find("neopixel sb_leds").control,
+        DeviceControl::KlipperLed {
+            name: "sb_leds".into()
+        }
+    );
+}

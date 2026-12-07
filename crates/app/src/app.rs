@@ -1,0 +1,1120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Application state, menus, shortcuts and file handling.
+
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use egui::{Key, KeyboardShortcut, Modifiers};
+use kurbo::{Affine, Point, Rect};
+use openlaser_core::materials::Material;
+use openlaser_core::{
+    Document, History, LayerId, LayerMode, MachineProfile, MaterialChoice, Operation, ShapeId,
+    PALETTE, PROJECT_EXTENSION,
+};
+use openlaser_drivers::{Command, Event, MachineHandle, MachineStatus};
+use openlaser_plan::{PlanOptions, Stats, Toolpath};
+use serde::{Deserialize, Serialize};
+
+use crate::canvas::{CanvasState, View};
+use crate::{canvas, pages, panels, theme, workflow};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    Select,
+    Rect,
+    Ellipse,
+}
+
+/// The steps of a job, left to right in the phase bar. Users can jump to
+/// any of them at any time; the order is a guide, not a lock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Machine,
+    Material,
+    Design,
+    Prepare,
+    Run,
+    /// The machine's own page (like the Device tab in slicers). Not part of
+    /// the step-by-step flow.
+    Device,
+}
+
+impl Phase {
+    pub const ALL: [Phase; 5] = [
+        Phase::Machine,
+        Phase::Material,
+        Phase::Design,
+        Phase::Prepare,
+        Phase::Run,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Phase::Machine => "Machine",
+            Phase::Material => "Material",
+            Phase::Design => "Design",
+            Phase::Prepare => "Prepare",
+            Phase::Run => "Run",
+            Phase::Device => "Device",
+        }
+    }
+
+    pub fn next(self) -> Option<Phase> {
+        let i = Phase::ALL.iter().position(|&p| p == self)?;
+        Phase::ALL.get(i + 1).copied()
+    }
+
+    pub fn prev(self) -> Option<Phase> {
+        let i = Phase::ALL.iter().position(|&p| p == self)?;
+        i.checked_sub(1).and_then(|i| Phase::ALL.get(i).copied())
+    }
+}
+
+/// Items the user confirms before every job.
+pub const CHECKLIST: [&str; 4] = [
+    "Safety glasses on, rated for this laser",
+    "Exhaust or ventilation running",
+    "Material flat, secured and in focus",
+    "Fire extinguisher at hand; I'll stay with the machine",
+];
+/// Extra item on toolchangers.
+pub const CHECKLIST_TOOLCHANGER: &str = "Other tools parked and hotends cooling";
+
+/// Settings kept between runs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub profiles: Vec<MachineProfile>,
+    pub active_profile: usize,
+    pub jog_step_mm: f64,
+    pub jog_feed_mm_min: f64,
+    /// Require the pre-start checklist before every job.
+    pub confirm_start: bool,
+    /// Skip the welcome steps and open straight into Design.
+    pub start_in_design: bool,
+    pub appearance: theme::Appearance,
+    /// Z jog step, mm.
+    pub z_step_mm: f64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            profiles: Vec::new(),
+            active_profile: 0,
+            jog_step_mm: 10.0,
+            jog_feed_mm_min: 3000.0,
+            confirm_start: true,
+            start_in_design: false,
+            appearance: theme::Appearance::default(),
+            z_step_mm: 1.0,
+        }
+    }
+}
+
+impl Settings {
+    /// The machine in use. A default one is used until the user adds one.
+    pub fn profile(&self) -> &MachineProfile {
+        static DEFAULT: std::sync::OnceLock<MachineProfile> = std::sync::OnceLock::new();
+        self.profiles
+            .get(self.active_profile)
+            .unwrap_or_else(|| DEFAULT.get_or_init(MachineProfile::default))
+    }
+
+    pub fn has_machine(&self) -> bool {
+        !self.profiles.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Link {
+    Disconnected,
+    Connecting,
+    Connected(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NoticeKind {
+    Info,
+    Error,
+}
+
+/// The cached toolpath for the current document.
+pub struct Planned {
+    pub rev: u64,
+    pub toolpath: Toolpath,
+    pub stats: Stats,
+}
+
+pub struct App {
+    pub doc: Document,
+    pub history: History,
+    /// Bumped on every change, so caches know when to rebuild.
+    pub rev: u64,
+    pub saved_rev: u64,
+    pub project_path: Option<PathBuf>,
+
+    pub selection: Vec<ShapeId>,
+    pub current_color: [u8; 3],
+    pub selected_layer: Option<LayerId>,
+    pub tool: Tool,
+    pub view: View,
+    pub canvas: CanvasState,
+    pub preview: bool,
+    pub preview_progress: f32,
+    planned: Option<Planned>,
+    pub phase: Phase,
+    pub checklist: Vec<bool>,
+    /// Document revision that was last framed on the machine.
+    pub framed_rev: Option<u64>,
+    pub job_started: Option<Instant>,
+    pub job_estimate_s: f64,
+    pub job_done: bool,
+    pub wizard: Option<crate::setup_wizard::Wizard>,
+    pub material_category: Option<&'static str>,
+    /// The phase to return to from the Device page.
+    pub last_flow_phase: Phase,
+    pub settings_open: bool,
+    pub settings_tab: crate::settings::Tab,
+    pub pcb: Option<crate::pcb_dialog::PcbDialog>,
+    pub tools: Option<crate::tools::ToolDialog>,
+    /// Macros reported by the printer (Klipper).
+    pub printer_macros: Vec<String>,
+    /// Last level sent to each device, by index in the profile.
+    pub device_levels: std::collections::HashMap<usize, f64>,
+    /// A user macro waiting for confirmation.
+    pub confirm_macro: Option<usize>,
+    applied_look: Option<(theme::Appearance, Option<egui::Theme>)>,
+    /// Coalesces a burst of layer setting edits into one undo step.
+    pub last_layer_edit: Option<(LayerId, Instant)>,
+
+    pub settings: Settings,
+    pub machine: MachineHandle,
+    pub link: Link,
+    pub status: MachineStatus,
+    pub job_running: bool,
+    pub paused: bool,
+    pub console: VecDeque<String>,
+    pub console_input: String,
+    pub serial_ports: Vec<String>,
+
+    pub notice: Option<(String, NoticeKind, Instant)>,
+    pub confirm_job_open: bool,
+    pub about_open: bool,
+    title: String,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        let settings: Settings = cc
+            .storage
+            .and_then(|s| eframe::get_value(s, eframe::APP_KEY))
+            .unwrap_or_default();
+        theme::apply(&cc.egui_ctx, &settings.appearance);
+        let ctx = cc.egui_ctx.clone();
+        let machine = MachineHandle::spawn(move || ctx.request_repaint());
+        Self::with_parts(settings, machine)
+    }
+
+    pub fn with_parts(settings: Settings, machine: MachineHandle) -> Self {
+        Self {
+            doc: Document::new(),
+            history: History::default(),
+            rev: 0,
+            saved_rev: 0,
+            project_path: None,
+            selection: Vec::new(),
+            current_color: PALETTE[0],
+            selected_layer: None,
+            tool: Tool::Select,
+            view: View::default(),
+            canvas: CanvasState::default(),
+            preview: false,
+            preview_progress: 1.0,
+            planned: None,
+            phase: if settings.start_in_design && settings.has_machine() {
+                Phase::Design
+            } else {
+                Phase::Machine
+            },
+            checklist: vec![false; CHECKLIST.len() + 1],
+            framed_rev: None,
+            job_started: None,
+            job_estimate_s: 0.0,
+            job_done: false,
+            wizard: None,
+            material_category: None,
+            last_flow_phase: Phase::Design,
+            settings_open: false,
+            settings_tab: crate::settings::Tab::Appearance,
+            pcb: None,
+            tools: None,
+            printer_macros: Vec::new(),
+            device_levels: std::collections::HashMap::new(),
+            confirm_macro: None,
+            applied_look: None,
+            last_layer_edit: None,
+            settings,
+            machine,
+            link: Link::Disconnected,
+            status: MachineStatus::default(),
+            job_running: false,
+            paused: false,
+            console: VecDeque::new(),
+            console_input: String::new(),
+            serial_ports: openlaser_drivers::list_serial_ports(),
+            notice: None,
+            confirm_job_open: false,
+            about_open: false,
+            title: String::new(),
+        }
+    }
+
+    // ---- document changes ---------------------------------------------
+
+    /// Call before changing the document: records an undo step.
+    pub fn checkpoint(&mut self) {
+        self.history.checkpoint(&self.doc);
+    }
+
+    /// Call after changing the document.
+    pub fn touched(&mut self) {
+        self.rev += 1;
+        self.selection.retain(|&id| self.doc.shape(id).is_some());
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        self.rev != self.saved_rev
+    }
+
+    pub fn undo(&mut self) {
+        if self.history.undo(&mut self.doc) {
+            self.touched();
+        }
+    }
+
+    pub fn redo(&mut self) {
+        if self.history.redo(&mut self.doc) {
+            self.touched();
+        }
+    }
+
+    pub fn delete_selection(&mut self) {
+        if self.selection.is_empty() {
+            return;
+        }
+        self.checkpoint();
+        for id in std::mem::take(&mut self.selection) {
+            self.doc.remove_shape(id);
+        }
+        self.touched();
+    }
+
+    pub fn duplicate_selection(&mut self) {
+        if self.selection.is_empty() {
+            return;
+        }
+        self.checkpoint();
+        self.selection = self.doc.duplicate(&self.selection, 5.0, -5.0);
+        self.touched();
+    }
+
+    pub fn transform_selection(&mut self, t: Affine) {
+        if self.selection.is_empty() {
+            return;
+        }
+        self.checkpoint();
+        let sel = self.selection.clone();
+        self.doc.transform(&sel, t);
+        self.touched();
+    }
+
+    /// Rotates or flips the selection around the centre of its bounds.
+    pub fn transform_selection_about_center(&mut self, t: Affine) {
+        if let Some(b) = self.doc.bounds_of(&self.selection) {
+            let c = b.center();
+            self.transform_selection(
+                Affine::translate(c.to_vec2()) * t * Affine::translate(-c.to_vec2()),
+            );
+        }
+    }
+
+    pub fn set_selection_color(&mut self, color: [u8; 3]) {
+        self.current_color = color;
+        if self.selection.is_empty() {
+            return;
+        }
+        self.checkpoint();
+        let layer = self.doc.layer_for_color(color);
+        let sel = self.selection.clone();
+        self.doc.set_layer(&sel, layer);
+        self.selected_layer = Some(layer);
+        self.touched();
+    }
+
+    // ---- planning -----------------------------------------------------
+
+    pub fn plan_options(&self) -> PlanOptions {
+        PlanOptions {
+            travel_speed_mm_min: self.settings.profile().travel_speed_mm_min,
+            ..Default::default()
+        }
+    }
+
+    /// The toolpath for the current document, rebuilt only after changes.
+    pub fn planned(&mut self) -> &Planned {
+        if self.planned.as_ref().is_none_or(|p| p.rev != self.rev) {
+            let opts = self.plan_options();
+            let toolpath = openlaser_plan::plan(&self.doc, &opts);
+            let stats = openlaser_plan::stats(&toolpath, &opts);
+            self.planned = Some(Planned {
+                rev: self.rev,
+                toolpath,
+                stats,
+            });
+        }
+        self.planned.as_ref().expect("just built")
+    }
+
+    /// Checks the job fits the bed. Returns a message if it does not.
+    pub fn bounds_problem(&self) -> Option<String> {
+        let b = self.doc.output_bounds()?;
+        let p = self.settings.profile();
+        let eps = 1e-6;
+        if b.x0 < -eps || b.y0 < -eps || b.x1 > p.bed_width_mm + eps || b.y1 > p.bed_height_mm + eps
+        {
+            Some(format!(
+                "The design reaches outside the {:.0} × {:.0} mm work area.",
+                p.bed_width_mm, p.bed_height_mm
+            ))
+        } else {
+            None
+        }
+    }
+
+    pub fn gcode_options(&self) -> openlaser_gcode::GcodeOptions {
+        openlaser_gcode::GcodeOptions::for_job(self.settings.profile(), self.thickness())
+    }
+
+    /// Material thickness for this job, mm (0 when not set).
+    pub fn thickness(&self) -> f64 {
+        self.doc.material.as_ref().map_or(0.0, |m| m.thickness_mm)
+    }
+
+    /// Sets the material thickness, keeping the chosen material if any.
+    pub fn set_thickness(&mut self, t: f64) {
+        match self.doc.material.as_mut() {
+            Some(m) => m.thickness_mm = t,
+            None => {
+                self.doc.material = Some(MaterialChoice {
+                    id: String::new(),
+                    name: "Custom material".into(),
+                    thickness_mm: t,
+                })
+            }
+        }
+        self.rev += 1;
+    }
+
+    // ---- machine extras -----------------------------------------------
+
+    /// Sends G-code lines now (devices, macros, Z moves).
+    pub fn run_now(&mut self, gcode: String) {
+        if !self.is_connected() {
+            return self.error("Connect to the machine first.");
+        }
+        self.log(format!("> {}", gcode.replace('\n', " | ")));
+        self.machine.send(Command::RunLines(gcode));
+    }
+
+    pub fn set_device(&mut self, idx: usize, level: f64) {
+        let Some(d) = self.settings.profile().devices.get(idx).cloned() else {
+            return;
+        };
+        self.device_levels.insert(idx, level);
+        self.run_now(d.command(level));
+    }
+
+    pub fn run_user_macro(&mut self, idx: usize, confirmed: bool) {
+        let Some(m) = self.settings.profile().macros.get(idx).cloned() else {
+            return;
+        };
+        if m.confirm && !confirmed {
+            self.confirm_macro = Some(idx);
+            return;
+        }
+        let vars = self.settings.profile().macro_vars(self.thickness());
+        self.run_now(openlaser_core::devices::expand_macro(&m.gcode, &vars));
+    }
+
+    /// Moves Z by `dz` mm.
+    pub fn jog_z(&mut self, dz: f64) {
+        let z = &self.settings.profile().z;
+        let g = match self.settings.profile().firmware {
+            openlaser_core::Firmware::Grbl => format!("$J=G91 G21 Z{dz:.3} F{:.0}", z.feed_mm_min),
+            openlaser_core::Firmware::Klipper => {
+                format!("G91\nG0 Z{dz:.3} F{:.0}\nG90", z.feed_mm_min)
+            }
+        };
+        self.run_now(g);
+    }
+
+    /// Moves Z so the laser is focused on top of the material.
+    pub fn move_to_focus(&mut self) {
+        let z = &self.settings.profile().z;
+        let target = z.focus_z(self.thickness());
+        self.run_now(format!("G90\nG0 Z{target:.3} F{:.0}", z.feed_mm_min));
+    }
+
+    /// Uses the current Z as the focus: the laser is now focused on the material.
+    pub fn set_focus_here(&mut self) {
+        let Some([_, _, z]) = self.status.position else {
+            return self.error("The machine hasn't reported its position yet.");
+        };
+        let t = self.thickness();
+        let i = self.settings.active_profile;
+        if let Some(p) = self.settings.profiles.get_mut(i) {
+            p.z.focus_height_mm = (z - t).max(0.0);
+        }
+        self.info(format!(
+            "Focus height set to {:.2} mm (Z {z:.2} minus {t} mm material)",
+            (z - t).max(0.0)
+        ));
+    }
+
+    pub fn gcode(&mut self) -> String {
+        let opts = self.gcode_options();
+        let tp = self.planned().toolpath.clone();
+        openlaser_gcode::write(&tp, &opts)
+    }
+
+    // ---- notices ------------------------------------------------------
+
+    pub fn info(&mut self, msg: impl Into<String>) {
+        self.notice = Some((msg.into(), NoticeKind::Info, Instant::now()));
+    }
+
+    pub fn error(&mut self, msg: impl Into<String>) {
+        let msg = msg.into();
+        self.log(format!("Error: {msg}"));
+        self.notice = Some((msg, NoticeKind::Error, Instant::now()));
+    }
+
+    pub fn log(&mut self, line: String) {
+        self.console.push_back(line);
+        while self.console.len() > 500 {
+            self.console.pop_front();
+        }
+    }
+
+    // ---- files --------------------------------------------------------
+
+    pub fn new_project(&mut self) {
+        self.doc = Document::new();
+        self.history.clear();
+        self.selection.clear();
+        self.project_path = None;
+        self.rev += 1;
+        self.saved_rev = self.rev;
+    }
+
+    pub fn open_project(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("OpenLaser project", &[PROJECT_EXTENSION])
+            .pick_file()
+        else {
+            return;
+        };
+        match std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| Document::from_json(&t).map_err(|e| e.to_string()))
+        {
+            Ok(doc) => {
+                self.doc = doc;
+                self.history.clear();
+                self.selection.clear();
+                self.project_path = Some(path);
+                self.rev += 1;
+                self.saved_rev = self.rev;
+                self.canvas.fit_requested = true;
+            }
+            Err(e) => self.error(format!("Could not open the project: {e}")),
+        }
+    }
+
+    pub fn save_project(&mut self, save_as: bool) {
+        let path = match (&self.project_path, save_as) {
+            (Some(p), false) => p.clone(),
+            _ => {
+                let Some(p) = rfd::FileDialog::new()
+                    .add_filter("OpenLaser project", &[PROJECT_EXTENSION])
+                    .set_file_name(format!("Untitled.{PROJECT_EXTENSION}"))
+                    .save_file()
+                else {
+                    return;
+                };
+                p
+            }
+        };
+        let result = self
+            .doc
+            .to_json()
+            .map_err(|e| e.to_string())
+            .and_then(|json| std::fs::write(&path, json).map_err(|e| e.to_string()));
+        match result {
+            Ok(()) => {
+                self.project_path = Some(path);
+                self.saved_rev = self.rev;
+                self.info("Project saved");
+            }
+            Err(e) => self.error(format!("Could not save: {e}")),
+        }
+    }
+
+    pub fn import(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter(
+                "Drawings and images",
+                &["svg", "dxf", "png", "jpg", "jpeg", "bmp", "gif"],
+            )
+            .add_filter("Vector drawing", &["svg", "dxf"])
+            .add_filter("Image", &["png", "jpg", "jpeg", "bmp", "gif"])
+            .pick_file()
+        else {
+            return;
+        };
+        self.import_path(&path);
+    }
+
+    /// Imports a file by its extension (also used for drag and drop).
+    pub fn import_path(&mut self, path: &std::path::Path) {
+        let data = match std::fs::read(path) {
+            Ok(d) => d,
+            Err(e) => return self.error(format!("Could not read the file: {e}")),
+        };
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let result = match ext.as_str() {
+            "dxf" => openlaser_import::import_dxf(&String::from_utf8_lossy(&data)),
+            "png" | "jpg" | "jpeg" | "bmp" | "gif" => {
+                match openlaser_import::import_image(&data) {
+                    Ok((img, w, h)) => {
+                        // Fit large images into the bed, keeping the aspect ratio.
+                        let prof = self.settings.profile();
+                        let k = (prof.bed_width_mm * 0.8 / w)
+                            .min(prof.bed_height_mm * 0.8 / h)
+                            .min(1.0);
+                        let (w, h) = (w * k, h * k);
+                        let mut doc = Document::new();
+                        let layer = doc.add_layer(openlaser_core::Layer {
+                            name: "Image".into(),
+                            color: [90, 90, 90],
+                            mode: openlaser_core::LayerMode::Fill,
+                            settings: openlaser_core::CutSettings {
+                                speed_mm_min: 3000.0,
+                                power_pct: 40.0,
+                                passes: 1,
+                                interval_mm: 0.1,
+                            },
+                            enabled: true,
+                            image: Default::default(),
+                        });
+                        let _ = doc.add_image(layer, kurbo::Rect::new(0.0, 0.0, w, h), img);
+                        Ok(doc)
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+            _ => openlaser_import::import_svg(&data),
+        };
+        match result {
+            Ok(imported) => {
+                let keep = ext != "svg" && ext != "dxf";
+                self.merge_doc(imported, keep);
+            }
+            Err(e) => self.error(format!("Could not import: {e}")),
+        }
+    }
+
+    /// Adds every shape of `other` to the document and selects them. With
+    /// `keep_layers`, `other`'s layers keep
+    /// their own settings (test patterns, images) instead of joining the
+    /// layer of the same colour.
+    pub fn merge_doc(&mut self, other: Document, keep_layers: bool) {
+        self.checkpoint();
+        let new_ids = if keep_layers {
+            self.doc.append(&other)
+        } else {
+            let mut ids = Vec::new();
+            for (_, shape) in other.shapes() {
+                let color = other.layer(shape.layer).map_or(PALETTE[0], |l| l.color);
+                let layer = self.doc.layer_for_color(color);
+                let added = match (&shape.image, shape.image_rect()) {
+                    (Some(img), Some(rect)) => self.doc.add_image(layer, rect, img.clone()),
+                    _ => self.doc.add_shape(layer, shape.path.clone()),
+                };
+                if let Ok(id) = added {
+                    ids.push(id);
+                }
+            }
+            ids
+        };
+        // Place the import in the work area if it landed outside.
+        if let Some(b) = self.doc.bounds_of(&new_ids) {
+            if b.x0 < 0.0 || b.y0 < 0.0 {
+                self.doc.transform(
+                    &new_ids,
+                    Affine::translate((-b.x0.min(0.0), -b.y0.min(0.0))),
+                );
+            }
+        }
+        let n = new_ids.len();
+        self.selected_layer = new_ids
+            .first()
+            .and_then(|id| self.doc.shape(*id))
+            .map(|s| s.layer);
+        self.selection = new_ids;
+        self.touched();
+        self.canvas.fit_requested = true;
+        self.info(format!("Added {n} shapes"));
+    }
+
+    pub fn export_gcode(&mut self) {
+        if self.doc.output_bounds().is_none() {
+            return self.error("Nothing to export: the design is empty or every layer is off.");
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("G-code", &["gcode", "nc"])
+            .set_file_name(format!("{}.gcode", self.job_name()))
+            .save_file()
+        else {
+            return;
+        };
+        let g = self.gcode();
+        match std::fs::write(&path, g) {
+            Ok(()) => self.info("G-code exported"),
+            Err(e) => self.error(format!("Could not write the file: {e}")),
+        }
+    }
+
+    pub fn job_name(&self) -> String {
+        self.project_path
+            .as_ref()
+            .and_then(|p| p.file_stem())
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "openlaser_job".into())
+    }
+
+    // ---- machine ------------------------------------------------------
+
+    pub fn connect(&mut self) {
+        self.link = Link::Connecting;
+        self.machine
+            .send(Command::Connect(self.settings.profile().connection.clone()));
+    }
+
+    pub fn disconnect(&mut self) {
+        self.machine.send(Command::Disconnect);
+    }
+
+    pub fn is_connected(&self) -> bool {
+        matches!(self.link, Link::Connected(_))
+    }
+
+    /// Starts the job after the checks pass (and the user confirmed, if asked).
+    pub fn request_start(&mut self) {
+        if !self.is_connected() {
+            return self.error("Connect to the machine first.");
+        }
+        if self.doc.output_bounds().is_none() {
+            return self.error("Nothing to run: the design is empty or every layer is off.");
+        }
+        if let Some(problem) = self.bounds_problem() {
+            return self.error(problem);
+        }
+        // With the checklist on, Start is only enabled once it is complete,
+        // so the checklist itself is the confirmation.
+        if self.settings.confirm_start || self.checklist_complete() {
+            self.start_job();
+        } else {
+            self.confirm_job_open = true;
+        }
+    }
+
+    pub fn start_job(&mut self) {
+        let gcode = self.gcode();
+        self.machine.send(Command::RunJob {
+            name: self.job_name(),
+            gcode,
+        });
+        self.job_running = true;
+        self.paused = false;
+        self.job_done = false;
+        self.job_started = Some(Instant::now());
+        self.job_estimate_s = self.planned().stats.est_seconds;
+        self.phase = Phase::Run;
+        self.log("Job started".into());
+    }
+
+    /// Traces the outline of the job with the laser off.
+    pub fn frame(&mut self) {
+        let Some(b) = self.doc.output_bounds() else {
+            return self.error("Nothing to frame.");
+        };
+        if let Some(problem) = self.bounds_problem() {
+            return self.error(problem);
+        }
+        let opts = self.gcode_options();
+        let g = openlaser_gcode::write(&openlaser_plan::frame(b), &opts);
+        self.machine.send(Command::RunLines(g));
+        self.framed_rev = Some(self.rev);
+    }
+
+    pub fn jog(&mut self, dx: f64, dy: f64) {
+        let s = self.settings.jog_step_mm;
+        self.machine.send(Command::Jog {
+            dx: dx * s,
+            dy: dy * s,
+            feed: self.settings.jog_feed_mm_min,
+        });
+    }
+
+    fn handle_machine_events(&mut self) {
+        for ev in self.machine.drain() {
+            match ev {
+                Event::Connected { description } => {
+                    self.log(format!("Connected: {description}"));
+                    self.link = Link::Connected(description);
+                }
+                Event::Disconnected { reason } => {
+                    if let Some(r) = &reason {
+                        self.error(format!("Disconnected: {r}"));
+                    } else {
+                        self.log("Disconnected".into());
+                    }
+                    self.link = Link::Disconnected;
+                    self.job_running = false;
+                    self.status = MachineStatus::default();
+                }
+                Event::Status(s) => self.status = s,
+                Event::Macros(m) => self.printer_macros = m,
+                Event::Log(l) => self.log(l),
+                Event::JobFinished => {
+                    self.job_running = false;
+                    self.paused = false;
+                    self.job_done = true;
+                    self.checklist.iter_mut().for_each(|c| *c = false);
+                    self.info("Job finished");
+                    self.log("Job finished".into());
+                }
+                Event::Error(e) => {
+                    if self.link == Link::Connecting {
+                        self.link = Link::Disconnected;
+                    }
+                    self.error(e);
+                }
+            }
+        }
+    }
+
+    // ---- workflow -----------------------------------------------------
+
+    /// Whether the laser on this machine is a toolchanger tool.
+    pub fn is_toolchanger(&self) -> bool {
+        self.settings
+            .profile()
+            .klipper
+            .as_ref()
+            .is_some_and(|k| k.laser_tool.is_some())
+    }
+
+    /// Checklist items that apply to this machine.
+    pub fn checklist_items(&self) -> Vec<&'static str> {
+        let mut items = CHECKLIST.to_vec();
+        if self.is_toolchanger() {
+            items.push(CHECKLIST_TOOLCHANGER);
+        }
+        items
+    }
+
+    pub fn checklist_complete(&self) -> bool {
+        let n = self.checklist_items().len();
+        self.checklist.iter().take(n).all(|&c| c) && self.checklist.len() >= n
+    }
+
+    /// Chooses the material and fills every layer with its starting settings:
+    /// Fill layers engrave, Line layers cut (or score where it can't cut).
+    pub fn apply_material(&mut self, m: &Material, thickness_mm: f64) {
+        self.checkpoint();
+        self.doc.material = Some(MaterialChoice {
+            id: m.id.to_string(),
+            name: m.name.to_string(),
+            thickness_mm,
+        });
+        let watts = self.settings.profile().laser_watts;
+        let ids: Vec<LayerId> = self.doc.layers().map(|(id, _)| id).collect();
+        for id in ids {
+            let mode = self.doc.layer(id).map(|l| l.mode);
+            let ops: &[Operation] = match mode {
+                Some(LayerMode::Fill) => &[Operation::Engrave],
+                _ => &[Operation::Cut, Operation::Score],
+            };
+            if let Some(s) = ops
+                .iter()
+                .find_map(|&op| m.settings_for(op, watts, thickness_mm))
+            {
+                if let Some(l) = self.doc.layer_mut(id) {
+                    l.settings = s;
+                }
+            }
+        }
+        self.touched();
+    }
+
+    /// The chosen library material, if any.
+    pub fn material(&self) -> Option<Material> {
+        let id = &self.doc.material.as_ref()?.id;
+        openlaser_core::materials::find(id)
+    }
+
+    /// Fills one layer with the material's starting settings for `op`.
+    pub fn apply_operation(&mut self, layer: LayerId, op: Operation) {
+        let Some(m) = self.material() else { return };
+        let thickness = self
+            .doc
+            .material
+            .as_ref()
+            .map_or(m.thickness_mm, |c| c.thickness_mm);
+        let Some(s) = m.settings_for(op, self.settings.profile().laser_watts, thickness) else {
+            return self.error(format!(
+                "{} can't be {}d with a diode laser.",
+                m.name,
+                op.label().to_lowercase()
+            ));
+        };
+        self.checkpoint();
+        if let Some(l) = self.doc.layer_mut(layer) {
+            l.settings = s;
+            l.mode = op.mode();
+        }
+        self.touched();
+    }
+
+    // ---- per-frame ----------------------------------------------------
+
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        // Esc stops a running job, wherever the focus is.
+        if self.job_running && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.machine.send(Command::Stop);
+            self.job_running = false;
+            self.paused = false;
+            self.error("Stopped with Esc. The laser is off.");
+            return;
+        }
+        let cmd = |k| KeyboardShortcut::new(Modifiers::COMMAND, k);
+        let cmd_shift = |k| KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, k);
+        let pressed = |s: KeyboardShortcut| ctx.input_mut(|i| i.consume_shortcut(&s));
+
+        if pressed(cmd_shift(Key::Z)) || pressed(cmd(Key::Y)) {
+            self.redo();
+        } else if pressed(cmd(Key::Z)) {
+            self.undo();
+        }
+        if pressed(cmd_shift(Key::S)) {
+            self.save_project(true);
+        } else if pressed(cmd(Key::S)) {
+            self.save_project(false);
+        }
+        if pressed(cmd(Key::O)) {
+            self.open_project();
+        }
+        if pressed(cmd(Key::I)) {
+            self.import();
+        }
+        if pressed(cmd(Key::E)) {
+            self.export_gcode();
+        }
+        if pressed(cmd(Key::D)) {
+            self.duplicate_selection();
+        }
+        if pressed(cmd(Key::A)) {
+            self.selection = self.doc.shape_ids();
+        }
+
+        // Single keys only when no text field has focus.
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        let (keys, shift) = ctx.input(|i| {
+            let k = |key| i.key_pressed(key);
+            (
+                [
+                    k(Key::V),
+                    k(Key::R),
+                    k(Key::E) && !i.modifiers.command,
+                    k(Key::P),
+                    k(Key::F),
+                    k(Key::Delete) || k(Key::Backspace),
+                    k(Key::Escape),
+                    k(Key::ArrowLeft),
+                    k(Key::ArrowRight),
+                    k(Key::ArrowUp),
+                    k(Key::ArrowDown),
+                ],
+                i.modifiers.shift,
+            )
+        });
+        let [v, r, e, p, f, del, esc, left, right, up, down] = keys;
+        if v {
+            self.tool = Tool::Select;
+        }
+        if r {
+            self.tool = Tool::Rect;
+        }
+        if e {
+            self.tool = Tool::Ellipse;
+        }
+        if p {
+            self.preview = !self.preview;
+        }
+        if f {
+            self.canvas.fit_requested = true;
+        }
+        if del {
+            self.delete_selection();
+        }
+        if esc {
+            self.selection.clear();
+            self.tool = Tool::Select;
+        }
+        let step = if shift { 10.0 } else { 1.0 };
+        let (dx, dy) = (
+            (right as i32 - left as i32) as f64 * step,
+            (up as i32 - down as i32) as f64 * step,
+        );
+        if dx != 0.0 || dy != 0.0 {
+            self.transform_selection(Affine::translate((dx, dy)));
+        }
+    }
+
+    fn update_title(&mut self, ctx: &egui::Context) {
+        let name = self
+            .project_path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Untitled".into());
+        let title = format!(
+            "{}{} — OpenLaser",
+            name,
+            if self.is_dirty() { " •" } else { "" }
+        );
+        if title != self.title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+    }
+
+    /// Bounds of the current selection in mm, if any.
+    pub fn selection_bounds(&self) -> Option<Rect> {
+        self.doc.bounds_of(&self.selection)
+    }
+
+    /// Fits the view to the design, or the bed if the design is empty.
+    pub fn fit_target(&self) -> Rect {
+        let p = self.settings.profile();
+        let bed = Rect::new(0.0, 0.0, p.bed_width_mm, p.bed_height_mm);
+        self.doc.bounds().map_or(bed, |b| b.union(bed))
+    }
+
+    pub fn add_shape(&mut self, path: kurbo::BezPath) {
+        self.checkpoint();
+        let layer = self.doc.layer_for_color(self.current_color);
+        if let Ok(id) = self.doc.add_shape(layer, path) {
+            self.selection = vec![id];
+            self.selected_layer = Some(layer);
+        }
+        self.touched();
+    }
+
+    pub fn world_center_of_bed(&self) -> Point {
+        let p = self.settings.profile();
+        Point::new(p.bed_width_mm / 2.0, p.bed_height_mm / 2.0)
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let look = (self.settings.appearance, ctx.system_theme());
+        if self.applied_look != Some(look) {
+            theme::apply(&ctx, &self.settings.appearance);
+            self.applied_look = Some(look);
+        }
+        self.handle_machine_events();
+        self.shortcuts(&ctx);
+        self.update_title(&ctx);
+
+        panels::menu_bar(self, ui);
+        workflow::phase_bar(self, ui);
+        match self.phase {
+            Phase::Machine => {
+                egui::CentralPanel::no_frame().show(ui, |ui| pages::machine_page(self, ui));
+            }
+            Phase::Material => {
+                egui::CentralPanel::no_frame().show(ui, |ui| pages::material_page(self, ui));
+            }
+            Phase::Design => {
+                panels::status_bar(self, ui);
+                panels::toolbar(self, ui);
+                panels::right_panel(self, ui);
+                egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
+            }
+            Phase::Device => {
+                egui::CentralPanel::no_frame().show(ui, |ui| crate::device_page::show(self, ui));
+            }
+            Phase::Prepare | Phase::Run => {
+                self.preview = true;
+                workflow::side_panel(self, ui);
+                egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
+            }
+        }
+        panels::dialogs(self, &ctx);
+        crate::settings::window(self, &ctx);
+        crate::pcb_dialog::window(self, &ctx);
+        crate::tools::window(self, &ctx);
+
+        // Drop files anywhere to import them.
+        let dropped: Vec<std::path::PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect()
+        });
+        for path in dropped {
+            if self.phase != Phase::Design {
+                self.phase = Phase::Design;
+            }
+            self.import_path(&path);
+        }
+
+        if let Some((_, _, at)) = &self.notice {
+            if at.elapsed() > Duration::from_secs(5) {
+                self.notice = None;
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(250));
+            }
+        }
+        if self.is_connected() {
+            ctx.request_repaint_after(Duration::from_millis(250));
+        }
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, eframe::APP_KEY, &self.settings);
+    }
+}

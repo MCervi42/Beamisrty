@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Machine connections.
+//!
+//! Each driver implements [`Machine`]. [`MachineHandle`] runs one driver on a
+//! background thread: the UI sends [`Command`]s and receives [`Event`]s, so a
+//! slow serial port or network never freezes the interface.
+
+use openlaser_core::Connection;
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+pub mod grbl;
+pub mod moonraker;
+pub mod setup;
+
+/// What the machine is doing, as reported by its firmware.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MachineStatus {
+    /// Firmware state word, e.g. "Idle", "Run", "Hold", "Alarm", "printing".
+    pub state: String,
+    /// Tool position in mm, when known.
+    pub position: Option<[f64; 3]>,
+    /// Job progress, 0.0 to 1.0, when a job is running.
+    pub progress: Option<f64>,
+    /// Homed axes, e.g. "xyz", when the firmware reports them (Klipper).
+    pub homed: Option<String>,
+    /// Heaters and temperature sensors (Klipper).
+    pub temps: Vec<Temperature>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Temperature {
+    /// Klipper object name, e.g. `extruder`, `heater_bed`.
+    pub name: String,
+    pub actual: f64,
+    /// Target, for heaters (`None` for plain sensors).
+    pub target: Option<f64>,
+}
+
+/// Requests from the UI to the machine thread.
+#[derive(Debug, Clone)]
+pub enum Command {
+    Connect(Connection),
+    Disconnect,
+    Home,
+    /// Clear an alarm (GRBL `$X`).
+    Unlock,
+    /// Relative move with the laser off.
+    Jog {
+        dx: f64,
+        dy: f64,
+        feed: f64,
+    },
+    /// Run a G-code program. `name` is used for the uploaded file on Klipper.
+    RunJob {
+        name: String,
+        gcode: String,
+    },
+    Pause,
+    Resume,
+    /// Stop the job and turn the laser off.
+    Stop,
+    /// Send one raw line from the console.
+    Send(String),
+    /// Run a few lines of G-code outside a job, e.g. framing.
+    RunLines(String),
+    /// Halt the firmware at once (Klipper M112). Needs a firmware restart after.
+    EmergencyStop,
+    /// Restart the firmware (Klipper FIRMWARE_RESTART).
+    FirmwareRestart,
+}
+
+/// Reports from the machine thread to the UI.
+#[derive(Debug, Clone)]
+pub enum Event {
+    Connected {
+        description: String,
+    },
+    Disconnected {
+        reason: Option<String>,
+    },
+    Status(MachineStatus),
+    /// The printer's own macros (Klipper), for the Device page.
+    Macros(Vec<String>),
+    /// A line for the console.
+    Log(String),
+    JobFinished,
+    Error(String),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum DriverError {
+    #[error("serial port: {0}")]
+    Serial(#[from] serialport::Error),
+    #[error("I/O: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("network: {0}")]
+    Http(#[from] ureq::Error),
+    #[error("{0}")]
+    Other(String),
+}
+
+pub type Result<T> = std::result::Result<T, DriverError>;
+
+/// One connected machine.
+pub trait Machine: Send {
+    /// Called about every 20 ms: read replies, keep streaming, report status.
+    fn poll(&mut self, events: &mut Vec<Event>) -> Result<()>;
+    fn home(&mut self) -> Result<()>;
+    fn unlock(&mut self) -> Result<()>;
+    fn jog(&mut self, dx: f64, dy: f64, feed: f64) -> Result<()>;
+    fn run_job(&mut self, name: &str, gcode: &str) -> Result<()>;
+    fn pause(&mut self) -> Result<()>;
+    fn resume(&mut self) -> Result<()>;
+    /// Must always turn the laser off.
+    fn stop(&mut self) -> Result<()>;
+    fn send(&mut self, line: &str) -> Result<()>;
+
+    /// Halts the firmware at once. The default sends a stop.
+    fn emergency_stop(&mut self) -> Result<()> {
+        self.stop()
+    }
+
+    fn firmware_restart(&mut self) -> Result<()> {
+        Err(DriverError::Other(
+            "this machine can't restart its firmware from here".into(),
+        ))
+    }
+
+    /// Runs several lines outside a job. Comments and blank lines are skipped.
+    fn run_lines(&mut self, gcode: &str) -> Result<()> {
+        for line in gcode.lines() {
+            let line = line.split(';').next().unwrap_or("").trim();
+            if !line.is_empty() {
+                self.send(line)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Opens a connection of the given kind.
+pub fn connect(conn: &Connection) -> Result<(Box<dyn Machine>, String)> {
+    match conn {
+        Connection::Serial { port, baud } => {
+            let m = grbl::Grbl::open(port, *baud)?;
+            Ok((Box::new(m), format!("GRBL on {port}")))
+        }
+        Connection::Moonraker { url } => {
+            let (m, info) = moonraker::Moonraker::connect(url)?;
+            Ok((Box::new(m), info))
+        }
+    }
+}
+
+/// Serial ports that look like machines, for the port picker.
+pub fn list_serial_ports() -> Vec<String> {
+    let mut ports: Vec<String> = serialport::available_ports()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|p| p.port_name)
+        // On macOS each device shows up twice; the /dev/cu.* one is right for us.
+        .filter(|n| !n.starts_with("/dev/tty."))
+        .collect();
+    ports.sort();
+    ports
+}
+
+/// The UI's side of the machine thread.
+pub struct MachineHandle {
+    tx: Sender<Command>,
+    rx: Receiver<Event>,
+}
+
+impl MachineHandle {
+    /// Starts the machine thread. `wake` is called whenever new events are
+    /// waiting, so the UI can repaint.
+    pub fn spawn(wake: impl Fn() + Send + 'static) -> Self {
+        let (tx, cmd_rx) = mpsc::channel::<Command>();
+        let (ev_tx, rx) = mpsc::channel::<Event>();
+        thread::Builder::new()
+            .name("openlaser-machine".into())
+            .spawn(move || machine_thread(cmd_rx, ev_tx, wake))
+            .expect("could not start machine thread");
+        Self { tx, rx }
+    }
+
+    pub fn send(&self, cmd: Command) {
+        let _ = self.tx.send(cmd);
+    }
+
+    /// Events received since the last call.
+    pub fn drain(&self) -> Vec<Event> {
+        self.rx.try_iter().collect()
+    }
+}
+
+fn machine_thread(rx: Receiver<Command>, tx: Sender<Event>, wake: impl Fn()) {
+    let mut machine: Option<Box<dyn Machine>> = None;
+    let mut events = Vec::new();
+    loop {
+        // Handle every waiting command, then poll the machine.
+        loop {
+            let cmd = match rx.try_recv() {
+                Ok(c) => c,
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    if let Some(m) = machine.as_mut() {
+                        let _ = m.stop();
+                    }
+                    return;
+                }
+            };
+            handle(cmd, &mut machine, &mut events);
+        }
+        if let Some(m) = machine.as_mut() {
+            if let Err(e) = m.poll(&mut events) {
+                machine = None;
+                events.push(Event::Disconnected {
+                    reason: Some(e.to_string()),
+                });
+            }
+        }
+        if !events.is_empty() {
+            for e in events.drain(..) {
+                let _ = tx.send(e);
+            }
+            wake();
+        }
+        let started = Instant::now();
+        // Short sleep while connected keeps the GRBL buffer full.
+        let nap = if machine.is_some() { 5 } else { 50 };
+        while started.elapsed() < Duration::from_millis(nap) {
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
+fn handle(cmd: Command, machine: &mut Option<Box<dyn Machine>>, events: &mut Vec<Event>) {
+    match cmd {
+        Command::Connect(conn) => {
+            if let Some(mut m) = machine.take() {
+                let _ = m.stop();
+            }
+            match connect(&conn) {
+                Ok((m, description)) => {
+                    *machine = Some(m);
+                    events.push(Event::Connected { description });
+                }
+                Err(e) => events.push(Event::Error(format!("Could not connect: {e}"))),
+            }
+        }
+        Command::Disconnect => {
+            if let Some(mut m) = machine.take() {
+                let _ = m.stop();
+            }
+            events.push(Event::Disconnected { reason: None });
+        }
+        other => {
+            let Some(m) = machine.as_mut() else {
+                events.push(Event::Error("Not connected".into()));
+                return;
+            };
+            let result = match other {
+                Command::Home => m.home(),
+                Command::Unlock => m.unlock(),
+                Command::Jog { dx, dy, feed } => m.jog(dx, dy, feed),
+                Command::RunJob { name, gcode } => m.run_job(&name, &gcode),
+                Command::Pause => m.pause(),
+                Command::Resume => m.resume(),
+                Command::Stop => m.stop(),
+                Command::Send(line) => {
+                    events.push(Event::Log(format!("> {line}")));
+                    m.send(&line)
+                }
+                Command::RunLines(g) => m.run_lines(&g),
+                Command::EmergencyStop => m.emergency_stop(),
+                Command::FirmwareRestart => m.firmware_restart(),
+                Command::Connect(_) | Command::Disconnect => Ok(()),
+            };
+            if let Err(e) = result {
+                events.push(Event::Error(e.to_string()));
+            }
+        }
+    }
+}

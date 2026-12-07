@@ -1,0 +1,38 @@
+[package]
+name = "openlaser"
+description = "OpenLaser desktop app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "openlaser"
+path = "src/main.rs"
+
+[dependencies]
+openlaser-core.workspace = true
+openlaser-import.workspace = true
+openlaser-plan.workspace = true
+openlaser-gcode.workspace = true
+openlaser-drivers.workspace = true
+openlaser-klipper.workspace = true
+openlaser-pcb.workspace = true
+eframe.workspace = true
+egui.workspace = true
+kurbo.workspace = true
+rfd.workspace = true
+serde.workspace = true
+log.workspace = true
+env_logger.workspace = true
+image.workspace = true
+
+# Embeds the icon in the Windows .exe.
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+serde_json.workspace = true
+openlaser-plan.workspace = true
+egui_kittest = { version = "0.38", features = ["wgpu", "eframe"] }
