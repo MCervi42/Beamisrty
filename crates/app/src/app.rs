@@ -17,6 +17,7 @@ use openlaser_plan::{PlanOptions, Stats, Toolpath};
 use serde::{Deserialize, Serialize};
 
 use crate::canvas::{CanvasState, View};
+use crate::i18n::tr;
 use crate::{canvas, pages, panels, theme, workflow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +25,7 @@ pub enum Tool {
     Select,
     Rect,
     Ellipse,
+    Text,
 }
 
 /// The steps of a job, left to right in the phase bar. Users can jump to
@@ -51,12 +53,12 @@ impl Phase {
 
     pub fn label(self) -> &'static str {
         match self {
-            Phase::Machine => "Machine",
-            Phase::Material => "Material",
-            Phase::Design => "Design",
-            Phase::Prepare => "Prepare",
-            Phase::Run => "Run",
-            Phase::Device => "Device",
+            Phase::Machine => crate::i18n::t("Machine"),
+            Phase::Material => crate::i18n::t("Material"),
+            Phase::Design => crate::i18n::t("Design"),
+            Phase::Prepare => crate::i18n::t("Prepare"),
+            Phase::Run => crate::i18n::t("Run"),
+            Phase::Device => crate::i18n::t("Device"),
         }
     }
 
@@ -96,6 +98,11 @@ pub struct Settings {
     pub appearance: theme::Appearance,
     /// Z jog step, mm.
     pub z_step_mm: f64,
+    /// Where jobs run on the machine.
+    pub placement: openlaser_core::placement::Placement,
+    /// The piece of material on the bed (x0, y0, x1, y1), mm, if marked.
+    pub material_area: Option<[f64; 4]>,
+    pub language: crate::i18n::Lang,
 }
 
 impl Default for Settings {
@@ -109,6 +116,9 @@ impl Default for Settings {
             start_in_design: false,
             appearance: theme::Appearance::default(),
             z_step_mm: 1.0,
+            placement: Default::default(),
+            material_area: None,
+            language: Default::default(),
         }
     }
 }
@@ -141,6 +151,44 @@ pub enum NoticeKind {
 }
 
 /// The cached toolpath for the current document.
+fn build_plan(doc: &Document, opts: &PlanOptions, rev: u64) -> Planned {
+    let toolpath = openlaser_plan::plan(doc, opts);
+    let stats = openlaser_plan::stats(&toolpath, opts);
+    Planned {
+        rev,
+        toolpath,
+        stats,
+    }
+}
+
+/// Switches the interface language, adding a font with Chinese characters
+/// from the system the first time it's needed.
+fn apply_language(ctx: &egui::Context, lang: crate::i18n::Lang, cjk_loaded: &mut bool) {
+    crate::i18n::set_language(lang);
+    if lang.needs_cjk() && !*cjk_loaded {
+        *cjk_loaded = true;
+        if let Some((data, index)) = crate::i18n::cjk_font() {
+            let mut fd = egui::FontData::from_owned(data);
+            fd.index = index;
+            let families = [egui::FontFamily::Proportional, egui::FontFamily::Monospace]
+                .into_iter()
+                .map(|family| egui::epaint::text::InsertFontFamily {
+                    family,
+                    priority: egui::epaint::text::FontPriority::Lowest,
+                })
+                .collect();
+            ctx.add_font(egui::epaint::text::FontInsert::new(
+                "system-cjk",
+                fd,
+                families,
+            ));
+        } else {
+            log::warn!("No font with Chinese characters found on this system");
+        }
+    }
+    ctx.request_repaint();
+}
+
 pub struct Planned {
     pub rev: u64,
     pub toolpath: Toolpath,
@@ -162,12 +210,24 @@ pub struct App {
     pub view: View,
     pub canvas: CanvasState,
     pub preview: bool,
+    /// Show images as they will burn instead of the original picture.
+    pub show_image_result: bool,
+    /// Frame with the low-power pointer (when the machine has one set).
+    pub frame_pointer: bool,
+    /// Put the keyboard focus in the text box (after creating text).
+    pub focus_text: bool,
     pub preview_progress: f32,
     planned: Option<Planned>,
+    /// A toolpath being built in the background: (document revision, result).
+    plan_task: Option<(u64, std::sync::mpsc::Receiver<Planned>)>,
     pub phase: Phase,
     pub checklist: Vec<bool>,
     /// Document revision that was last framed on the machine.
     pub framed_rev: Option<u64>,
+    /// Where the job was placed when it was last framed.
+    pub framed_offset: Option<kurbo::Vec2>,
+    applied_lang: Option<crate::i18n::Lang>,
+    cjk_loaded: bool,
     pub job_started: Option<Instant>,
     pub job_estimate_s: f64,
     pub job_done: bool,
@@ -188,6 +248,9 @@ pub struct App {
     applied_look: Option<(theme::Appearance, Option<egui::Theme>)>,
     /// Coalesces a burst of layer setting edits into one undo step.
     pub last_layer_edit: Option<(LayerId, Instant)>,
+    /// Last text edit, so typing makes one undo step per pause.
+    pub last_text_edit: Option<(ShapeId, Instant)>,
+    pub fonts: crate::fonts::FontLibrary,
 
     pub settings: Settings,
     pub machine: MachineHandle,
@@ -233,6 +296,7 @@ impl App {
             preview: false,
             preview_progress: 1.0,
             planned: None,
+            plan_task: None,
             phase: if settings.start_in_design && settings.has_machine() {
                 Phase::Design
             } else {
@@ -240,6 +304,9 @@ impl App {
             },
             checklist: vec![false; CHECKLIST.len() + 1],
             framed_rev: None,
+            framed_offset: None,
+            applied_lang: None,
+            cjk_loaded: false,
             job_started: None,
             job_estimate_s: 0.0,
             job_done: false,
@@ -247,14 +314,19 @@ impl App {
             material_category: None,
             last_flow_phase: Phase::Design,
             settings_open: false,
-            settings_tab: crate::settings::Tab::Appearance,
+            settings_tab: crate::settings::Tab::General,
             pcb: None,
+            show_image_result: false,
+            frame_pointer: true,
+            focus_text: false,
             tools: None,
             printer_macros: Vec::new(),
             device_levels: std::collections::HashMap::new(),
             confirm_macro: None,
             applied_look: None,
             last_layer_edit: None,
+            last_text_edit: None,
+            fonts: crate::fonts::FontLibrary::scan(),
             settings,
             machine,
             link: Link::Disconnected,
@@ -362,24 +434,119 @@ impl App {
         }
     }
 
-    /// The toolpath for the current document, rebuilt only after changes.
+    /// The latest toolpath, without waiting. After a change it may be the
+    /// previous one for a moment while the new one is built in the
+    /// background (see [`planning`](Self::planning)).
     pub fn planned(&mut self) -> &Planned {
-        if self.planned.as_ref().is_none_or(|p| p.rev != self.rev) {
-            let opts = self.plan_options();
-            let toolpath = openlaser_plan::plan(&self.doc, &opts);
-            let stats = openlaser_plan::stats(&toolpath, &opts);
-            self.planned = Some(Planned {
-                rev: self.rev,
-                toolpath,
-                stats,
+        self.poll_plan();
+        if self.planned.as_ref().is_none_or(|p| p.rev != self.rev) && self.plan_task.is_none() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (doc, opts, rev) = (self.doc.clone(), self.plan_options(), self.rev);
+            std::thread::spawn(move || {
+                let _ = tx.send(build_plan(&doc, &opts, rev));
             });
+            self.plan_task = Some((rev, rx));
+        }
+        self.planned.get_or_insert_with(|| Planned {
+            rev: u64::MAX,
+            toolpath: Toolpath::default(),
+            stats: Stats::default(),
+        })
+    }
+
+    /// True while the toolpath for the current design is being built.
+    pub fn planning(&self) -> bool {
+        self.planned.as_ref().is_none_or(|p| p.rev != self.rev)
+    }
+
+    /// The toolpath for exactly the current design, waiting if needed. For
+    /// starting and exporting jobs.
+    pub fn fresh_planned(&mut self) -> &Planned {
+        self.poll_plan();
+        if self.planned.as_ref().is_none_or(|p| p.rev != self.rev) {
+            let waited = match self.plan_task.take() {
+                Some((rev, rx)) if rev == self.rev => rx.recv().ok(),
+                _ => None,
+            };
+            self.planned = Some(
+                waited.unwrap_or_else(|| build_plan(&self.doc, &self.plan_options(), self.rev)),
+            );
         }
         self.planned.as_ref().expect("just built")
     }
 
+    fn poll_plan(&mut self) {
+        if let Some((_, rx)) = &self.plan_task {
+            match rx.try_recv() {
+                Ok(p) => {
+                    self.planned = Some(p);
+                    self.plan_task = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.plan_task = None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+    }
+
     /// Checks the job fits the bed. Returns a message if it does not.
-    pub fn bounds_problem(&self) -> Option<String> {
+    /// How far the job is moved from its place on the canvas, or `None`
+    /// while its position on the machine hasn't been chosen.
+    pub fn job_offset(&self) -> Option<kurbo::Vec2> {
         let b = self.doc.output_bounds()?;
+        self.settings.placement.offset(b)
+    }
+
+    /// The job's outline box where it will actually run.
+    pub fn placed_bounds(&self) -> Option<Rect> {
+        Some(self.doc.output_bounds()? + self.job_offset()?)
+    }
+
+    /// The job's toolpath where it will actually run.
+    pub fn placed_toolpath(&mut self) -> Option<Toolpath> {
+        let off = self.job_offset()?;
+        Some(openlaser_plan::translate(
+            &self.fresh_planned().toolpath,
+            off,
+        ))
+    }
+
+    /// Marked material area, if any.
+    pub fn material_rect(&self) -> Option<Rect> {
+        self.settings
+            .material_area
+            .map(|[x0, y0, x1, y1]| Rect::new(x0, y0, x1, y1).abs())
+    }
+
+    /// Warns when the job runs off the marked material.
+    pub fn material_problem(&self) -> Option<String> {
+        let (m, b) = (self.material_rect()?, self.placed_bounds()?);
+        let eps = 1e-6;
+        (b.x0 < m.x0 - eps || b.y0 < m.y0 - eps || b.x1 > m.x1 + eps || b.y1 > m.y1 + eps)
+            .then(|| "The job reaches outside the marked material.".to_string())
+    }
+
+    /// Sends the laser (off) to a point.
+    pub fn move_to(&mut self, p: Point) {
+        if !self.is_connected() || self.job_running {
+            return self.error(tr("Connect to the machine first."));
+        }
+        let f = self.settings.profile().travel_speed_mm_min;
+        self.machine.send(Command::RunLines(format!(
+            "G90\nG0 X{:.3} Y{:.3} F{:.0}",
+            p.x, p.y, f
+        )));
+    }
+
+    /// The laser's current X/Y, if known.
+    pub fn laser_xy(&self) -> Option<Point> {
+        self.status.position.map(|[x, y, _]| Point::new(x, y))
+    }
+
+    pub fn bounds_problem(&self) -> Option<String> {
+        if self.doc.output_bounds().is_some() && self.job_offset().is_none() {
+            return Some(tr("Choose where the job goes (Position).").into());
+        }
+        let b = self.placed_bounds()?;
         let p = self.settings.profile();
         let eps = 1e-6;
         if b.x0 < -eps || b.y0 < -eps || b.x1 > p.bed_width_mm + eps || b.y1 > p.bed_height_mm + eps
@@ -422,7 +589,7 @@ impl App {
     /// Sends G-code lines now (devices, macros, Z moves).
     pub fn run_now(&mut self, gcode: String) {
         if !self.is_connected() {
-            return self.error("Connect to the machine first.");
+            return self.error(tr("Connect to the machine first."));
         }
         self.log(format!("> {}", gcode.replace('\n', " | ")));
         self.machine.send(Command::RunLines(gcode));
@@ -470,7 +637,7 @@ impl App {
     /// Uses the current Z as the focus: the laser is now focused on the material.
     pub fn set_focus_here(&mut self) {
         let Some([_, _, z]) = self.status.position else {
-            return self.error("The machine hasn't reported its position yet.");
+            return self.error(tr("The machine hasn't reported its position yet."));
         };
         let t = self.thickness();
         let i = self.settings.active_profile;
@@ -485,7 +652,9 @@ impl App {
 
     pub fn gcode(&mut self) -> String {
         let opts = self.gcode_options();
-        let tp = self.planned().toolpath.clone();
+        let tp = self
+            .placed_toolpath()
+            .unwrap_or_else(|| self.fresh_planned().toolpath.clone());
         openlaser_gcode::write(&tp, &opts)
     }
 
@@ -566,7 +735,7 @@ impl App {
             Ok(()) => {
                 self.project_path = Some(path);
                 self.saved_rev = self.rev;
-                self.info("Project saved");
+                self.info(tr("Project saved"));
             }
             Err(e) => self.error(format!("Could not save: {e}")),
         }
@@ -621,6 +790,7 @@ impl App {
                             },
                             enabled: true,
                             image: Default::default(),
+                            fill: Default::default(),
                         });
                         let _ = doc.add_image(layer, kurbo::Rect::new(0.0, 0.0, w, h), img);
                         Ok(doc)
@@ -684,7 +854,9 @@ impl App {
 
     pub fn export_gcode(&mut self) {
         if self.doc.output_bounds().is_none() {
-            return self.error("Nothing to export: the design is empty or every layer is off.");
+            return self.error(tr(
+                "Nothing to export: the design is empty or every layer is off.",
+            ));
         }
         let Some(path) = rfd::FileDialog::new()
             .add_filter("G-code", &["gcode", "nc"])
@@ -695,7 +867,7 @@ impl App {
         };
         let g = self.gcode();
         match std::fs::write(&path, g) {
-            Ok(()) => self.info("G-code exported"),
+            Ok(()) => self.info(tr("G-code exported")),
             Err(e) => self.error(format!("Could not write the file: {e}")),
         }
     }
@@ -727,10 +899,12 @@ impl App {
     /// Starts the job after the checks pass (and the user confirmed, if asked).
     pub fn request_start(&mut self) {
         if !self.is_connected() {
-            return self.error("Connect to the machine first.");
+            return self.error(tr("Connect to the machine first."));
         }
         if self.doc.output_bounds().is_none() {
-            return self.error("Nothing to run: the design is empty or every layer is off.");
+            return self.error(tr(
+                "Nothing to run: the design is empty or every layer is off.",
+            ));
         }
         if let Some(problem) = self.bounds_problem() {
             return self.error(problem);
@@ -754,23 +928,71 @@ impl App {
         self.paused = false;
         self.job_done = false;
         self.job_started = Some(Instant::now());
-        self.job_estimate_s = self.planned().stats.est_seconds;
+        self.job_estimate_s = self.fresh_planned().stats.est_seconds;
         self.phase = Phase::Run;
         self.log("Job started".into());
     }
 
-    /// Traces the outline of the job with the laser off.
+    /// Pointer power and speed for framing, if a pointer is set.
+    fn pointer(&self) -> Option<(f64, f64)> {
+        let p = self.settings.profile();
+        (p.pointer_power_pct > 0.0 && self.frame_pointer).then(|| {
+            (
+                (p.pointer_power_pct / 100.0).min(0.05),
+                p.travel_speed_mm_min.min(3000.0),
+            )
+        })
+    }
+
+    /// Moves around the job's box (laser off, or the pointer).
     pub fn frame(&mut self) {
-        let Some(b) = self.doc.output_bounds() else {
-            return self.error("Nothing to frame.");
-        };
+        if self.doc.output_bounds().is_none() {
+            return self.error(tr("Nothing to frame."));
+        }
         if let Some(problem) = self.bounds_problem() {
             return self.error(problem);
         }
+        let Some(b) = self.placed_bounds() else {
+            return;
+        };
+        let tp = openlaser_plan::frame_box(b, self.pointer());
+        self.run_frame(tp);
+    }
+
+    /// Moves around the real outline of the job, not just its box.
+    pub fn frame_outline(&mut self) {
+        if let Some(problem) = self.bounds_problem() {
+            return self.error(problem);
+        }
+        let Some(tp) = self.placed_toolpath() else {
+            return;
+        };
+        let pts = openlaser_plan::outline_points(&tp);
+        if pts.len() < 3 {
+            return self.frame();
+        }
+        let path = openlaser_plan::trace(&pts, self.pointer());
+        self.run_frame(path);
+    }
+
+    /// Frames the marked material.
+    pub fn frame_material(&mut self) {
+        let Some(m) = self.material_rect() else {
+            return;
+        };
+        let tp = openlaser_plan::frame_box(m, self.pointer());
+        self.run_frame(tp);
+    }
+
+    fn run_frame(&mut self, tp: Toolpath) {
+        if !self.is_connected() {
+            return self.error(tr("Connect to the machine first."));
+        }
         let opts = self.gcode_options();
-        let g = openlaser_gcode::write(&openlaser_plan::frame(b), &opts);
+        let g = openlaser_gcode::write(&tp, &opts);
         self.machine.send(Command::RunLines(g));
         self.framed_rev = Some(self.rev);
+        self.framed_offset = self.job_offset();
     }
 
     pub fn jog(&mut self, dx: f64, dy: f64) {
@@ -807,7 +1029,7 @@ impl App {
                     self.paused = false;
                     self.job_done = true;
                     self.checklist.iter_mut().for_each(|c| *c = false);
-                    self.info("Job finished");
+                    self.info(tr("Job finished"));
                     self.log("Job finished".into());
                 }
                 Event::Error(e) => {
@@ -911,7 +1133,7 @@ impl App {
             self.machine.send(Command::Stop);
             self.job_running = false;
             self.paused = false;
-            self.error("Stopped with Esc. The laser is off.");
+            self.error(tr("Stopped with Esc. The laser is off."));
             return;
         }
         let cmd = |k| KeyboardShortcut::new(Modifiers::COMMAND, k);
@@ -963,11 +1185,12 @@ impl App {
                     k(Key::ArrowRight),
                     k(Key::ArrowUp),
                     k(Key::ArrowDown),
+                    k(Key::T),
                 ],
                 i.modifiers.shift,
             )
         });
-        let [v, r, e, p, f, del, esc, left, right, up, down] = keys;
+        let [v, r, e, p, f, del, esc, left, right, up, down, t_key] = keys;
         if v {
             self.tool = Tool::Select;
         }
@@ -976,6 +1199,9 @@ impl App {
         }
         if e {
             self.tool = Tool::Ellipse;
+        }
+        if t_key {
+            self.tool = Tool::Text;
         }
         if p {
             self.preview = !self.preview;
@@ -1040,6 +1266,42 @@ impl App {
         self.touched();
     }
 
+    /// New text at `at` (the left end of its baseline), selected for editing.
+    pub fn add_text_at(&mut self, at: Point) {
+        let family = self.fonts.default_family();
+        let t = openlaser_core::text::TextData {
+            family,
+            transform: Affine::translate(at.to_vec2()).as_coeffs(),
+            ..Default::default()
+        };
+        let outline = self.fonts.outline(&t);
+        self.checkpoint();
+        let layer = self.doc.layer_for_color(self.current_color);
+        if let Ok(id) = self.doc.add_text(layer, t, outline) {
+            self.selection = vec![id];
+            self.selected_layer = Some(layer);
+            self.focus_text = true;
+        }
+        self.tool = Tool::Select;
+        self.touched();
+    }
+
+    /// Applies an edited text to a shape, with one undo step per pause in
+    /// typing.
+    pub fn edit_text(&mut self, id: ShapeId, t: openlaser_core::text::TextData) {
+        let now = Instant::now();
+        let coalesce = self
+            .last_text_edit
+            .is_some_and(|(sid, at)| sid == id && now.duration_since(at) < Duration::from_secs(1));
+        if !coalesce {
+            self.checkpoint();
+        }
+        self.last_text_edit = Some((id, now));
+        let outline = self.fonts.outline(&t);
+        self.doc.set_text(id, t, outline);
+        self.touched();
+    }
+
     pub fn world_center_of_bed(&self) -> Point {
         let p = self.settings.profile();
         Point::new(p.bed_width_mm / 2.0, p.bed_height_mm / 2.0)
@@ -1053,6 +1315,10 @@ impl eframe::App for App {
         if self.applied_look != Some(look) {
             theme::apply(&ctx, &self.settings.appearance);
             self.applied_look = Some(look);
+        }
+        if self.applied_lang != Some(self.settings.language) {
+            apply_language(&ctx, self.settings.language, &mut self.cjk_loaded);
+            self.applied_lang = Some(self.settings.language);
         }
         self.handle_machine_events();
         self.shortcuts(&ctx);
@@ -1111,6 +1377,9 @@ impl eframe::App for App {
         }
         if self.is_connected() {
             ctx.request_repaint_after(Duration::from_millis(250));
+        }
+        if self.plan_task.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(50));
         }
     }
 

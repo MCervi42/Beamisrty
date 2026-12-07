@@ -5,7 +5,7 @@
 //! [`Toolpath`], so what the user previews is what the machine runs.
 
 use kurbo::{BezPath, PathEl, Point};
-use openlaser_core::{CutSettings, Document, LayerMode};
+use openlaser_core::{CutSettings, Document, FillGrouping, FillSettings, LayerMode};
 use serde::Serialize;
 
 pub mod raster;
@@ -35,6 +35,15 @@ impl Op {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Toolpath {
     pub ops: Vec<Op>,
+    /// Which ops engrave which image, so the preview can show the picture
+    /// instead of thousands of short lines.
+    pub rasters: Vec<RasterSpan>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RasterSpan {
+    pub ops: std::ops::Range<usize>,
+    pub shape: openlaser_core::ShapeId,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -57,6 +66,7 @@ impl Default for PlanOptions {
 /// Builds the toolpath for all enabled layers, in layer order.
 pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
     let mut ops = Vec::new();
+    let mut rasters = Vec::new();
     let mut pos = Point::ORIGIN;
 
     for (id, layer) in doc.layers() {
@@ -70,8 +80,9 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
             .flat_map(|s| flatten(&s.path, opts.tolerance_mm))
             .collect();
         let images: Vec<_> = doc
-            .shapes_on(id)
-            .filter_map(|s| Some((s.image.as_ref()?, s.image_rect()?)))
+            .shapes()
+            .filter(|(_, s)| s.layer == id)
+            .filter_map(|(sid, s)| Some((sid, s.image.as_ref()?, s.image_rect()?)))
             .collect();
         if polylines.is_empty() && images.is_empty() {
             continue;
@@ -83,7 +94,8 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
             color: layer.color,
         };
         for _ in 0..settings.passes {
-            for (img, rect) in &images {
+            for (sid, img, rect) in &images {
+                let start = ops.len();
                 raster::engrave(
                     img,
                     *rect,
@@ -93,6 +105,10 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
                     &mut ops,
                     &mut pos,
                 );
+                rasters.push(RasterSpan {
+                    ops: start..ops.len(),
+                    shape: *sid,
+                });
             }
             if polylines.is_empty() {
                 continue;
@@ -106,30 +122,186 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
                     }
                 }
                 LayerMode::Fill => {
-                    for (a, b) in hatch(&polylines, &settings) {
-                        ops.push(Op::Travel { to: a });
-                        ops.push(cut(b));
-                        pos = b;
+                    let f = &layer.fill;
+                    let groups = match f.grouping {
+                        FillGrouping::Together => vec![polylines.clone()],
+                        FillGrouping::ShapeByShape => {
+                            order_groups(group_by_overlap(&polylines), pos)
+                        }
+                    };
+                    let mut angles = vec![f.angle_deg];
+                    if f.crosshatch {
+                        angles.push(f.angle_deg + 90.0);
+                    }
+                    let over = f.overscan_mm.max(0.0);
+                    for group in &groups {
+                        for &angle in &angles {
+                            for (a, b) in hatch_at(group, &settings, f, angle) {
+                                let dir = (b - a).normalize();
+                                if over > 0.0 && dir.is_finite() {
+                                    let lead = a - dir * over;
+                                    ops.push(Op::Travel { to: lead });
+                                    ops.push(Op::Cut {
+                                        to: a,
+                                        power: 0.0,
+                                        speed_mm_min: settings.speed_mm_min,
+                                        color: layer.color,
+                                    });
+                                    ops.push(cut(b));
+                                    let tail = b + dir * over;
+                                    ops.push(Op::Cut {
+                                        to: tail,
+                                        power: 0.0,
+                                        speed_mm_min: settings.speed_mm_min,
+                                        color: layer.color,
+                                    });
+                                    pos = tail;
+                                } else {
+                                    ops.push(Op::Travel { to: a });
+                                    ops.push(cut(b));
+                                    pos = b;
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
-    Toolpath { ops }
+    Toolpath { ops, rasters }
 }
 
 /// Moves around a rectangle with the laser off, to show where a job will run.
 pub fn frame(bounds: kurbo::Rect) -> Toolpath {
-    let corners = [
-        Point::new(bounds.x0, bounds.y0),
-        Point::new(bounds.x1, bounds.y0),
-        Point::new(bounds.x1, bounds.y1),
-        Point::new(bounds.x0, bounds.y1),
-        Point::new(bounds.x0, bounds.y0),
-    ];
-    Toolpath {
-        ops: corners.iter().map(|&to| Op::Travel { to }).collect(),
+    trace(&corners(bounds), None)
+}
+
+fn corners(b: kurbo::Rect) -> [Point; 4] {
+    [
+        Point::new(b.x0, b.y0),
+        Point::new(b.x1, b.y0),
+        Point::new(b.x1, b.y1),
+        Point::new(b.x0, b.y1),
+    ]
+}
+
+/// Goes around a closed loop of points. With `pointer` = (power 0–1,
+/// speed mm/min) the laser stays on at that low power so the path is
+/// visible on the material; otherwise it is off.
+pub fn trace(points: &[Point], pointer: Option<(f64, f64)>) -> Toolpath {
+    let mut ops = Vec::new();
+    let Some(&first) = points.first() else {
+        return Toolpath::default();
+    };
+    ops.push(Op::Travel { to: first });
+    for &to in points[1..].iter().chain(std::iter::once(&first)) {
+        ops.push(match pointer {
+            Some((power, speed)) => Op::Cut {
+                to,
+                power,
+                speed_mm_min: speed,
+                color: [255, 0, 0],
+            },
+            None => Op::Travel { to },
+        });
     }
+    Toolpath {
+        ops,
+        ..Default::default()
+    }
+}
+
+/// Rectangle frame, optionally with a pointer (see [`trace`]).
+pub fn frame_box(bounds: kurbo::Rect, pointer: Option<(f64, f64)>) -> Toolpath {
+    trace(&corners(bounds), pointer)
+}
+
+/// The tightest convex outline around everything the laser burns: shows
+/// the real shape of a round or angled job, not just its box.
+pub fn outline_points(path: &Toolpath) -> Vec<Point> {
+    let mut pts: Vec<Point> = Vec::new();
+    let mut pos = Point::ORIGIN;
+    for op in &path.ops {
+        if let Op::Cut { to, power, .. } = *op {
+            if power > 0.0 {
+                pts.push(pos);
+                pts.push(to);
+            }
+        }
+        pos = op.to();
+    }
+    convex_hull(pts)
+}
+
+/// Andrew's monotone chain; counter-clockwise, no repeated first point.
+fn convex_hull(mut p: Vec<Point>) -> Vec<Point> {
+    p.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    p.dedup_by(|a, b| a.distance(*b) < 1e-9);
+    if p.len() < 3 {
+        return p;
+    }
+    let cross = |o: Point, a: Point, b: Point| (a - o).cross(b - o);
+    let mut lower: Vec<Point> = Vec::new();
+    for &q in &p {
+        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], q) <= 0.0 {
+            lower.pop();
+        }
+        lower.push(q);
+    }
+    let mut upper: Vec<Point> = Vec::new();
+    for &q in p.iter().rev() {
+        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], q) <= 0.0 {
+            upper.pop();
+        }
+        upper.push(q);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
+}
+
+/// The same toolpath moved by `by`.
+pub fn translate(path: &Toolpath, by: kurbo::Vec2) -> Toolpath {
+    if by == kurbo::Vec2::ZERO {
+        return path.clone();
+    }
+    let ops = path
+        .ops
+        .iter()
+        .map(|op| match *op {
+            Op::Travel { to } => Op::Travel { to: to + by },
+            Op::Cut {
+                to,
+                power,
+                speed_mm_min,
+                color,
+            } => Op::Cut {
+                to: to + by,
+                power,
+                speed_mm_min,
+                color,
+            },
+        })
+        .collect();
+    Toolpath {
+        ops,
+        rasters: path.rasters.clone(),
+    }
+}
+
+/// Where the laser first burns.
+pub fn first_burn(path: &Toolpath) -> Option<Point> {
+    let mut pos = Point::ORIGIN;
+    for op in &path.ops {
+        if let Op::Cut { power, .. } = *op {
+            if power > 0.0 {
+                return Some(pos);
+            }
+        }
+        pos = op.to();
+    }
+    None
 }
 
 #[derive(Debug, Clone)]
@@ -202,9 +374,108 @@ fn order_nearest(mut lines: Vec<Polyline>, mut pos: Point) -> Vec<Polyline> {
     ordered
 }
 
+/// Groups closed outlines whose bounding boxes overlap, so a letter and its
+/// holes stay together.
+fn group_by_overlap(polylines: &[Polyline]) -> Vec<Vec<Polyline>> {
+    let closed: Vec<&Polyline> = polylines.iter().filter(|p| p.closed).collect();
+    let boxes: Vec<kurbo::Rect> = closed
+        .iter()
+        .map(|p| {
+            p.points.iter().fold(
+                kurbo::Rect::from_points(p.points[0], p.points[0]),
+                |r, q| r.union_pt(*q),
+            )
+        })
+        .collect();
+    // Union-find.
+    let mut parent: Vec<usize> = (0..closed.len()).collect();
+    fn root(p: &mut [usize], mut i: usize) -> usize {
+        while p[i] != i {
+            p[i] = p[p[i]];
+            i = p[i];
+        }
+        i
+    }
+    for i in 0..closed.len() {
+        for j in i + 1..closed.len() {
+            let (a, b) = (boxes[i], boxes[j]);
+            let touch = a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+            if touch {
+                let (a, b) = (root(&mut parent, i), root(&mut parent, j));
+                parent[a] = b;
+            }
+        }
+    }
+    let mut groups: std::collections::BTreeMap<usize, Vec<Polyline>> = Default::default();
+    for (i, p) in closed.iter().enumerate() {
+        let r = root(&mut parent, i);
+        groups.entry(r).or_default().push((*p).clone());
+    }
+    groups.into_values().collect()
+}
+
+/// Orders groups nearest-first from `pos` (by bounding-box corner).
+fn order_groups(mut groups: Vec<Vec<Polyline>>, mut pos: Point) -> Vec<Vec<Polyline>> {
+    let corner = |g: &Vec<Polyline>| {
+        let mut c = Point::new(f64::INFINITY, f64::INFINITY);
+        for p in g {
+            for q in &p.points {
+                c.x = c.x.min(q.x);
+                c.y = c.y.min(q.y);
+            }
+        }
+        c
+    };
+    let mut out = Vec::with_capacity(groups.len());
+    while !groups.is_empty() {
+        let (i, _) = groups
+            .iter()
+            .enumerate()
+            .map(|(i, g)| (i, corner(g).distance(pos)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .expect("non-empty");
+        let g = groups.swap_remove(i);
+        pos = corner(&g);
+        out.push(g);
+    }
+    out
+}
+
+/// Fill lines at `angle_deg`: rotate the outlines so the lines are
+/// horizontal, hatch, and rotate the lines back.
+fn hatch_at(
+    polylines: &[Polyline],
+    settings: &CutSettings,
+    fill: &FillSettings,
+    angle_deg: f64,
+) -> Vec<(Point, Point)> {
+    let a = angle_deg.to_radians();
+    if a.abs() < 1e-12 {
+        return hatch(polylines, settings, fill.bidirectional);
+    }
+    let to = kurbo::Affine::rotate(-a);
+    let back = kurbo::Affine::rotate(a);
+    let rotated: Vec<Polyline> = polylines
+        .iter()
+        .map(|p| Polyline {
+            points: p.points.iter().map(|q| to * *q).collect(),
+            closed: p.closed,
+        })
+        .collect();
+    hatch(&rotated, settings, fill.bidirectional)
+        .into_iter()
+        .map(|(p, q)| (back * p, back * q))
+        .collect()
+}
+
 /// Horizontal fill lines inside the closed outlines (even-odd rule, so holes
-/// in letters stay empty). Every other line runs backwards to save travel.
-fn hatch(polylines: &[Polyline], settings: &CutSettings) -> Vec<(Point, Point)> {
+/// in letters stay empty). With `bidirectional`, every other line runs
+/// backwards to save travel.
+fn hatch(
+    polylines: &[Polyline],
+    settings: &CutSettings,
+    bidirectional: bool,
+) -> Vec<(Point, Point)> {
     let closed: Vec<&Polyline> = polylines.iter().filter(|p| p.closed).collect();
     let (mut y0, mut y1) = (f64::INFINITY, f64::NEG_INFINITY);
     for p in &closed {
@@ -245,7 +516,7 @@ fn hatch(polylines: &[Polyline], settings: &CutSettings) -> Vec<(Point, Point)> 
         }
         if !line.is_empty() {
             segments.extend(line);
-            forward = !forward;
+            forward = !forward || !bidirectional;
         }
         y += step;
     }
@@ -397,6 +668,128 @@ mod tests {
                 assert!((r - 10.0).abs() < 0.03, "point off the circle: {r}");
             }
         }
+    }
+
+    fn fill_doc(fill: FillSettings, offsets: &[(f64, f64)]) -> Document {
+        let mut doc = doc_with_squares(offsets, LayerMode::Fill, 1);
+        let id = doc.layers().next().unwrap().0;
+        let l = doc.layer_mut(id).unwrap();
+        l.settings.interval_mm = 1.0;
+        l.fill = fill;
+        doc
+    }
+
+    fn burns(tp: &Toolpath) -> Vec<(Point, Point)> {
+        let mut out = Vec::new();
+        let mut pos = Point::ORIGIN;
+        for op in &tp.ops {
+            if let Op::Cut { to, power, .. } = *op {
+                if power > 0.0 {
+                    out.push((pos, to));
+                }
+            }
+            pos = op.to();
+        }
+        out
+    }
+
+    #[test]
+    fn fill_at_90_degrees_runs_vertically() {
+        let tp = plan(
+            &fill_doc(
+                FillSettings {
+                    angle_deg: 90.0,
+                    ..Default::default()
+                },
+                &[(0.0, 0.0)],
+            ),
+            &PlanOptions::default(),
+        );
+        let b = burns(&tp);
+        assert_eq!(b.len(), 10);
+        assert!(b
+            .iter()
+            .all(|(p, q)| (p.x - q.x).abs() < 1e-9 && (p.y - q.y).abs() > 9.0));
+    }
+
+    #[test]
+    fn crosshatch_doubles_lines_and_unidirectional_keeps_direction() {
+        let f = FillSettings {
+            crosshatch: true,
+            bidirectional: false,
+            ..Default::default()
+        };
+        let b = burns(&plan(&fill_doc(f, &[(0.0, 0.0)]), &PlanOptions::default()));
+        assert_eq!(b.len(), 20);
+        let horizontal: Vec<_> = b.iter().filter(|(p, q)| (p.y - q.y).abs() < 1e-9).collect();
+        assert_eq!(horizontal.len(), 10);
+        assert!(
+            horizontal.iter().all(|(p, q)| q.x > p.x),
+            "all left to right"
+        );
+    }
+
+    #[test]
+    fn overscan_adds_unpowered_run_up() {
+        let f = FillSettings {
+            overscan_mm: 2.0,
+            ..Default::default()
+        };
+        let tp = plan(&fill_doc(f, &[(0.0, 0.0)]), &PlanOptions::default());
+        assert_eq!(tp.ops[0].to(), Point::new(-2.0, 0.5));
+        assert_eq!(burns(&tp).len(), 10);
+    }
+
+    #[test]
+    fn shape_by_shape_finishes_each_square_first() {
+        let f = FillSettings {
+            grouping: FillGrouping::ShapeByShape,
+            ..Default::default()
+        };
+        let b = burns(&plan(
+            &fill_doc(f, &[(0.0, 0.0), (20.0, 0.0)]),
+            &PlanOptions::default(),
+        ));
+        // First 10 lines all in the first square, then the second.
+        assert!(b[..10].iter().all(|(p, _)| p.x <= 10.0 + 1e-9));
+        assert!(b[10..].iter().all(|(p, _)| p.x >= 20.0 - 1e-9));
+        // Together: every line crosses both squares.
+        let t = burns(&plan(
+            &fill_doc(Default::default(), &[(0.0, 0.0), (20.0, 0.0)]),
+            &PlanOptions::default(),
+        ));
+        assert_eq!(t.len(), 20);
+        assert!(t[0].0.x < 10.0 && t[1].0.x >= 20.0 - 1e-9 || t[1].0.x < 10.0);
+    }
+
+    #[test]
+    fn outline_of_a_circle_is_round_and_translate_moves_everything() {
+        let mut doc = doc_with_squares(&[], LayerMode::Line, 1);
+        let l = doc.layer_for_color(PALETTE[0]);
+        doc.add_shape(l, kurbo::Circle::new((50.0, 50.0), 10.0).to_path(0.01))
+            .unwrap();
+        let tp = plan(&doc, &PlanOptions::default());
+        let hull = outline_points(&tp);
+        assert!(hull.len() > 8);
+        assert!(hull
+            .iter()
+            .all(|p| (p.distance(Point::new(50.0, 50.0)) - 10.0).abs() < 0.1));
+        let moved = translate(&tp, kurbo::Vec2::new(5.0, -5.0));
+        assert_eq!(moved.ops.len(), tp.ops.len());
+        assert_eq!(
+            moved.ops[0].to(),
+            tp.ops[0].to() + kurbo::Vec2::new(5.0, -5.0)
+        );
+        assert_eq!(first_burn(&tp), Some(tp.ops[0].to()));
+    }
+
+    #[test]
+    fn pointer_frame_burns_at_low_power() {
+        let tp = frame_box(Rect::new(0.0, 0.0, 10.0, 5.0), Some((0.01, 3000.0)));
+        assert_eq!(tp.ops.len(), 5);
+        assert!(tp.ops[1..]
+            .iter()
+            .all(|o| matches!(o, Op::Cut { power, .. } if (*power - 0.01).abs() < 1e-12)));
     }
 
     #[test]

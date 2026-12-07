@@ -7,15 +7,13 @@
 //! testable without a printer. The network side lives in
 //! `openlaser_drivers::moonraker::setup`.
 
-use openlaser_core::{Device, DeviceControl, DeviceKind, KlipperSetup, ZAxis};
+use openlaser_core::{Device, DeviceControl, DeviceKind, KlipperSetup, LaserOutput, ZAxis};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 pub const CONFIG_FILE: &str = "openlaser.cfg";
 pub const INCLUDE_LINE: &str = "[include openlaser.cfg]";
-/// Name of the laser pin section the generated config defines.
-pub const LASER_SECTION: &str = "output_pin openlaser_laser";
 
 /// One pin used by the printer's existing config.
 #[derive(Debug, Clone, PartialEq)]
@@ -340,7 +338,8 @@ pub fn analyse(settings: &Value, toolhead: Option<&Value>) -> PrinterFacts {
             })
             .unwrap_or_default()
     };
-    let already_installed = has(LASER_SECTION);
+    let already_installed =
+        has(LaserOutput::PwmTool.section()) || has(LaserOutput::OutputPin.section());
     let conflicting_macros: Vec<String> = ["m3", "m4", "m5"]
         .iter()
         .filter(|m| macros.contains(**m) && !macro_text(m).contains("openlaser"))
@@ -467,16 +466,75 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
     check_pin("laser", &setup.laser_pin);
     check_pin("air assist", &setup.air_assist_pin);
     check_pin("door switch", &setup.door_pin);
+    check_pin("laser power", &setup.power_pin);
 
-    let pins: Vec<_> = [&setup.laser_pin, &setup.air_assist_pin, &setup.door_pin]
-        .iter()
-        .filter_map(|p| normalize_pin(p))
-        .collect();
+    let pins: Vec<_> = [
+        &setup.laser_pin,
+        &setup.air_assist_pin,
+        &setup.door_pin,
+        &setup.power_pin,
+    ]
+    .iter()
+    .filter_map(|p| normalize_pin(p))
+    .collect();
     let unique: BTreeSet<_> = pins.iter().collect();
     if unique.len() != pins.len() {
         out.push(issue(
             Level::Error,
-            "The laser, air assist and door switch must use different pins.",
+            "The laser signal, laser power, air assist and door switch must all use different pins.",
+        ));
+    }
+
+    // Laser power on a heater (or other) output.
+    let has_power = !setup.power_pin.trim().is_empty();
+    if has_power {
+        if let Some(owner) = facts.pin_owner(&setup.power_pin) {
+            if is_heater(owner) {
+                out.push(issue(
+                    Level::Error,
+                    format!(
+                        "{} is the heater output of [{owner}]. One output can't do two jobs: if this \
+                         board only carries the laser, comment out [{owner}] (and anything that uses \
+                         it, like its temperature sensor checks) before installing.",
+                        setup.power_pin.trim()
+                    ),
+                ));
+            }
+        }
+        out.push(issue(
+            Level::Info,
+            "Laser power: the output turns on at the start of each job and off at the end, on pause, \
+             cancel, door opening and any Klipper error. Heater outputs switch the negative (-) wire \
+             and are fused: check the laser module's current is within the output's rating.",
+        ));
+        if !(0.0..=10.0).contains(&setup.power_delay_s) {
+            out.push(issue(
+                Level::Error,
+                "The power-on delay must be between 0 and 10 seconds.",
+            ));
+        }
+    }
+    let inverted = setup.inverted || setup.laser_pin.trim().starts_with('!');
+    if inverted {
+        out.push(issue(
+            if has_power { Level::Info } else { Level::Warning },
+            if has_power {
+                "Inverted laser signal: the laser has no power while the board starts, because the \
+                 power output is off until a job starts. Good."
+            } else {
+                "An inverted (active-low) laser can fire while the board starts up or restarts, \
+                 before Klipper controls the pin. Switch the laser's power with a board output \
+                 (Laser power, above), or fit a pull-up resistor on the signal wire. Never leave the \
+                 laser powered and unattended."
+            },
+        ));
+    }
+    if setup.output == LaserOutput::OutputPin {
+        out.push(issue(
+            Level::Warning,
+            "Compatibility mode: Klipper can change the laser power only about 10 times a second, so \
+             images and fills engrave badly. Use it only if your Klipper is older than 2024 and \
+             can't be updated.",
         ));
     }
 
@@ -570,6 +628,22 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
     out
 }
 
+fn is_heater(section: &str) -> bool {
+    let s = section.to_lowercase();
+    s.starts_with("extruder") || s.starts_with("heater_generic") || s == "heater_bed"
+}
+
+/// The laser pin as written in the config: one leading `!` when inverted.
+fn laser_pin_spec(setup: &KlipperSetup) -> String {
+    let raw = setup.laser_pin.trim();
+    let bare = raw.trim_start_matches('!');
+    if setup.inverted || raw.starts_with('!') {
+        format!("!{bare}")
+    } else {
+        bare.to_string()
+    }
+}
+
 /// Lines the user must add by hand, if any (shown with a copy button).
 pub fn manual_steps(facts: &PrinterFacts) -> Option<String> {
     match &facts.pause_hooks {
@@ -619,15 +693,81 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     );
     let _ = writeln!(w);
 
-    let _ = writeln!(w, "[{LASER_SECTION}]");
-    let _ = writeln!(w, "pin: {}", pin(&setup.laser_pin));
-    let _ = writeln!(w, "pwm: True");
+    let power = !setup.power_pin.trim().is_empty();
+    if setup.output == LaserOutput::PwmTool {
+        let _ = writeln!(
+            w,
+            "# pwm_tool: power changes are timed with the moves (needed for engraving)."
+        );
+    } else {
+        let _ = writeln!(
+            w,
+            "# Compatibility mode: output_pin changes at most ~10 times a second."
+        );
+    }
+    let _ = writeln!(w, "[{}]", setup.output.section());
+    let _ = writeln!(w, "pin: {}", laser_pin_spec(setup));
+    if setup.output == LaserOutput::OutputPin {
+        let _ = writeln!(w, "pwm: True");
+    }
     if setup.hardware_pwm {
         let _ = writeln!(w, "hardware_pwm: True");
     }
     let _ = writeln!(w, "cycle_time: {:.6}", 1.0 / setup.pwm_hz.max(1.0));
     let _ = writeln!(w, "value: 0");
     let _ = writeln!(w, "shutdown_value: 0");
+    if setup.output == LaserOutput::PwmTool {
+        let _ = writeln!(
+            w,
+            "# If the host stops answering, the board turns the laser off within 5 s."
+        );
+        let _ = writeln!(w, "maximum_mcu_duration: 5");
+    }
+    let _ = writeln!(w);
+
+    if power {
+        let _ = writeln!(
+            w,
+            "# Laser power supply: on only during jobs, off on any error."
+        );
+        let _ = writeln!(w, "[output_pin openlaser_power]");
+        let _ = writeln!(w, "pin: {}", pin(&setup.power_pin));
+        let _ = writeln!(w, "value: 0");
+        let _ = writeln!(w, "shutdown_value: 0");
+        let _ = writeln!(w);
+        let _ = writeln!(w, "[gcode_macro _OPENLASER_POWER_ON]");
+        let _ = writeln!(
+            w,
+            "description: OpenLaser: laser power on, then wait for the driver"
+        );
+        let _ = writeln!(w, "gcode:");
+        let _ = writeln!(w, "  SET_PIN PIN=openlaser_laser VALUE=0");
+        let _ = writeln!(w, "  SET_PIN PIN=openlaser_power VALUE=1");
+        let _ = writeln!(
+            w,
+            "  G4 P{}",
+            (setup.power_delay_s.clamp(0.0, 10.0) * 1000.0).round()
+        );
+        let _ = writeln!(w);
+    }
+    let _ = writeln!(w, "[gcode_macro OPENLASER_POWER]");
+    let _ = writeln!(
+        w,
+        "description: OpenLaser: laser power supply on or off. STATE=1 or 0"
+    );
+    let _ = writeln!(w, "gcode:");
+    let _ = writeln!(w, "  {{% if params.STATE|default(0)|int == 1 %}}");
+    if power {
+        let _ = writeln!(w, "    _OPENLASER_POWER_ON");
+    } else {
+        let _ = writeln!(
+            w,
+            "    {{action_respond_info(\"OpenLaser: the laser is always powered\")}}"
+        );
+    }
+    let _ = writeln!(w, "  {{% else %}}");
+    let _ = writeln!(w, "    _OPENLASER_SAFE_OFF");
+    let _ = writeln!(w, "  {{% endif %}}");
     let _ = writeln!(w);
 
     if !setup.air_assist_pin.trim().is_empty() {
@@ -689,9 +829,15 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     let _ = writeln!(w);
 
     let _ = writeln!(w, "[gcode_macro _OPENLASER_SAFE_OFF]");
-    let _ = writeln!(w, "description: OpenLaser: laser and air assist off");
+    let _ = writeln!(
+        w,
+        "description: OpenLaser: laser, laser power and air assist off"
+    );
     let _ = writeln!(w, "gcode:");
     let _ = writeln!(w, "  SET_PIN PIN=openlaser_laser VALUE=0");
+    if power {
+        let _ = writeln!(w, "  SET_PIN PIN=openlaser_power VALUE=0");
+    }
     if !setup.air_assist_pin.trim().is_empty() {
         let _ = writeln!(w, "  SET_PIN PIN=openlaser_air VALUE=0");
     }
@@ -739,6 +885,9 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     }
     if !setup.exhaust_fan.is_empty() {
         let _ = writeln!(w, "  SET_FAN_SPEED FAN={} SPEED=1", setup.exhaust_fan);
+    }
+    if power {
+        let _ = writeln!(w, "  _OPENLASER_POWER_ON");
     }
     let _ = writeln!(w);
 
@@ -790,6 +939,9 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
         w,
         "  {{% set power = printer['gcode_macro M3'].power|float %}}"
     );
+    if power {
+        let _ = writeln!(w, "  _OPENLASER_POWER_ON ; while still paused");
+    }
     let _ = writeln!(w, "  RESUME");
     if !setup.air_assist_pin.trim().is_empty() {
         let _ = writeln!(w, "  SET_PIN PIN=openlaser_air VALUE=1");

@@ -182,7 +182,10 @@ impl Setup {
             .unwrap_or_default();
         let has = |name: &str| objects.iter().any(|o| o == name);
         Ok(vec![
-            ("Laser pin loaded".into(), has("output_pin openlaser_laser")),
+            (
+                "Laser pin loaded".into(),
+                has("pwm_tool openlaser_laser") || has("output_pin openlaser_laser"),
+            ),
             (
                 "Laser commands (M3/M5) loaded".into(),
                 has("gcode_macro m3") && has("gcode_macro m5"),

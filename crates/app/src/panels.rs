@@ -10,6 +10,7 @@ use openlaser_core::{LayerMode, PALETTE};
 use std::time::{Duration, Instant};
 
 use crate::app::{App, Link, Tool};
+use crate::i18n::tr;
 use crate::icons::{self, Icon};
 use crate::theme;
 
@@ -38,118 +39,134 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
         )
         .show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
-                ui.label(RichText::new("OpenLaser").strong().color(theme::accent()));
+                ui.label(
+                    RichText::new(tr("OpenLaser"))
+                        .strong()
+                        .color(theme::accent()),
+                );
                 ui.add_space(8.0);
-                ui.menu_button("File", |ui| {
-                    if menu_item(ui, "New project", None, true) {
+                ui.menu_button(tr("File"), |ui| {
+                    if menu_item(ui, tr("New project"), None, true) {
                         app.new_project();
                     }
-                    if menu_item(ui, "Open project…", Some((cmd, Key::O)), true) {
+                    if menu_item(ui, tr("Open project…"), Some((cmd, Key::O)), true) {
                         app.open_project();
                     }
-                    if menu_item(ui, "Save project", Some((cmd, Key::S)), true) {
+                    if menu_item(ui, tr("Save project"), Some((cmd, Key::S)), true) {
                         app.save_project(false);
                     }
-                    if menu_item(ui, "Save project as…", Some((cmd_shift, Key::S)), true) {
+                    if menu_item(ui, tr("Save project as…"), Some((cmd_shift, Key::S)), true) {
                         app.save_project(true);
                     }
                     ui.separator();
-                    if menu_item(ui, "Import…", Some((cmd, Key::I)), true) {
+                    if menu_item(ui, tr("Import…"), Some((cmd, Key::I)), true) {
                         app.import();
                     }
-                    if menu_item(ui, "Import PCB (Gerber)…", None, true) {
+                    if menu_item(ui, tr("Import PCB (Gerber)…"), None, true) {
                         app.pcb = Some(Default::default());
                     }
-                    if menu_item(ui, "Export G-code…", Some((cmd, Key::E)), true) {
+                    if menu_item(ui, tr("Export G-code…"), Some((cmd, Key::E)), true) {
                         app.export_gcode();
                     }
                 });
-                ui.menu_button("Edit", |ui| {
+                ui.menu_button(tr("Edit"), |ui| {
                     let can_undo = app.history.can_undo();
                     let can_redo = app.history.can_redo();
                     let has_sel = !app.selection.is_empty();
-                    if menu_item(ui, "Undo", Some((cmd, Key::Z)), can_undo) {
+                    if menu_item(ui, tr("Undo"), Some((cmd, Key::Z)), can_undo) {
                         app.undo();
                     }
-                    if menu_item(ui, "Redo", Some((cmd_shift, Key::Z)), can_redo) {
+                    if menu_item(ui, tr("Redo"), Some((cmd_shift, Key::Z)), can_redo) {
                         app.redo();
                     }
                     ui.separator();
-                    if menu_item(ui, "Duplicate", Some((cmd, Key::D)), has_sel) {
+                    if menu_item(ui, tr("Duplicate"), Some((cmd, Key::D)), has_sel) {
                         app.duplicate_selection();
                     }
-                    if menu_item(ui, "Delete", Some((Modifiers::NONE, Key::Delete)), has_sel) {
+                    if menu_item(
+                        ui,
+                        tr("Delete"),
+                        Some((Modifiers::NONE, Key::Delete)),
+                        has_sel,
+                    ) {
                         app.delete_selection();
                     }
-                    if menu_item(ui, "Select all", Some((cmd, Key::A)), true) {
+                    if menu_item(ui, tr("Select all"), Some((cmd, Key::A)), true) {
                         app.selection = app.doc.shape_ids();
                     }
                 });
-                ui.menu_button("Arrange", |ui| {
+                ui.menu_button(tr("Arrange"), |ui| {
                     let has_sel = !app.selection.is_empty();
-                    if menu_item(ui, "Rotate 90° clockwise", None, has_sel) {
+                    if menu_item(ui, tr("Rotate 90° clockwise"), None, has_sel) {
                         app.transform_selection_about_center(Affine::rotate(
                             -std::f64::consts::FRAC_PI_2,
                         ));
                     }
-                    if menu_item(ui, "Rotate 90° counter-clockwise", None, has_sel) {
+                    if menu_item(ui, tr("Rotate 90° counter-clockwise"), None, has_sel) {
                         app.transform_selection_about_center(Affine::rotate(
                             std::f64::consts::FRAC_PI_2,
                         ));
                     }
-                    if menu_item(ui, "Flip horizontal", None, has_sel) {
+                    if menu_item(ui, tr("Flip horizontal"), None, has_sel) {
                         app.transform_selection_about_center(Affine::FLIP_X);
                     }
-                    if menu_item(ui, "Flip vertical", None, has_sel) {
+                    if menu_item(ui, tr("Flip vertical"), None, has_sel) {
                         app.transform_selection_about_center(Affine::FLIP_Y);
                     }
                     ui.separator();
-                    if menu_item(ui, "Move to bed centre", None, has_sel) {
+                    if menu_item(ui, tr("Move to bed centre"), None, has_sel) {
+                        text_card(app, ui);
+
                         if let Some(b) = app.selection_bounds() {
                             let d = app.world_center_of_bed() - b.center();
                             app.transform_selection(Affine::translate(d));
                         }
                     }
-                    if menu_item(ui, "Move to origin", None, has_sel) {
+                    if menu_item(ui, tr("Move to origin"), None, has_sel) {
                         if let Some(b) = app.selection_bounds() {
                             app.transform_selection(Affine::translate((-b.x0, -b.y0)));
                         }
                     }
                 });
-                ui.menu_button("View", |ui| {
-                    if menu_item(ui, "Zoom to fit", Some((Modifiers::NONE, Key::F)), true) {
+                ui.menu_button(tr("View"), |ui| {
+                    if menu_item(ui, tr("Zoom to fit"), Some((Modifiers::NONE, Key::F)), true) {
                         app.canvas.fit_requested = true;
                     }
-                    if menu_item(ui, "Toggle preview", Some((Modifiers::NONE, Key::P)), true) {
+                    if menu_item(
+                        ui,
+                        tr("Toggle preview"),
+                        Some((Modifiers::NONE, Key::P)),
+                        true,
+                    ) {
                         app.preview = !app.preview;
                     }
                 });
-                ui.menu_button("Tools", |ui| {
-                    if menu_item(ui, "Material test grid…", None, true) {
+                ui.menu_button(tr("Tools"), |ui| {
+                    if menu_item(ui, tr("Material test grid…"), None, true) {
                         app.tools = Some(crate::tools::ToolDialog::grid(app));
                     }
-                    if menu_item(ui, "PCB dot-size test…", None, true) {
+                    if menu_item(ui, tr("PCB dot-size test…"), None, true) {
                         app.tools = Some(crate::tools::ToolDialog::dots());
                     }
                     let z = app.settings.profile().z.present;
                     if ui
-                        .add_enabled(z, egui::Button::new("Focus test…"))
-                        .on_disabled_hover_text(
+                        .add_enabled(z, egui::Button::new(tr("Focus test…")))
+                        .on_disabled_hover_text(tr(
                             "Needs a machine with a Z axis (Settings › Machine)",
-                        )
+                        ))
                         .clicked()
                     {
                         app.tools = Some(crate::tools::ToolDialog::focus(app));
                     }
-                    if menu_item(ui, "Raster speed test (Klipper)…", None, true) {
+                    if menu_item(ui, tr("Raster speed test (Klipper)…"), None, true) {
                         app.tools = Some(crate::tools::ToolDialog::raster());
                     }
                 });
-                if ui.button("Settings").clicked() {
+                if ui.button(tr("Settings")).clicked() {
                     app.settings_open = true;
                 }
-                ui.menu_button("Help", |ui| {
-                    if menu_item(ui, "About OpenLaser", None, true) {
+                ui.menu_button(tr("Help"), |ui| {
+                    if menu_item(ui, tr("About OpenLaser"), None, true) {
                         app.about_open = true;
                     }
                 });
@@ -206,6 +223,11 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
                 (Tool::Select, Icon::Select, "Select and move (V)"),
                 (Tool::Rect, Icon::Rect, "Rectangle (R)"),
                 (Tool::Ellipse, Icon::Ellipse, "Ellipse (E)"),
+                (
+                    Tool::Text,
+                    Icon::Text,
+                    "Text (T): click where the text starts",
+                ),
             ] {
                 if icons::button(ui, icon, app.tool == tool && !app.preview, size, tip).clicked() {
                     app.tool = tool;
@@ -262,7 +284,7 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
                     ui.spacing_mut().item_spacing.x = 16.0;
                     let muted = |t: String| RichText::new(t).color(theme::muted()).size(12.0);
                     ui.label(muted(format!("{:.0}%", app.view.zoom / 3.7795 * 100.0)))
-                        .on_hover_text("Zoom (100% ≈ real size on a 96 dpi screen)");
+                        .on_hover_text(tr("Zoom (100% ≈ real size on a 96 dpi screen)"));
                     if let Some(c) = app.canvas.cursor_mm {
                         ui.label(muted(format!("X {:>7.2}  Y {:>7.2} mm", c.x, c.y)));
                     }
@@ -302,23 +324,23 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
         .map(|(id, l)| (id, l.clone()))
         .collect();
 
-    theme::section_label(ui, "Layers");
+    theme::section_label(ui, tr("Layers"));
     if layers.is_empty() {
         theme::card().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("No design yet").strong());
+            ui.label(RichText::new(tr("No design yet")).strong());
             ui.label(
-                RichText::new(
+                RichText::new(tr(
                     "Import an SVG, or draw with the rectangle and ellipse tools on the left.",
-                )
+                ))
                 .color(theme::muted()),
             );
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.add(theme::primary_button("Import SVG…")).clicked() {
+                if ui.add(theme::primary_button(tr("Import SVG…"))).clicked() {
                     app.import();
                 }
-                if ui.button("PCB from Gerber…").clicked() {
+                if ui.button(tr("PCB from Gerber…")).clicked() {
                     app.pcb = Some(Default::default());
                 }
             });
@@ -366,7 +388,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         let mut enabled = layer.enabled;
                         if ui
                             .checkbox(&mut enabled, "")
-                            .on_hover_text("Send this layer to the machine")
+                            .on_hover_text(tr("Send this layer to the machine"))
                             .changed()
                         {
                             app.checkpoint();
@@ -400,33 +422,36 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
         ui.add_space(4.0);
     }
 
+    text_card(app, ui);
+
     if let Some(id) = app.selected_layer {
         if let Some(layer) = app.doc.layer(id).cloned() {
             ui.add_space(8.0);
-            theme::section_label(ui, "Cut settings");
+            theme::section_label(ui, tr("Cut settings"));
             let mut l = layer.clone();
             let mut move_dir = None;
             let mut preset_op = None;
+            let mut show_result = app.show_image_result;
             theme::card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 egui::Grid::new("cut-settings")
                     .num_columns(2)
                     .spacing(vec2(12.0, 8.0))
                     .show(ui, |ui| {
-                        let lbl = ui.label("Name");
+                        let lbl = ui.label(tr("Name"));
                         ui.add(egui::TextEdit::singleline(&mut l.name).desired_width(150.0))
                             .labelled_by(lbl.id);
                         ui.end_row();
 
-                        ui.label("Mode");
+                        ui.label(tr("Mode"));
                         ui.horizontal(|ui| {
-                            ui.selectable_value(&mut l.mode, LayerMode::Line, "Line");
-                            ui.selectable_value(&mut l.mode, LayerMode::Fill, "Fill");
+                            ui.selectable_value(&mut l.mode, LayerMode::Line, tr("Line"));
+                            ui.selectable_value(&mut l.mode, LayerMode::Fill, tr("Fill"));
                         });
                         ui.end_row();
 
                         if let Some(m) = app.material() {
-                            ui.label("Preset");
+                            ui.label(tr("Preset"));
                             ui.horizontal(|ui| {
                                 for op in openlaser_core::Operation::ALL {
                                     let ok = m.preset(op).is_some();
@@ -459,7 +484,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             ui.end_row();
                         }
 
-                        let lbl = ui.label("Speed");
+                        let lbl = ui.label(tr("Speed"));
                         ui.add(
                             DragValue::new(&mut l.settings.speed_mm_min)
                                 .range(1.0..=60_000.0)
@@ -469,7 +494,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         .labelled_by(lbl.id);
                         ui.end_row();
 
-                        let lbl = ui.label("Power");
+                        let lbl = ui.label(tr("Power"));
                         ui.horizontal(|ui| {
                             ui.spacing_mut().slider_width = 110.0;
                             ui.add(
@@ -487,14 +512,14 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         });
                         ui.end_row();
 
-                        let lbl = ui.label("Passes");
+                        let lbl = ui.label(tr("Passes"));
                         ui.add(DragValue::new(&mut l.settings.passes).range(1..=100))
                             .labelled_by(lbl.id);
                         ui.end_row();
 
                         let has_images = app.doc.layer_has_images(id);
                         if l.mode == LayerMode::Fill || has_images {
-                            ui.label("Line interval");
+                            ui.label(tr("Line interval"));
                             ui.add(
                                 DragValue::new(&mut l.settings.interval_mm)
                                     .range(0.01..=5.0)
@@ -503,48 +528,150 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                     .suffix(" mm"),
                             )
                             .on_hover_text(
-                                "Distance between fill lines. 0.1 mm ≈ 254 lines per inch.",
+                                tr("Distance between fill lines. 0.1 mm ≈ 254 lines per inch."),
                             );
+                            ui.end_row();
+                        }
+                        let has_vectors = app.doc.shapes_on(id).any(|s| s.image.is_none());
+                        if l.mode == LayerMode::Fill && has_vectors {
+                            use openlaser_core::FillGrouping;
+                            let lbl = ui.label(tr("Angle"));
+                            ui.horizontal(|ui| {
+                                ui.add(
+                                    DragValue::new(&mut l.fill.angle_deg)
+                                        .range(-180.0..=180.0)
+                                        .speed(1.0)
+                                        .suffix("°"),
+                                )
+                                .labelled_by(lbl.id)
+                                .on_hover_text(tr("Direction of the fill lines. 0° = left to right, 90° = up and down."));
+                                for a in [0.0, 45.0, 90.0] {
+                                    if ui.small_button(format!("{a:.0}°")).clicked() {
+                                        l.fill.angle_deg = a;
+                                    }
+                                }
+                            });
+                            ui.end_row();
+                            ui.label("");
+                            ui.checkbox(&mut l.fill.crosshatch, tr("Cross-hatch"))
+                                .on_hover_text(tr("A second fill at right angles: darker, more even results."));
+                            ui.end_row();
+                            ui.label(tr("Direction"));
+                            ui.horizontal(|ui| {
+                                ui.selectable_value(&mut l.fill.bidirectional, true, tr("Both ways"))
+                                    .on_hover_text(tr("Faster: burns on the way back too."));
+                                ui.selectable_value(&mut l.fill.bidirectional, false, tr("One way"))
+                                    .on_hover_text(tr("Slower, but sharper edges on machines with backlash."));
+                            });
+                            ui.end_row();
+                            ui.label(tr("Fill shapes"));
+                            ui.horizontal(|ui| {
+                                ui.selectable_value(&mut l.fill.grouping, FillGrouping::Together, tr("Together"))
+                                    .on_hover_text(tr("One sweep over everything: best for text and shapes side by side."));
+                                ui.selectable_value(&mut l.fill.grouping, FillGrouping::ShapeByShape, tr("One by one"))
+                                    .on_hover_text(tr("Finish each shape before the next: less travel when shapes are far apart."));
+                            });
+                            ui.end_row();
+                            let lbl = ui.label(tr("Overscan"));
+                            ui.add(
+                                DragValue::new(&mut l.fill.overscan_mm)
+                                    .range(0.0..=20.0)
+                                    .speed(0.1)
+                                    .suffix(" mm"),
+                            )
+                            .labelled_by(lbl.id)
+                            .on_hover_text(tr("Run-up past each line with the laser off, so edges aren't darker."));
                             ui.end_row();
                         }
 
                         if has_images {
                             use openlaser_core::ImageMode;
-                            ui.label("Image");
+                            ui.label(tr("Image"));
                             ui.horizontal(|ui| {
-                                ui.selectable_value(&mut l.image.mode, ImageMode::Dither, "Dither")
-                                    .on_hover_text("Dots at full power; best for diode lasers and photos");
-                                ui.selectable_value(&mut l.image.mode, ImageMode::Grayscale, "Grayscale")
-                                    .on_hover_text("Power follows brightness; best for wood and leather");
-                                ui.selectable_value(&mut l.image.mode, ImageMode::Threshold, "Threshold")
-                                    .on_hover_text("Black and white only; best for logos");
+                                ui.selectable_value(&mut l.image.mode, ImageMode::Dither, tr("Dither"))
+                                    .on_hover_text(tr("Dots at full power; best for diode lasers and photos"));
+                                ui.selectable_value(&mut l.image.mode, ImageMode::Grayscale, tr("Grayscale"))
+                                    .on_hover_text(tr("Power follows brightness; best for wood and leather"));
+                                ui.selectable_value(&mut l.image.mode, ImageMode::Threshold, tr("Threshold"))
+                                    .on_hover_text(tr("Black and white only; best for logos"));
                             });
                             ui.end_row();
                             match l.image.mode {
                                 ImageMode::Grayscale => {
-                                    let lbl = ui.label("Min power");
+                                    let lbl = ui.label(tr("Min power"));
                                     ui.add(
                                         DragValue::new(&mut l.image.min_power_pct)
                                             .range(0.0..=100.0)
                                             .suffix(" %"),
                                     )
                                     .labelled_by(lbl.id)
-                                    .on_hover_text("Power for the lightest grey that still burns");
+                                    .on_hover_text(tr("Power for the lightest grey that still burns"));
                                     ui.end_row();
                                 }
                                 ImageMode::Threshold => {
-                                    let lbl = ui.label("Threshold");
+                                    let lbl = ui.label(tr("Threshold"));
                                     ui.add(egui::Slider::new(&mut l.image.threshold, 1..=254))
                                         .labelled_by(lbl.id)
-                                        .on_hover_text("Pixels darker than this are burned");
+                                        .on_hover_text(tr("Pixels darker than this are burned"));
                                     ui.end_row();
                                 }
-                                ImageMode::Dither => {}
+                                ImageMode::Dither => {
+                                    use openlaser_core::DitherKind;
+                                    let lbl = ui.label(tr("Pattern"));
+                                    egui::ComboBox::from_id_salt("dither-kind")
+                                        .selected_text(tr(l.image.dither.label()))
+                                        .show_ui(ui, |ui| {
+                                            for k in DitherKind::ALL {
+                                                ui.selectable_value(&mut l.image.dither, k, tr(k.label()))
+                                                    .on_hover_text(tr(k.hint()));
+                                            }
+                                        })
+                                        .response
+                                        .labelled_by(lbl.id)
+                                        .on_hover_text(tr(l.image.dither.hint()));
+                                    ui.end_row();
+                                }
                             }
-                            ui.label("");
-                            ui.checkbox(&mut l.image.invert, "Invert (burn light areas)");
+                            let lbl = ui.label(tr("Brightness"));
+                            ui.add(egui::Slider::new(&mut l.image.brightness, -100.0..=100.0).step_by(1.0))
+                                .labelled_by(lbl.id);
                             ui.end_row();
-                            let lbl = ui.label("Overscan");
+                            let lbl = ui.label(tr("Contrast"));
+                            ui.add(egui::Slider::new(&mut l.image.contrast, -100.0..=100.0).step_by(1.0))
+                                .labelled_by(lbl.id);
+                            ui.end_row();
+                            let lbl = ui.label(tr("Gamma"));
+                            ui.add(egui::Slider::new(&mut l.image.gamma, 0.2..=4.0).step_by(0.05))
+                                .labelled_by(lbl.id)
+                                .on_hover_text(tr("Above 1 opens up dark areas; below 1 deepens them."));
+                            ui.end_row();
+                            ui.label("");
+                            ui.horizontal(|ui| {
+                                if ui.small_button(tr("Reset adjustments")).clicked() {
+                                    l.image.brightness = 0.0;
+                                    l.image.contrast = 0.0;
+                                    l.image.gamma = 1.0;
+                                }
+                            });
+                            ui.end_row();
+                            ui.label("");
+                            ui.checkbox(&mut l.image.invert, tr("Invert (burn light areas)"));
+                            ui.end_row();
+                            ui.label(tr("Direction"));
+                            ui.horizontal(|ui| {
+                                ui.selectable_value(&mut l.image.bidirectional, true, tr("Both ways"));
+                                ui.selectable_value(&mut l.image.bidirectional, false, tr("One way"))
+                                    .on_hover_text(tr("Slower, but no offset between lines on machines with backlash."));
+                            });
+                            ui.end_row();
+                            ui.label(tr("Show"));
+                            ui.horizontal(|ui| {
+                                ui.selectable_value(&mut show_result, false, tr("Original"));
+                                ui.selectable_value(&mut show_result, true, tr("Result"))
+                                    .on_hover_text(tr("How the engraving will look with these settings."));
+                            });
+                            ui.end_row();
+                            let lbl = ui.label(tr("Overscan"));
                             ui.add(
                                 DragValue::new(&mut l.image.overscan_mm)
                                     .range(0.0..=20.0)
@@ -552,26 +679,27 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                     .suffix(" mm"),
                             )
                             .labelled_by(lbl.id)
-                            .on_hover_text("Extra run-up beyond each line so the head is at full speed while burning");
+                            .on_hover_text(tr("Extra run-up beyond each line so the head is at full speed while burning"));
                             ui.end_row();
                         }
 
-                        ui.label("Output");
-                        ui.checkbox(&mut l.enabled, "Send to machine");
+                        ui.label(tr("Output"));
+                        ui.checkbox(&mut l.enabled, tr("Send to machine"));
                         ui.end_row();
 
-                        ui.label("Order");
+                        ui.label(tr("Order"));
                         ui.horizontal(|ui| {
-                            if ui.small_button("Run earlier").clicked() {
+                            if ui.small_button(tr("Run earlier")).clicked() {
                                 move_dir = Some(true);
                             }
-                            if ui.small_button("Run later").clicked() {
+                            if ui.small_button(tr("Run later")).clicked() {
                                 move_dir = Some(false);
                             }
                         });
                         ui.end_row();
                     });
             });
+            app.show_image_result = show_result;
             if l != layer {
                 let now = Instant::now();
                 let coalesce = app.last_layer_edit.is_some_and(|(lid, t)| {
@@ -637,7 +765,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 if ui
                     .button("Rotate left")
-                    .on_hover_text("Rotate counter-clockwise")
+                    .on_hover_text(tr("Rotate counter-clockwise"))
                     .clicked()
                 {
                     app.transform_selection_about_center(Affine::rotate(
@@ -646,17 +774,17 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                 }
                 if ui
                     .button("Rotate right")
-                    .on_hover_text("Rotate clockwise")
+                    .on_hover_text(tr("Rotate clockwise"))
                     .clicked()
                 {
                     app.transform_selection_about_center(Affine::rotate(
                         -std::f64::consts::FRAC_PI_2,
                     ));
                 }
-                if ui.button("Flip H").clicked() {
+                if ui.button(tr("Flip H")).clicked() {
                     app.transform_selection_about_center(Affine::FLIP_X);
                 }
-                if ui.button("Flip V").clicked() {
+                if ui.button(tr("Flip V")).clicked() {
                     app.transform_selection_about_center(Affine::FLIP_Y);
                 }
             });
@@ -669,9 +797,10 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
     // Job summary.
     if app.doc.shape_count() > 0 {
         ui.add_space(8.0);
-        theme::section_label(ui, "Job");
+        theme::section_label(ui, tr("Job"));
         let problem = app.bounds_problem();
         let stats = app.planned().stats;
+        let planning = app.planning();
         theme::card().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -680,7 +809,10 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         .size(18.0)
                         .strong(),
                 );
-                ui.label(RichText::new("estimated").color(theme::muted()));
+                ui.label(RichText::new(tr("estimated")).color(theme::muted()));
+                if planning {
+                    ui.spinner().on_hover_text(tr("Calculating the toolpath…"));
+                }
             });
             ui.label(
                 RichText::new(format!(
@@ -696,7 +828,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
             }
             if app.preview {
                 ui.add_space(6.0);
-                let lbl = ui.label("Preview progress");
+                let lbl = ui.label(tr("Preview progress"));
                 ui.add(egui::Slider::new(&mut app.preview_progress, 0.0..=1.0).show_value(false))
                     .labelled_by(lbl.id);
             }
@@ -725,9 +857,9 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
     if app.confirm_job_open {
         let modal = egui::Modal::new(egui::Id::unique("confirm-job")).show(ctx, |ui| {
             ui.set_width(360.0);
-            ui.heading("Start the job?");
+            ui.heading(tr("Start the job?"));
             ui.add_space(6.0);
-            ui.label("The laser will fire. Before you start:");
+            ui.label(tr("The laser will fire. Before you start:"));
             for item in [
                 "Wear safety glasses rated for your laser",
                 "Turn on ventilation or air assist",
@@ -744,10 +876,10 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
             ui.add_space(10.0);
             let mut decision = None;
             ui.horizontal(|ui| {
-                if ui.add(theme::primary_button("Start job")).clicked() {
+                if ui.add(theme::primary_button(tr("Start job"))).clicked() {
                     decision = Some(true);
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr("Cancel")).clicked() {
                     decision = Some(false);
                 }
             });
@@ -778,10 +910,10 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
             ui.add_space(8.0);
             let mut decision = None;
             ui.horizontal(|ui| {
-                if ui.add(theme::primary_button("Run")).clicked() {
+                if ui.add(theme::primary_button(tr("Run"))).clicked() {
                     decision = Some(true);
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr("Cancel")).clicked() {
                     decision = Some(false);
                 }
             });
@@ -801,16 +933,171 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
     if app.about_open {
         let modal = egui::Modal::new(egui::Id::unique("about")).show(ctx, |ui| {
             ui.set_width(340.0);
-            ui.heading("OpenLaser");
+            ui.heading(tr("OpenLaser"));
             ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
             ui.add_space(6.0);
-            ui.label("Free, open-source laser software for GRBL lasers and Klipper machines.");
-            ui.label(RichText::new("Licensed under GPL-3.0-or-later.").color(theme::muted()));
+            ui.label(tr(
+                "Free, open-source laser software for GRBL lasers and Klipper machines.",
+            ));
+            ui.label(RichText::new(tr("Licensed under GPL-3.0-or-later.")).color(theme::muted()));
             ui.add_space(8.0);
-            ui.button("Close").clicked()
+            ui.button(tr("Close")).clicked()
         });
         if modal.inner || modal.should_close() {
             app.about_open = false;
         }
+    }
+}
+
+/// Editing for a single selected text shape.
+fn text_card(app: &mut App, ui: &mut Ui) {
+    use openlaser_core::text::{TextAlign, SINGLE_LINE};
+    let [id] = app.selection[..] else { return };
+    let Some(orig) = app.doc.shape(id).and_then(|s| s.text.clone()) else {
+        return;
+    };
+    let mut t = orig.clone();
+    let families = app.fonts.families();
+    let styles = app.fonts.styles(&t.family);
+    let scanning = app.fonts.is_scanning();
+    let installed = app.fonts.is_installed(&t.family);
+    let focus = std::mem::take(&mut app.focus_text);
+    ui.add_space(8.0);
+    theme::section_label(ui, tr("Text"));
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let edit = ui.add(
+            egui::TextEdit::multiline(&mut t.content)
+                .desired_rows(2)
+                .desired_width(f32::INFINITY)
+                .hint_text(tr("Type your text")),
+        );
+        if focus {
+            edit.request_focus();
+            // Select everything so typing replaces the placeholder.
+            if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), edit.id) {
+                let n = t.content.chars().count();
+                state.cursor.set_char_range(Some(egui::text::CCursorRange::two(
+                    egui::text::CCursor::new(0),
+                    egui::text::CCursor::new(n),
+                )));
+                state.store(ui.ctx(), edit.id);
+            }
+        }
+        ui.add_space(6.0);
+        egui::Grid::new("text-props")
+            .num_columns(2)
+            .spacing(vec2(12.0, 8.0))
+            .show(ui, |ui| {
+                let lbl = ui.label(tr("Font"));
+                ui.horizontal(|ui| {
+                    egui::ComboBox::from_id_salt("text-font")
+                        .selected_text(&t.family)
+                        .width(170.0)
+                        .height(360.0)
+                        .show_ui(ui, |ui| {
+                            let filter_id = egui::Id::unique("font-filter");
+                            let mut filter: String =
+                                ui.data_mut(|d| d.get_temp(filter_id).unwrap_or_default());
+                            ui.add(
+                                egui::TextEdit::singleline(&mut filter)
+                                    .hint_text(tr("Search fonts"))
+                                    .desired_width(160.0),
+                            );
+                            ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
+                            let f = filter.to_lowercase();
+                            for fam in families.iter().filter(|x| x.to_lowercase().contains(&f)) {
+                                let tip = if fam == SINGLE_LINE {
+                                    "Built-in single-stroke font: one pass per letter, best for scoring on Line layers."
+                                } else {
+                                    ""
+                                };
+                                let r = ui.selectable_value(&mut t.family, fam.clone(), fam);
+                                if !tip.is_empty() {
+                                    r.on_hover_text(tip);
+                                }
+                            }
+                        })
+                        .response
+                        .labelled_by(lbl.id);
+                    if scanning {
+                        ui.spinner().on_hover_text(tr("Looking for installed fonts…"));
+                    }
+                });
+                ui.end_row();
+                if styles.len() > 1 {
+                    let lbl = ui.label(tr("Style"));
+                    egui::ComboBox::from_id_salt("text-style")
+                        .selected_text(&t.style)
+                        .show_ui(ui, |ui| {
+                            for st in &styles {
+                                ui.selectable_value(&mut t.style, st.clone(), st);
+                            }
+                        })
+                        .response
+                        .labelled_by(lbl.id);
+                    ui.end_row();
+                }
+                let lbl = ui.label(tr("Height"));
+                ui.add(
+                    DragValue::new(&mut t.height_mm)
+                        .range(0.5..=500.0)
+                        .speed(0.1)
+                        .suffix(" mm"),
+                )
+                .labelled_by(lbl.id)
+                .on_hover_text(tr("Height of capital letters."));
+                ui.end_row();
+                let lbl = ui.label(tr("Letter spacing"));
+                ui.add(
+                    DragValue::new(&mut t.letter_spacing_mm)
+                        .range(-20.0..=50.0)
+                        .speed(0.05)
+                        .suffix(" mm"),
+                )
+                .labelled_by(lbl.id);
+                ui.end_row();
+                let lbl = ui.label(tr("Line spacing"));
+                ui.add(
+                    DragValue::new(&mut t.line_spacing)
+                        .range(0.5..=5.0)
+                        .speed(0.01)
+                        .suffix("×"),
+                )
+                .labelled_by(lbl.id);
+                ui.end_row();
+                ui.label(tr("Align"));
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut t.align, TextAlign::Left, tr("Left"));
+                    ui.selectable_value(&mut t.align, TextAlign::Center, tr("Centre"));
+                    ui.selectable_value(&mut t.align, TextAlign::Right, tr("Right"));
+                });
+                ui.end_row();
+            });
+        if !installed && !scanning {
+            ui.label(
+                RichText::new(format!(
+                    "\"{}\" isn't installed on this computer. The saved outline is kept; editing uses the built-in font.",
+                    t.family
+                ))
+                .color(theme::warn())
+                .size(12.0),
+            );
+        }
+        if t.family == SINGLE_LINE {
+            t.style = "Regular".into();
+        } else if !styles.is_empty() && !styles.contains(&t.style) {
+            t.style = styles[0].clone();
+        }
+    });
+    if t.family != orig.family {
+        // Keep the style list in step with the new family.
+        let st = app.fonts.styles(&t.family);
+        if !st.contains(&t.style) {
+            t.style = st.first().cloned().unwrap_or_else(|| "Regular".into());
+        }
+    }
+    if t != orig {
+        app.edit_text(id, t);
     }
 }

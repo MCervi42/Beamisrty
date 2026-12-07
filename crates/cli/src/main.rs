@@ -169,6 +169,7 @@ fn load(path: &PathBuf) -> Result<Document> {
                 },
                 enabled: true,
                 image: Default::default(),
+                fill: Default::default(),
             });
             doc.add_image(layer, kurbo::Rect::new(0.0, 0.0, w, h), img)?;
             Ok(doc)

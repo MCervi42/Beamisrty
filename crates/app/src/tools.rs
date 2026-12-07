@@ -10,6 +10,7 @@ use openlaser_core::{testgen, LayerMode, Operation};
 use openlaser_drivers::Command;
 
 use crate::app::{App, Phase};
+use crate::i18n::tr;
 use crate::theme;
 
 pub enum ToolDialog {
@@ -157,7 +158,7 @@ fn form(d: &mut ToolDialog, ui: &mut Ui) {
             ToolDialog::Grid(p) => {
                 row(
                     ui,
-                    "Slowest speed",
+                    tr("Slowest speed"),
                     &mut p.speed_min,
                     10.0..=60_000.0,
                     10.0,
@@ -165,47 +166,61 @@ fn form(d: &mut ToolDialog, ui: &mut Ui) {
                 );
                 row(
                     ui,
-                    "Fastest speed",
+                    tr("Fastest speed"),
                     &mut p.speed_max,
                     10.0..=60_000.0,
                     10.0,
                     " mm/min",
                 );
                 row_n(ui, "Speed steps", &mut p.speed_steps, 1..=10);
-                row(ui, "Lowest power", &mut p.power_min, 1.0..=100.0, 0.5, " %");
                 row(
                     ui,
-                    "Highest power",
+                    tr("Lowest power"),
+                    &mut p.power_min,
+                    1.0..=100.0,
+                    0.5,
+                    " %",
+                );
+                row(
+                    ui,
+                    tr("Highest power"),
                     &mut p.power_max,
                     1.0..=100.0,
                     0.5,
                     " %",
                 );
                 row_n(ui, "Power steps", &mut p.power_steps, 1..=10);
-                ui.label("Squares");
+                ui.label(tr("Squares"));
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut p.mode, LayerMode::Fill, "Filled (engrave)");
-                    ui.selectable_value(&mut p.mode, LayerMode::Line, "Outline (cut)");
+                    ui.selectable_value(&mut p.mode, LayerMode::Fill, tr("Filled (engrave)"));
+                    ui.selectable_value(&mut p.mode, LayerMode::Line, tr("Outline (cut)"));
                 });
                 ui.end_row();
                 if p.mode == LayerMode::Fill {
                     row(
                         ui,
-                        "Line interval",
+                        tr("Line interval"),
                         &mut p.interval_mm,
                         0.01..=2.0,
                         0.005,
                         " mm",
                     );
                 }
-                let lbl = ui.label("Passes");
+                let lbl = ui.label(tr("Passes"));
                 ui.add(DragValue::new(&mut p.passes).range(1..=20))
                     .labelled_by(lbl.id);
                 ui.end_row();
-                row(ui, "Square size", &mut p.cell_mm, 2.0..=50.0, 0.5, " mm");
                 row(
                     ui,
-                    "Label power",
+                    tr("Square size"),
+                    &mut p.cell_mm,
+                    2.0..=50.0,
+                    0.5,
+                    " mm",
+                );
+                row(
+                    ui,
+                    tr("Label power"),
                     &mut p.label_power,
                     1.0..=100.0,
                     0.5,
@@ -219,11 +234,11 @@ fn form(d: &mut ToolDialog, ui: &mut Ui) {
                 speed,
                 power,
             } => {
-                row(ui, "Smallest interval", from, 0.01..=1.0, 0.005, " mm");
-                row(ui, "Largest interval", to, 0.01..=1.0, 0.005, " mm");
+                row(ui, tr("Smallest interval"), from, 0.01..=1.0, 0.005, " mm");
+                row(ui, tr("Largest interval"), to, 0.01..=1.0, 0.005, " mm");
                 row_n(ui, "Squares", steps, 2..=12);
-                row(ui, "Speed", speed, 10.0..=60_000.0, 10.0, " mm/min");
-                row(ui, "Power", power, 1.0..=100.0, 0.5, " %");
+                row(ui, tr("Speed"), speed, 10.0..=60_000.0, 10.0, " mm/min");
+                row(ui, tr("Power"), power, 1.0..=100.0, 0.5, " %");
             }
             ToolDialog::Focus {
                 range,
@@ -231,10 +246,10 @@ fn form(d: &mut ToolDialog, ui: &mut Ui) {
                 speed,
                 power,
             } => {
-                row(ui, "Range ±", range, 0.5..=10.0, 0.1, " mm");
-                row(ui, "Step", step, 0.1..=2.0, 0.05, " mm");
-                row(ui, "Speed", speed, 10.0..=60_000.0, 10.0, " mm/min");
-                row(ui, "Power", power, 1.0..=100.0, 0.5, " %");
+                row(ui, tr("Range ±"), range, 0.5..=10.0, 0.1, " mm");
+                row(ui, tr("Step"), step, 0.1..=2.0, 0.05, " mm");
+                row(ui, tr("Speed"), speed, 10.0..=60_000.0, 10.0, " mm/min");
+                row(ui, tr("Power"), power, 1.0..=100.0, 0.5, " %");
             }
             ToolDialog::Raster {
                 speed_min,
@@ -245,7 +260,7 @@ fn form(d: &mut ToolDialog, ui: &mut Ui) {
             } => {
                 row(
                     ui,
-                    "Slowest speed",
+                    tr("Slowest speed"),
                     speed_min,
                     100.0..=60_000.0,
                     10.0,
@@ -253,15 +268,15 @@ fn form(d: &mut ToolDialog, ui: &mut Ui) {
                 );
                 row(
                     ui,
-                    "Fastest speed",
+                    tr("Fastest speed"),
                     speed_max,
                     100.0..=60_000.0,
                     10.0,
                     " mm/min",
                 );
                 row_n(ui, "Rows", steps, 2..=12);
-                row(ui, "Dot length", dot_mm, 0.05..=2.0, 0.01, " mm");
-                row(ui, "Power", power, 1.0..=100.0, 0.5, " %");
+                row(ui, tr("Dot length"), dot_mm, 0.05..=2.0, 0.01, " mm");
+                row(ui, tr("Power"), power, 1.0..=100.0, 0.5, " %");
             }
         });
 }
@@ -339,7 +354,9 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
             ui.horizontal(|ui| {
                 if d.is_design() {
                     if ui
-                        .add(egui::Button::new(RichText::new("Add to design").strong()))
+                        .add(egui::Button::new(
+                            RichText::new(tr("Add to design")).strong(),
+                        ))
                         .clicked()
                     {
                         action = Some("add");
@@ -348,14 +365,14 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                     if ui
                         .add_enabled(
                             connected,
-                            egui::Button::new(RichText::new("Run now").strong()),
+                            egui::Button::new(RichText::new(tr("Run now")).strong()),
                         )
-                        .on_disabled_hover_text("Connect to the machine first")
+                        .on_disabled_hover_text(tr("Connect to the machine first"))
                         .clicked()
                     {
                         action = Some("run");
                     }
-                    if ui.button("Save G-code…").clicked() {
+                    if ui.button(tr("Save G-code…")).clicked() {
                         action = Some("save");
                     }
                 }
@@ -392,7 +409,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                     .save_file()
                 {
                     match std::fs::write(&path, g) {
-                        Ok(()) => app.info("G-code saved"),
+                        Ok(()) => app.info(tr("G-code saved")),
                         Err(e) => app.error(format!("Could not write the file: {e}")),
                     }
                 }

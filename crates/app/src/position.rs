@@ -1,0 +1,488 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Positioning: where the job runs, moving the laser to useful points,
+//! framing, and marking the material on the bed.
+
+use egui::{pos2, vec2, Color32, DragValue, Rect, RichText, Sense, Stroke, StrokeKind, Ui};
+use kurbo::Point;
+use openlaser_core::placement::{Anchor, NamedPoint, PlaceMode};
+use openlaser_core::Firmware;
+
+use crate::app::App;
+use crate::i18n::tr;
+use crate::theme;
+
+/// A 3 × 3 grid of dots on a small box. Returns the dot clicked, if any.
+/// `selected` is drawn filled.
+pub fn anchor_grid(
+    ui: &mut Ui,
+    id: &str,
+    selected: Option<Anchor>,
+    enabled: bool,
+) -> Option<Anchor> {
+    let size = vec2(96.0, 64.0);
+    let (rect, _) = ui.allocate_exact_size(size + vec2(16.0, 16.0), Sense::hover());
+    let inner = rect.shrink(8.0);
+    let p = ui.painter_at(rect);
+    let line = if enabled {
+        theme::muted()
+    } else {
+        theme::border()
+    };
+    p.rect_stroke(inner, 3.0, Stroke::new(1.2, line), StrokeKind::Middle);
+    let mut clicked = None;
+    for a in Anchor::ALL {
+        let (fx, fy) = a.fractions();
+        let c = pos2(
+            inner.left() + inner.width() * fx as f32,
+            inner.bottom() - inner.height() * fy as f32,
+        );
+        let hit = Rect::from_center_size(c, vec2(18.0, 18.0));
+        let resp = ui
+            .interact(
+                hit,
+                ui.scope_id().with((id, a as u8)),
+                if enabled {
+                    Sense::click()
+                } else {
+                    Sense::hover()
+                },
+            )
+            .on_hover_text(tr(a.label()));
+        let on = selected == Some(a);
+        let hover = resp.hovered() && enabled;
+        let r = if on {
+            6.0
+        } else if hover {
+            5.0
+        } else {
+            3.5
+        };
+        let fill = if on {
+            theme::accent()
+        } else if hover {
+            theme::text()
+        } else {
+            line
+        };
+        p.circle_filled(c, r, fill);
+        if resp.clicked() {
+            clicked = Some(a);
+        }
+    }
+    clicked
+}
+
+fn fmt_point(p: Point) -> String {
+    format!("X {:.1}  Y {:.1}", p.x, p.y)
+}
+
+/// "Where does the job go?" and moving the laser.
+pub fn placement_card(app: &mut App, ui: &mut Ui) {
+    let connected = app.is_connected();
+    let laser = app.laser_xy();
+    let grbl = app.settings.profile().firmware == Firmware::Grbl;
+    let saved = app.settings.profile().saved_points.clone();
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new(tr("Where does the job go?")).strong());
+        let pl = &mut app.settings.placement;
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut pl.mode, PlaceMode::Bed, tr("As on the bed"))
+                .on_hover_text(tr("The job runs exactly where it sits on the canvas. Needs a homed machine."));
+            if ui
+                .selectable_value(&mut pl.mode, PlaceMode::AtPoint, tr("At a point"))
+                .on_hover_text(tr("Pick a point of the job and where it goes: the laser's position, a saved spot, or coordinates."))
+                .clicked()
+                && pl.point.is_none()
+            {
+                pl.point = laser.map(|p| [p.x, p.y]);
+            }
+        });
+        if pl.mode == PlaceMode::AtPoint {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if let Some(a) = anchor_grid(ui, "anchor", Some(pl.anchor), true) {
+                    pl.anchor = a;
+                }
+                ui.vertical(|ui| {
+                    ui.label(
+                        RichText::new(format!("The job's {} goes at:", pl.anchor.label()))
+                            .color(theme::muted())
+                            .size(12.0),
+                    );
+                    let mut pt = pl.point.unwrap_or([0.0, 0.0]);
+                    let before = pt;
+                    ui.horizontal(|ui| {
+                        ui.label("X");
+                        ui.add(DragValue::new(&mut pt[0]).speed(0.5).suffix(" mm"));
+                        ui.label("Y");
+                        ui.add(DragValue::new(&mut pt[1]).speed(0.5).suffix(" mm"));
+                    });
+                    if pt != before {
+                        pl.point = Some(pt);
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .add_enabled(laser.is_some(), egui::Button::new(tr("Laser position")))
+                            .on_hover_text(tr("Use where the laser is now. Jog it to the spot first."))
+                            .on_disabled_hover_text(tr("Connect so OpenLaser knows where the laser is"))
+                            .clicked()
+                        {
+                            pl.point = laser.map(|p| [p.x, p.y]);
+                        }
+                        if !saved.is_empty() {
+                            ui.menu_button(tr("Saved points"), |ui| {
+                                for sp in &saved {
+                                    if ui.button(format!("{}  ({:.1}, {:.1})", sp.name, sp.x, sp.y)).clicked() {
+                                        pl.point = Some([sp.x, sp.y]);
+                                        ui.close();
+                                    }
+                                }
+                            });
+                        }
+                    });
+                    if pl.point.is_none() {
+                        ui.label(
+                            RichText::new(tr("Not set yet: jog the laser to the spot and press Laser position, or right-click the canvas."))
+                                .color(theme::warn())
+                                .size(12.0),
+                        );
+                    }
+                });
+            });
+            save_point_row(app, ui);
+        }
+
+        ui.separator();
+        ui.label(RichText::new(tr("Move the laser")).strong());
+        ui.add_enabled_ui(connected && !app.job_running, |ui| {
+            ui.horizontal(|ui| {
+                let target = app.placed_bounds();
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(tr("To the job's…")).color(theme::muted()).size(12.0));
+                    if let Some(a) = anchor_grid(ui, "goto", None, target.is_some()) {
+                        if let Some(b) = target {
+                            app.move_to(a.point(b));
+                        }
+                    }
+                });
+                ui.add_space(6.0);
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(tr("To coordinates")).color(theme::muted()).size(12.0));
+                    let id = ui.scope_id().with("goto-xy");
+                    let mut xy: [f64; 2] = ui.data_mut(|d| d.get_temp(id).unwrap_or([0.0, 0.0]));
+                    ui.horizontal(|ui| {
+                        ui.label("X");
+                        ui.add(DragValue::new(&mut xy[0]).speed(0.5));
+                        ui.label("Y");
+                        ui.add(DragValue::new(&mut xy[1]).speed(0.5));
+                    });
+                    ui.data_mut(|d| d.insert_temp(id, xy));
+                    if ui.button(tr("Go")).clicked() {
+                        app.move_to(Point::new(xy[0], xy[1]));
+                    }
+                    if let Some(p) = laser {
+                        ui.label(RichText::new(format!("Laser now: {}", fmt_point(p))).monospace().size(11.5).color(theme::muted()));
+                    }
+                });
+            });
+            ui.label(
+                RichText::new(tr("Tip: right-click the canvas to move the laser there or put the job there."))
+                    .color(theme::muted())
+                    .size(11.5),
+            );
+            if grbl {
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .button("Moved by hand: start here")
+                        .on_hover_text(
+                            tr("For machines without homing: push the head to where the job should start, \
+                             then press this. The laser's spot becomes X0 Y0 (G92) and the job's \
+                             anchor goes there."),
+                        )
+                        .clicked()
+                    {
+                        app.run_now("G92 X0 Y0".into());
+                        app.settings.placement.mode = PlaceMode::AtPoint;
+                        app.settings.placement.point = Some([0.0, 0.0]);
+                    }
+                    if ui
+                        .small_button(tr("Clear (G92.1)"))
+                        .on_hover_text(tr("Back to the machine's own coordinates."))
+                        .clicked()
+                    {
+                        app.run_now("G92.1".into());
+                    }
+                });
+            }
+        });
+    });
+}
+
+fn save_point_row(app: &mut App, ui: &mut Ui) {
+    let Some([x, y]) = app.settings.placement.point else {
+        return;
+    };
+    let id = ui.scope_id().with("save-point-name");
+    let mut name: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut name)
+                .hint_text(tr("Name, e.g. Jig corner"))
+                .desired_width(140.0),
+        );
+        if ui
+            .add_enabled(!name.trim().is_empty(), egui::Button::new(tr("Save point")))
+            .on_hover_text(tr("Keep this spot for later jobs on this machine."))
+            .clicked()
+        {
+            let i = app.settings.active_profile;
+            let pts = &mut app.settings.profiles[i].saved_points;
+            pts.retain(|p| p.name != name.trim());
+            pts.push(NamedPoint {
+                name: name.trim().to_string(),
+                x,
+                y,
+            });
+            name.clear();
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(id, name));
+}
+
+/// Framing and the material area.
+pub fn frame_card(app: &mut App, ui: &mut Ui) {
+    let can = app.is_connected() && !app.job_running;
+    let pointer = app.settings.profile().pointer_power_pct;
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new(tr("Show where the job will run, on the machine."))
+                .color(theme::muted()),
+        );
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(can, egui::Button::new(tr("Frame box")))
+                .on_hover_text(tr("Go around the job's outline box."))
+                .clicked()
+            {
+                app.frame();
+            }
+            if ui
+                .add_enabled(can, egui::Button::new(tr("Trace outline")))
+                .on_hover_text(tr("Go around the real shape of the job (round jobs, angled parts)."))
+                .clicked()
+            {
+                app.frame_outline();
+            }
+        });
+        if pointer > 0.0 {
+            ui.checkbox(
+                &mut app.frame_pointer,
+                format!("Visible pointer ({pointer:.1} % power)"),
+            )
+            .on_hover_text(tr("The laser stays on at very low power so you can see the path. It may mark light materials."));
+        } else {
+            ui.label(
+                RichText::new(tr("Frames with the laser off. A visible low-power pointer can be set in Settings › Machine."))
+                    .color(theme::muted())
+                    .size(11.5),
+            );
+        }
+        if let Some(p) = app.material_problem() {
+            ui.label(RichText::new(p).color(theme::warn()));
+        }
+
+        ui.separator();
+        ui.label(RichText::new(tr("Material on the bed")).strong());
+        let laser = app.laser_xy();
+        let area = app.settings.material_area;
+        match app.material_rect() {
+            Some(m) => {
+                ui.label(
+                    RichText::new(format!(
+                        "{:.1} × {:.1} mm, from ({:.1}, {:.1})",
+                        m.width(),
+                        m.height(),
+                        m.x0,
+                        m.y0
+                    ))
+                    .color(theme::muted()),
+                );
+            }
+            None => {
+                ui.label(
+                    RichText::new(tr("Not marked. Mark two opposite corners to see the material on the canvas and check the job fits."))
+                        .color(theme::muted())
+                        .size(12.0),
+                );
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            let corner = |a: Option<[f64; 4]>, first: bool, p: Point| -> [f64; 4] {
+                match (a, first) {
+                    (Some([_, _, x1, y1]), true) => [p.x, p.y, x1, y1],
+                    (Some([x0, y0, _, _]), false) => [x0, y0, p.x, p.y],
+                    (None, _) => [p.x, p.y, p.x, p.y],
+                }
+            };
+            if ui
+                .add_enabled(laser.is_some(), egui::Button::new(tr("Corner 1 = laser")))
+                .on_disabled_hover_text(tr("Connect so OpenLaser knows where the laser is"))
+                .clicked()
+            {
+                app.settings.material_area = Some(corner(area, true, laser.unwrap_or_default()));
+            }
+            if ui
+                .add_enabled(laser.is_some(), egui::Button::new(tr("Corner 2 = laser")))
+                .clicked()
+            {
+                app.settings.material_area = Some(corner(area, false, laser.unwrap_or_default()));
+            }
+            if ui
+                .add_enabled(can && area.is_some(), egui::Button::new(tr("Frame material")))
+                .clicked()
+            {
+                app.frame_material();
+            }
+            if area.is_some() && ui.small_button(tr("Clear")).clicked() {
+                app.settings.material_area = None;
+            }
+        });
+    });
+}
+
+/// Canvas overlays in Prepare and Run: material, saved points, where the
+/// job's anchor goes, and where the laser starts.
+/// The material area, drawn under the job.
+pub fn draw_material(app: &App, p: &egui::Painter, r: Rect) {
+    let v = app.view;
+    if let Some(m) = app.material_rect() {
+        let a = v.to_screen(r, Point::new(m.x0, m.y1));
+        let b = v.to_screen(r, Point::new(m.x1, m.y0));
+        let rect = Rect::from_two_pos(a, b);
+        p.rect_filled(
+            rect,
+            0.0,
+            Color32::from_rgba_unmultiplied(196, 160, 110, 40),
+        );
+        p.rect_stroke(
+            rect,
+            0.0,
+            Stroke::new(1.2, Color32::from_rgb(160, 120, 70)),
+            StrokeKind::Middle,
+        );
+        p.text(
+            rect.left_bottom() + vec2(4.0, -3.0),
+            egui::Align2::LEFT_BOTTOM,
+            crate::i18n::tf(
+                "Material {} × {} mm",
+                &[&format!("{:.0}", m.width()), &format!("{:.0}", m.height())],
+            ),
+            egui::FontId::proportional(11.5),
+            Color32::from_rgb(140, 100, 50),
+        );
+    }
+}
+
+/// Canvas overlays in Prepare and Run: saved points, where the job's
+/// anchor goes, and where the laser starts.
+pub fn draw_overlays(app: &mut App, p: &egui::Painter, r: Rect) {
+    let v = app.view;
+    let font = egui::FontId::proportional(11.5);
+    for sp in &app.settings.profile().saved_points {
+        let c = v.to_screen(r, Point::new(sp.x, sp.y));
+        p.line_segment([c, c - vec2(0.0, 14.0)], Stroke::new(1.2, theme::muted()));
+        p.add(egui::Shape::convex_polygon(
+            vec![
+                c - vec2(0.0, 14.0),
+                c - vec2(-9.0, 11.0),
+                c - vec2(0.0, 8.0),
+            ],
+            theme::muted(),
+            Stroke::NONE,
+        ));
+        p.text(
+            c + vec2(4.0, -16.0),
+            egui::Align2::LEFT_BOTTOM,
+            &sp.name,
+            font.clone(),
+            theme::muted(),
+        );
+    }
+    let pl = app.settings.placement;
+    if pl.mode == PlaceMode::AtPoint {
+        if let Some([x, y]) = pl.point {
+            let c = v.to_screen(r, Point::new(x, y));
+            let s = Stroke::new(1.5, theme::accent());
+            p.line_segment([c - vec2(12.0, 0.0), c + vec2(12.0, 0.0)], s);
+            p.line_segment([c - vec2(0.0, 12.0), c + vec2(0.0, 12.0)], s);
+            p.circle_stroke(c, 6.0, s);
+        } else if app.doc.output_bounds().is_some() {
+            p.text(
+                r.center_top() + vec2(0.0, 14.0),
+                egui::Align2::CENTER_TOP,
+                tr("Choose where the job goes (Position)"),
+                egui::FontId::proportional(14.0),
+                theme::warn(),
+            );
+        }
+    }
+    // Where the laser first fires.
+    if let Some(off) = app.job_offset() {
+        if let Some(start) = openlaser_plan::first_burn(&app.planned().toolpath) {
+            let c = v.to_screen(r, start + off);
+            p.circle_filled(c, 5.0, theme::ok());
+            p.circle_stroke(c, 9.0, Stroke::new(1.2, theme::ok()));
+            p.text(
+                c + vec2(11.0, -2.0),
+                egui::Align2::LEFT_BOTTOM,
+                tr("Laser starts here"),
+                font,
+                theme::ok(),
+            );
+        }
+    }
+}
+
+/// Right-click menu on the canvas in Prepare and Run.
+pub fn canvas_menu(app: &mut App, ui: &mut Ui, at: Point) {
+    ui.label(
+        RichText::new(fmt_point(at))
+            .monospace()
+            .color(theme::muted()),
+    );
+    let can = app.is_connected() && !app.job_running;
+    if ui
+        .add_enabled(can, egui::Button::new(tr("Move the laser here")))
+        .clicked()
+    {
+        app.move_to(at);
+        ui.close();
+    }
+    let anchor = app.settings.placement.anchor;
+    if ui
+        .button(format!("Put the job's {} here", anchor.label()))
+        .clicked()
+    {
+        app.settings.placement.mode = PlaceMode::AtPoint;
+        app.settings.placement.point = Some([at.x, at.y]);
+        ui.close();
+    }
+    ui.separator();
+    let area = app.settings.material_area;
+    if ui.button(tr("Material corner 1 here")).clicked() {
+        app.settings.material_area = Some(match area {
+            Some([_, _, x1, y1]) => [at.x, at.y, x1, y1],
+            None => [at.x, at.y, at.x, at.y],
+        });
+        ui.close();
+    }
+    if ui.button(tr("Material corner 2 here")).clicked() {
+        app.settings.material_area = Some(match area {
+            Some([x0, y0, _, _]) => [x0, y0, at.x, at.y],
+            None => [at.x, at.y, at.x, at.y],
+        });
+        ui.close();
+    }
+}

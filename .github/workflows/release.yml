@@ -1,15 +1,20 @@
-# Builds the macOS .dmg and Windows .exe.
+# Builds the macOS .dmg, the Windows .exe and a Linux .tar.gz.
 #
-# - Push a version tag (git tag v0.1.0 && git push --tags) to build and publish
-#   a GitHub release with both files. Tags with a dash (v0.2.0-beta.1) are
-#   marked as pre-releases.
+# Two ways to make a release, either works:
+# - Push a version tag (git tag v0.1.0 && git push origin v0.1.0). The release
+#   is created with the files. Tags with a dash (v0.2.0-beta.1) are marked as
+#   pre-releases.
+# - Or create a release on GitHub's website (Releases > Draft a new release,
+#   with a new tag) and publish it: the files are added to it.
 # - Or run it by hand from the Actions tab ("Run workflow"): the files are
 #   then attached to the run as downloadable artifacts, with no release.
 name: Release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "V*"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 env:
@@ -34,7 +39,7 @@ jobs:
       - name: Make OpenLaser.app and the .dmg
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${GITHUB_REF_NAME#[vV]}"
           [[ "$GITHUB_REF_TYPE" == "tag" ]] || VERSION="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)-dev"
           APP=dist/OpenLaser.app
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -102,7 +107,7 @@ jobs:
       - name: Name the .exe
         shell: bash
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${GITHUB_REF_NAME#[vV]}"
           [[ "$GITHUB_REF_TYPE" == "tag" ]] || VERSION="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)-dev"
           mkdir -p dist
           cp target/release/openlaser.exe "dist/OpenLaser-${VERSION}-windows-x64.exe"
@@ -111,10 +116,34 @@ jobs:
           name: windows
           path: dist/*.exe
 
+  linux:
+    name: Linux .tar.gz
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Libraries
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev libxkbcommon-dev libgtk-3-dev
+      - name: Build
+        run: cargo build --release -p openlaser
+      - name: Pack
+        run: |
+          VERSION="${GITHUB_REF_NAME#[vV]}"
+          [[ "$GITHUB_REF_TYPE" == "tag" ]] || VERSION="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)-dev"
+          mkdir -p dist/OpenLaser
+          cp target/release/openlaser dist/OpenLaser/
+          cp crates/app/assets/icon.png README.md LICENSE dist/OpenLaser/
+          tar -C dist -czf "dist/OpenLaser-${VERSION}-linux-x64.tar.gz" OpenLaser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.tar.gz
+
   publish:
     name: GitHub release
     if: github.ref_type == 'tag'
-    needs: [macos, windows]
+    needs: [macos, windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -127,10 +156,14 @@ jobs:
         with:
           files: dist/*
           prerelease: ${{ contains(github.ref_name, '-') }}
-          generate_release_notes: true
+          generate_release_notes: ${{ github.event_name != 'release' }}
+          # A release made on the website keeps its own text; ours goes below it.
+          append_body: ${{ github.event_name == 'release' }}
           body: |
             **macOS:** open the .dmg and drag OpenLaser to Applications. The app isn't notarized by Apple yet, so the first time, right-click it and choose Open (or allow it in System Settings › Privacy & Security).
 
             **Windows:** run the .exe; no installer needed. Windows SmartScreen may warn about an unknown publisher: choose "More info" › "Run anyway".
+
+            **Linux:** unpack the .tar.gz and run `OpenLaser/openlaser`.
 
             **Wear laser safety glasses.** Start with low power and stay at the machine.

@@ -1,0 +1,496 @@
+# OpenLaser: Simplified Chinese interface texts.
+# One text per line: English, a TAB, the translation. "\n" is a line break.
+# Missing lines fall back to English.
++ Add device	+ 添加设备
++ Add macro	+ 添加宏
++ Focus test example	+ 对焦测试示例
+1  Machine	1  机器
+115200 for almost every GRBL board.	几乎所有 GRBL 主板都用 115200。
+2  Position	2  位置
+3  Material and focus	3  材料与对焦
+4  Check placement	4  检查摆放
+5  Pre-start checklist	5  启动前检查
+A regular dot grid. Predictable; good on tiles and slate.	规则的点阵。效果可预期；适合瓷砖和石板。
+A second fill at right angles: darker, more even results.	再以直角方向填充一次：更深、更均匀。
+About	关于
+About OpenLaser	关于 OpenLaser
+Above 1 opens up dark areas; below 1 deepens them.	大于 1 提亮暗部；小于 1 加深暗部。
+Accent colour	强调色
+Add a machine	添加机器
+Add a machine first (Machine step).	请先添加机器（“机器”步骤）。
+Add to design	添加到设计
+Air assist (M8, flood)	气泵（M8，flood）
+Air assist pin	气泵引脚
+Air assist pump on the coolant output (M8)	接在冷却输出上的气泵（M8）
+Align	对齐
+Anchor point	锚点
+Angle	角度
+Appearance	外观
+Arrange	排列
+As on the bed	按画布位置
+Ask first	先询问
+At a point	在指定点
+At a point (laser position, saved spot…)	在指定点（激光位置、保存的点……）
+Atkinson	Atkinson
+Auto: on during jobs	自动：工作时开启
+Automatic focus	自动对焦
+Back	返回
+Back to review	返回检查
+Back to the machine's own coordinates.	恢复为机器自身坐标。
+Back to wiring	返回接线
+Baud rate	波特率
+Black and white only; best for logos	只有黑白；最适合标志
+Board outline (optional)	板框（可选）
+Both ways	双向
+Bottom side (mirrored)	底面（镜像）
+Brightness	亮度
+Calculating the toolpath…	正在计算刀路……
+Can be changed for each job in Prepare.	每个任务都可在“准备”中修改。
+Cancel	取消
+Centre	居中
+Change	更改
+Change it with the setup assistant.	在设置向导中更改。
+Check the pin names, then try again, or restore your previous configuration.	请检查引脚名称后重试，或恢复之前的配置。
+Check your laser module's manual. Many diode modules accept 1 to 5 kHz.	请查看激光模块说明书。多数二极管模块支持 1 到 5 kHz。
+Checklist complete	检查已完成
+Checklist, jogging, placement	检查清单、点动、摆放
+Choose where the job goes (Position).	请选择任务放在哪里（位置）。
+Choose…	选择……
+Clear	清除
+Clear (G92.1)	清除（G92.1）
+Clear a GRBL alarm	清除 GRBL 报警
+Clear material	清除材料
+Close	关闭
+Compatible	兼容
+Complete the checklist	请完成检查清单
+Connect	连接
+Connect so OpenLaser knows where the laser is	连接后 OpenLaser 才知道激光在哪里
+Connect to the machine first	请先连接机器
+Connect to the machine first.	请先连接机器。
+Connected	已连接
+Connecting	正在连接
+Connecting…	正在连接……
+Connection	连接
+Console	控制台
+Continue: choose material ›	继续：选择材料 ›
+Continue: design ›	继续：设计 ›
+Contrast	对比度
+Controller boards	控制板
+Copper layer	铜层
+Copy	复制
+Corner 1 = laser	角 1 = 激光位置
+Corner 2 = laser	角 2 = 激光位置
+Cross-hatch	交叉填充
+Custom G-code	自定义 G 代码
+Cut settings	切割参数
+Dark	深色
+Default	默认
+Delete	删除
+Device	设备
+Devices	设备
+Devices and macros	设备与宏
+Diode lasers can't remove copper. Spray the board with thin matte paint, let the laser remove it where copper must go, then etch.	二极管激光无法去除铜。先在板上喷一层薄的哑光漆，由激光去除需要保留铜的位置的漆，然后蚀刻。
+Direction	方向
+Direction of the fill lines. 0° = left to right, 90° = up and down.	填充线方向。0° 为左右，90° 为上下。
+Disconnect	断开
+Distance between fill lines. 0.1 mm ≈ 254 lines per inch.	填充线间距。0.1 mm ≈ 每英寸 254 线。
+Dither	抖动
+Door switch pin	门开关引脚
+Dot length	点长度
+Dots at full power; best for diode lasers and photos	全功率打点；最适合二极管激光和照片
+Drill file (optional)	钻孔文件（可选）
+Drill marks	钻孔标记
+Duplicate	复制一份
+EMERGENCY STOP	紧急停止
+Edit	编辑
+Edit devices…	编辑设备……
+Edit macros…	编辑宏……
+Elapsed	已用时间
+Emergency stop sent.	已发送紧急停止。
+Exhaust fan	排风扇
+Export G-code…	导出 G 代码……
+Extra run-up beyond each line so the head is at full speed while burning	每行两端额外的助跑距离，使激光头在烧刻时已达到全速
+Fan ([fan_generic])	风扇（[fan_generic]）
+Fans usable as exhaust	可用作排风的风扇
+Fans, lights and switches found on the printer	在打印机上找到的风扇、灯和开关
+Fans, lights, air assist	风扇、灯、气泵
+Fans, lights, air assist and switches get buttons in Prepare. Ones marked Auto switch on for every job.	风扇、灯、气泵和开关会在“准备”中显示按钮。标为“自动”的会在每个任务时打开。
+Fast (pwm_tool)	快速（pwm_tool）
+Faster: burns on the way back too.	更快：回程也烧刻。
+Fastest speed	最快速度
+File	文件
+Files from your PCB tool	来自 PCB 软件的文件
+Fill	填充
+Fill shapes	填充图形
+Filled (engrave)	实心（雕刻）
+Fine, even grain. A good default for photos.	细腻均匀的颗粒。照片的好默认值。
+Finish	完成
+Finish each shape before the next: less travel when shapes are far apart.	每个图形完成后再做下一个：图形相距较远时空行程更少。
+Firmware	固件
+Fix the items marked Fix first	请先修复标为“修复”的项目
+Flip H	水平翻转
+Flip V	垂直翻转
+Flip horizontal	水平翻转
+Flip vertical	垂直翻转
+Floyd–Steinberg	Floyd–Steinberg
+Focus at job start	开始时对焦
+Focus height	焦点高度
+Focus test…	对焦测试……
+Font	字体
+For machines without homing: push the head to where the job should start, then press this. The laser's spot becomes X0 Y0 (G92) and the job's anchor goes there.	适用于没有回零的机器：用手把激光头推到任务开始的位置，然后按此按钮。激光所在点成为 X0 Y0（G92），任务的锚点放在那里。
+For older Klipper only. Power can change about 10 times a second, so engraving is poor.	仅用于旧版 Klipper。功率每秒只能变化约 10 次，雕刻效果差。
+Frame box	走边框
+Frame material	走材料边框
+Framed on the material	已在材料上走过边框
+Frames with the laser off. A visible low-power pointer can be set in Settings › Machine.	走边框时激光关闭。可在 设置 › 机器 中设置可见的低功率指示光。
+Framing with the laser on at this power makes the path visible. 0 = laser off. Diode lasers show a dot at about 0.5–2 %.	以此功率开着激光走边框，可看到路径。0 = 激光关闭。二极管激光在约 0.5–2 % 时可见光点。
+Free and open-source laser software. Licensed under the GNU GPL, version 3 or later.	自由开源的激光软件。采用 GNU GPL 第 3 版或更高版本授权。
+Free, open-source laser software for GRBL lasers and Klipper machines.	用于 GRBL 激光机和 Klipper 机器的自由开源激光软件。
+G-code	G 代码
+G-code buttons	G 代码按钮
+G-code exported	G 代码已导出
+G-code or command	G 代码或命令
+G-code saved	G 代码已保存
+GRBL doesn't report homing	GRBL 不报告回零状态
+GRBL's $30 setting, usually 1000. Send $$ in the console to check.	GRBL 的 $30 设置，通常为 1000。在控制台发送 $$ 查看。
+Gamma	伽马
+General	常规
+Generate preview	生成预览
+Go	前往
+Go around the job's outline box.	沿任务的外框走一圈。
+Go around the real shape of the job (round jobs, angled parts).	沿任务的真实形状走一圈（圆形、斜放的零件）。
+Go straight to Design	直接进入设计
+Go through the machine setup again (Klipper: re-check and reinstall the config)	重新进行机器设置（Klipper：重新检查并重新安装配置）
+Grayscale	灰度
+Halts the firmware at once (Klipper M112). Restart the firmware afterwards.	立即停止固件（Klipper M112）。之后需要重启固件。
+Hardware PWM	硬件 PWM
+Height	高度
+Height of capital letters.	大写字母的高度。
+Help	帮助
+Here's what OpenLaser found:	OpenLaser 找到了以下内容：
+High contrast with clean highlights. Good on light woods.	高对比，亮部干净。适合浅色木材。
+Highest power	最高功率
+Home X and Y first	请先将 X 和 Y 回零
+Home all	全部回零
+How much paint to remove around each trace and pad.	每条走线和焊盘周围去除多少漆。
+How the engraving will look with these settings.	使用这些设置后雕刻的样子。
+IN USE	已占用
+If the laser's power supply is switched by a board output (for example the heater output on the laser's tool board), enter that pin. The power is then on only during jobs: the safest setup, especially for inverted lasers.	如果激光电源由主板输出控制（例如激光工具板上的加热输出），请填写该引脚。这样只有在任务期间才通电：最安全的方式，尤其适合反相激光。
+Image	图像
+Import PCB (Gerber)…	导入 PCB（Gerber）……
+Import SVG…	导入 SVG……
+Import an SVG, or draw with the rectangle and ellipse tools on the left.	导入 SVG，或用左侧的矩形和椭圆工具绘制。
+Import…	导入……
+Install it yourself	我自己安装
+Install on printer	安装到打印机
+Installing backs up printer.cfg first, then restarts Klipper. If Klipper reports an error, you can restore the backup with one click.	安装前会先备份 printer.cfg，然后重启 Klipper。如果 Klipper 报错，一键即可恢复备份。
+Interface size	界面大小
+Invert (burn light areas)	反相（烧刻浅色区域）
+Inverted (laser fires on a low signal)	反相（低电平时出光）
+Isolation width	隔离宽度
+Jarvis	Jarvis
+Job	任务
+Job complete	任务完成
+Job finished	任务已结束
+Jobs and safety	任务与安全
+Jog Z until the dot is sharpest on the material, then press this: OpenLaser works out the focus height for you.	点动 Z 直到光点在材料上最清晰，然后按此按钮：OpenLaser 会为你算出焦点高度。
+Jog speed	点动速度
+Jog step	点动步长
+Jogging	点动
+Keep this spot for later jobs on this machine.	保存此点，供这台机器以后的任务使用。
+Kinematics	运动学
+Klipper mode	Klipper 模式
+Klipper part fan (M106/M107)	模型冷却风扇（M106/M107）
+Klipper reads the focus height from each job, so changes apply without reinstalling.	Klipper 从每个任务读取焦点高度，因此修改后无需重新安装。
+Klipper restarted and is ready.	Klipper 已重启并就绪。
+LED strip ([led] / [neopixel])	LED 灯带（[led] / [neopixel]）
+Label power	标注功率
+Language	语言
+Language and start-up	语言与启动
+Largest interval	最大间距
+Laser PWM pin	激光 PWM 引脚
+Laser dot size	激光光斑大小
+Laser not set up yet	激光尚未设置
+Laser output power	激光输出功率
+Laser position	激光位置
+Laser power	激光电源
+Laser tool	激光工具
+Layers	图层
+Leave a pilot hole in pads	在焊盘留出导孔
+Left	左对齐
+Letter spacing	字间距
+Licensed under GPL-3.0-or-later.	采用 GPL-3.0-or-later 授权。
+Lift after job	任务后抬升
+Light	灯
+Line	线条
+Line interval	线间距
+Line spacing	行距
+Looking for installed fonts…	正在查找已安装的字体……
+Lowest power	最低功率
+Machine	机器
+Machine setup	机器设置
+Macros	宏
+Macros are buttons that send G-code. They can also run at the start or end of every job.	宏是发送 G 代码的按钮。也可以在每个任务开始或结束时自动运行。
+Mainsail or Fluidd, in your browser	在浏览器中打开 Mainsail 或 Fluidd
+Make sure laser mode is on: send $32=1 once from the console.	请确认已开启激光模式：在控制台发送一次 $32=1。
+Material corner 1 here	材料角 1 设在这里
+Material corner 2 here	材料角 2 设在这里
+Material on the bed	台面上的材料
+Material test grid…	材料测试网格……
+Material thickness	材料厚度
+Max power S value	最大功率 S 值
+Min power	最低功率
+Mode	模式
+Move Z automatically	自动移动 Z
+Move the laser	移动激光
+Move the laser here	把激光移到这里
+Move to bed centre	移到台面中心
+Move to focus	移到焦点
+Move to origin	移到原点
+Moves with the laser off, and framing.	激光关闭时的移动，以及走边框。
+Must match GRBL's $30 (usually 1000).	必须与 GRBL 的 $30 一致（通常为 1000）。
+Name	名称
+Name, e.g. Jig corner	名称，例如 治具角
+Needs a machine with a Z axis (Settings › Machine)	需要带 Z 轴的机器（设置 › 机器）
+New design	新设计
+New project	新项目
+Next	下一步
+Next: laser wiring	下一步：激光接线
+Next: review	下一步：检查
+No design yet	还没有设计
+No devices yet: add fans, lights or air assist in Settings.	还没有设备：请在设置中添加风扇、灯或气泵。
+No heaters reported.	未报告加热器。
+No job running	没有运行中的任务
+No machine yet.	还没有机器。
+No macros yet: add your own in Settings.	还没有宏：请在设置中添加。
+No serial ports found. Is the laser plugged in?	未找到串口。激光机插好了吗？
+Not a tool	不是工具
+Not connected	未连接
+Not marked. Mark two opposite corners to see the material on the canvas and check the job fits.	未标记。标记两个对角，即可在画布上看到材料并检查任务是否放得下。
+Not set yet: jog the laser to the spot and press Laser position, or right-click the canvas.	尚未设置：把激光点动到该位置后按“激光位置”，或在画布上右键。
+Nothing matches	没有匹配项
+Nothing to export: the design is empty or every layer is off.	无可导出内容：设计为空或所有图层都已关闭。
+Nothing to frame.	无可走边框的内容。
+Nothing to run: the design is empty or every layer is off.	无可运行内容：设计为空或所有图层都已关闭。
+Off	关
+On	开
+One by one	逐个
+One manual step	一个手动步骤
+One sweep over everything: best for text and shapes side by side.	一次扫过全部：最适合文字和相邻的图形。
+One way	单向
+Open project…	打开项目……
+OpenLaser already installed	已安装 OpenLaser
+OpenLaser reads the printer's configuration to find free pins, tools, and how pause and cancel work. Nothing is changed until you approve it.	OpenLaser 会读取打印机配置，查找空闲引脚、工具以及暂停和取消的工作方式。未经你确认不会做任何修改。
+Opening the enclosure door turns the laser off and pauses the job.	打开机箱门会关闭激光并暂停任务。
+Optical output (not the electrical input). Material presets scale with it.	光学输出功率（不是电功率）。材料预设会按它缩放。
+Optical output, not electrical input. A '40 W' diode module is usually 5 to 10 W optical.	光学输出功率，不是输入电功率。标称“40 W”的二极管模块通常只有 5 到 10 W 光学功率。
+Order	顺序
+Ordered	有序
+Original	原图
+Outline (cut)	轮廓（切割）
+Output	输出
+Output pin ([output_pin])	输出引脚（[output_pin]）
+Overscan	过扫描
+PCB added: check the layers, then Prepare.	已添加 PCB：检查图层后进入“准备”。
+PCB dot-size test…	PCB 光斑大小测试……
+PCB from Gerber…	从 Gerber 导入 PCB……
+PCB mode	PCB 模式
+PWM (dimmable)	PWM（可调光）
+PWM frequency	PWM 频率
+Part cooling fan ([fan])	模型冷却风扇（[fan]）
+Passes	遍数
+Pattern	图案
+Pause and cancel	暂停与取消
+Pick a point of the job and where it goes: the laser's position, a saved spot, or coordinates.	选择任务上的一个点及其位置：激光位置、保存的点或坐标。
+Pick a saved machine, or add one. You can change this at any time.	选择已保存的机器，或添加一台。随时可以更改。
+Pin supports hardware PWM	该引脚支持硬件 PWM
+Pixels darker than this are burned	比此值暗的像素会被烧刻
+Please wait. Klipper restarts, which takes a few seconds.	请稍候。Klipper 正在重启，需要几秒钟。
+Pointer power	指示光功率
+Port	端口
+Position	位置
+Power	功率
+Power changes are timed with the moves. Needs Klipper from 2024 or later. Required for engraving images and fills.	功率变化与运动同步。需要 2024 年或更新的 Klipper。雕刻图像和填充时必需。
+Power follows brightness; best for wood and leather	功率随亮度变化；最适合木材和皮革
+Power for the lightest grey that still burns	仍会烧刻的最浅灰度所用的功率
+Prepare the job	准备任务
+Preset	预设
+Preview progress	预览进度
+Printer address	打印机地址
+Probe	探针
+Process	工艺
+Project saved	项目已保存
+Put this section back to the defaults	把此部分恢复为默认值
+Range ±	范围 ±
+Raster speed test (Klipper)…	光栅速度测试（Klipper）……
+Read printer	读取打印机
+Redo	重做
+Refresh	刷新
+Remaining	剩余时间
+Remove	移除
+Require the pre-start checklist before every job	每个任务前都必须完成启动前检查
+Reset adjustments	重置调整
+Reset section	重置此部分
+Restart firmware	重启固件
+Result	效果
+Right	右对齐
+Rotate 90° clockwise	顺时针旋转 90°
+Rotate 90° counter-clockwise	逆时针旋转 90°
+Rotate clockwise	顺时针旋转
+Rotate counter-clockwise	逆时针旋转
+Run	运行
+Run again	再次运行
+Run earlier	提前运行
+Run later	推后运行
+Run now	立即运行
+Run-up past each line with the laser off, so edges aren't darker.	每行两端在激光关闭时的助跑，使边缘不会更深。
+Runs	运行时机
+STOP: laser off	停止：激光关闭
+Safety	安全
+Same as system	跟随系统
+Save G-code…	保存 G 代码……
+Save machine	保存机器
+Save name and connection only	只保存名称和连接
+Save point	保存点
+Save project	保存项目
+Save project as…	项目另存为……
+Saved points	保存的点
+Scale	缩放
+Search fonts	搜索字体
+Search settings	搜索设置
+Second output (M7, mist)	第二输出（M7，mist）
+Select all	全选
+Send	发送
+Send this layer to the machine	把此图层发送到机器
+Send to machine	发送到机器
+Settings	设置
+Setup assistant…	设置向导……
+Show	显示
+Show where the job will run, on the machine.	在机器上显示任务将运行的位置。
+Signal	信号
+Skip: I'll set it up myself	跳过：我自己设置
+Slower, but no offset between lines on machines with backlash.	较慢，但在有反向间隙的机器上行与行之间没有错位。
+Slower, but sharper edges on machines with backlash.	较慢，但在有反向间隙的机器上边缘更锐利。
+Slowest speed	最慢速度
+Smallest interval	最小间距
+Smooth like Jarvis, a little sharper.	与 Jarvis 一样平滑，稍微锐利一些。
+Smoother gradients, slightly softer.	渐变更平滑，略柔和。
+Some diode modules are active-low. If the laser is fully on when it should be off, tick this.	有些二极管模块是低电平有效。如果激光在应关闭时全开，请勾选此项。
+Some texts may still be in English while translations are completed.	部分文字在翻译完成前可能仍显示英文。
+Source code and releases	源代码与发布版本
+Speed	速度
+Speed (baud)	速度（波特）
+Square size	方块大小
+Squares	方块
+Start at Machine (guided)	从“机器”开始（引导）
+Start job	开始任务
+Start the job from Prepare.	请在“准备”中开始任务。
+Start the job?	开始任务？
+Step	步长
+Step (mm)	步长（mm）
+Stopped with Esc. The laser is off.	已按 Esc 停止。激光已关闭。
+Stops at once and turns the laser off. The Esc key does the same while a job runs.	立即停止并关闭激光。任务运行时按 Esc 键效果相同。
+Stucki	Stucki
+Style	字形
+Switches on for every job	每个任务都会打开
+Tell OpenLaser how the laser is wired. Pins are named as in your printer.cfg.	告诉 OpenLaser 激光是如何接线的。引脚名称与 printer.cfg 中一致。
+Temperatures	温度
+Text	文字
+The MCU pin wired to the laser's PWM or TTL input.	连接到激光 PWM 或 TTL 输入的 MCU 引脚。
+The Z position where the laser is sharpest on the bare bed. Not sure? Leave it: in Prepare, jog to focus and press "Focus is here".	激光在空台面上最清晰时的 Z 位置。不确定？先不填：在“准备”中点动对焦后按“焦点在此”。
+The address of Mainsail or Fluidd, e.g. http://192.168.1.50	Mainsail 或 Fluidd 的地址，例如 http://192.168.1.50
+The job fits the work area	任务在工作区域内
+The job runs exactly where it sits on the canvas. Needs a homed machine.	任务完全按画布上的位置运行。需要机器已回零。
+The laser stays on at very low power so you can see the path. It may mark light materials.	激光以极低功率保持开启，便于看清路径。可能在浅色材料上留下痕迹。
+The laser will fire. Before you start:	激光即将出光。开始前请确认：
+The machine hasn't reported its position yet.	机器尚未报告位置。
+The machine's own page: temperatures, homing, macros, devices, console	机器自身的页面：温度、回零、宏、设备、控制台
+Theme	主题
+Theme, colour and size	主题、颜色与大小
+There is something to cut	有可切割的内容
+These are starting points. Test on a scrap piece first: every laser, lens and batch of material is different.	这些是起始参数。请先在废料上测试：每台激光、每个镜头和每批材料都不同。
+Thickness	厚度
+This Klipper is too old for Fast mode (pwm_tool). Undo the install, then update Klipper, or choose Compatible mode in Laser wiring.	此 Klipper 版本太旧，不支持快速模式（pwm_tool）。请撤销安装，然后更新 Klipper，或在激光接线中选择兼容模式。
+This Klipper machine hasn't been through the setup assistant yet.	这台 Klipper 机器还没有运行过设置向导。
+This machine has a motorised Z axis OpenLaser may move	这台机器有 OpenLaser 可以控制的电动 Z 轴
+Threshold	阈值
+Tick the ones you want buttons for. Ones marked Auto switch on during jobs.	勾选需要按钮的项目。标为“自动”的会在任务期间打开。
+Time for the laser driver to start after power-on.	通电后激光驱动启动所需的时间。
+Tip: find the focus height with a ramp test before your first real job, then update it here.	提示：第一次正式任务前，用斜坡测试找到焦点高度，然后在这里更新。
+Tip: right-click the canvas to move the laser there or put the job there.	提示：在画布上右键，可把激光或任务移到那里。
+To coordinates	到坐标
+To the job's…	到任务的……
+Together	一起
+Toggle preview	切换预览
+Toolchanger	换刀装置
+Tools	工具
+Top side	顶面
+Trace outline	沿轮廓走
+Travel speed	空行程速度
+Type	类型
+Type your text	输入文字
+USB port	USB 端口
+Undo	撤销
+Undo: restore backup	撤销：恢复备份
+Unlock ($X)	解锁（$X）
+Use	使用
+Use this machine and continue ›	使用这台机器并继续 ›
+Use where the laser is now. Jog it to the spot first.	使用激光当前所在位置。请先把它点动到目标处。
+Useful before laser jobs on a toolchanger	在换刀机上进行激光任务前很有用
+Variables you can use	可用变量
+Version and licence	版本与许可
+View	视图
+Waiting for the printer	正在等待打印机
+Wear laser safety glasses rated for your laser's wavelength. Never leave a running laser unattended.	请佩戴与激光波长匹配的防护眼镜。激光运行时切勿无人看管。
+What are you working with?	你在使用什么设备？
+When OpenLaser opens	OpenLaser 打开时
+When off, Start asks for a confirmation instead.	关闭后，开始任务时会改为弹出确认。
+Where does the job go?	任务放在哪里？
+Where jobs go	任务放置
+Which machine are you using?	你在使用哪台机器？
+Which point of the job goes at the chosen point.	任务上的哪个点放到选定位置。
+Width of a single burned line. Measure it on a test piece: traces are kept exact by allowing for it.	单条烧刻线的宽度。请在测试件上测量：考虑它之后走线尺寸才准确。
+Width × depth the laser can reach.	激光可到达的宽 × 深。
+Work area	工作区域
+Work area height	工作区域高度
+Work area width	工作区域宽度
+Work area, laser, connection, Z	工作区域、激光、连接、Z
+Work down the list. Start unlocks when every light is green or amber.	按清单从上往下完成。所有指示灯为绿色或琥珀色后即可开始。
+Working out the laser paths…	正在计算激光路径……
+X and Y are homed	X 和 Y 已回零
+Z and focus	Z 与对焦
+Z axis and focus	Z 轴与对焦
+Z speed	Z 速度
+Z step	Z 步长
+Z travel	Z 行程
+Z where the laser is sharpest on the bare bed. Material thickness is added.	激光在空台面上最清晰时的 Z。材料厚度会加上去。
+Zoom (100% ≈ real size on a 96 dpi screen)	缩放（100% ≈ 96 dpi 屏幕上的实际尺寸）
+Zoom to fit	缩放以适应
+[led] name	[led] 名称
+at	功率
+auto	自动
+bottom edge, middle	下边中点
+bottom-left corner	左下角
+bottom-right corner	右下角
+centre	中心
+e.g. PB7 or toolhead:gpio5	例如 PB7 或 toolhead:gpio5
+estimated	预计
+left edge, middle	左边中点
+not with a diode laser	二极管激光无法完成
+optional	可选
+optional, e.g. ^PG11	可选，例如 ^PG11
+optional, e.g. toolhead:PA2	可选，例如 toolhead:PA2
+printer.cfg already includes openlaser.cfg.	printer.cfg 已包含 openlaser.cfg。
+right edge, middle	右边中点
+top edge, middle	上边中点
+top-left corner	左上角
+top-right corner	右上角
+voron.local or 192.168.1.50:7125	voron.local 或 192.168.1.50:7125
+wait	等待
+Material	材料
+Design	设计
+Prepare	准备
+Next: {} ›	下一步：{} ›
+Laser starts here	激光从这里开始
+Choose where the job goes (Position)	请选择任务放在哪里（位置）
+Material {} × {} mm	材料 {} × {} mm

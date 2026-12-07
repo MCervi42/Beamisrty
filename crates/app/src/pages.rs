@@ -6,6 +6,7 @@ use openlaser_core::materials::{self, Material};
 use openlaser_core::{Connection, Firmware, Operation};
 
 use crate::app::{App, Phase};
+use crate::i18n::tr;
 use crate::setup_wizard::{self, Wizard};
 use crate::{theme, workflow};
 
@@ -76,15 +77,17 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
     page(ui, |ui| {
         if app.wizard.is_some() {
             // Focus on the assistant: one task on screen at a time.
-            ui.heading(RichText::new("Machine setup").size(22.0));
+            ui.heading(RichText::new(tr("Machine setup")).size(22.0));
             ui.add_space(12.0);
             setup_wizard::show(app, ui);
             return;
         }
-        ui.heading(RichText::new("Which machine are you using?").size(22.0));
+        ui.heading(RichText::new(tr("Which machine are you using?")).size(22.0));
         ui.label(
-            RichText::new("Pick a saved machine, or add one. You can change this at any time.")
-                .color(theme::muted()),
+            RichText::new(tr(
+                "Pick a saved machine, or add one. You can change this at any time.",
+            ))
+            .color(theme::muted()),
         );
         ui.add_space(16.0);
 
@@ -110,7 +113,7 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                                 ui.label(RichText::new(&p.name).strong().size(15.0));
                                 if active {
                                     ui.label(
-                                        RichText::new("IN USE")
+                                        RichText::new(tr("IN USE"))
                                             .size(10.5)
                                             .color(theme::accent())
                                             .strong(),
@@ -140,17 +143,17 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                             ui.label(RichText::new(conn).color(theme::muted()).size(12.0));
                             if p.firmware == Firmware::Klipper && p.klipper.is_none() {
                                 ui.label(
-                                    RichText::new("Laser not set up yet")
+                                    RichText::new(tr("Laser not set up yet"))
                                         .color(theme::warn())
                                         .size(12.0),
                                 );
                             }
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
-                                if !active && ui.add(theme::primary_button("Use")).clicked() {
+                                if !active && ui.add(theme::primary_button(tr("Use"))).clicked() {
                                     use_idx = Some(idx);
                                 }
-                                if ui.button("Edit").clicked() {
+                                if ui.button(tr("Edit")).clicked() {
                                     edit_idx = Some(idx);
                                 }
                             });
@@ -206,7 +209,7 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui
-                    .add(theme::primary_button("Continue: choose material ›"))
+                    .add(theme::primary_button(tr("Continue: choose material ›")))
                     .clicked()
                 {
                     workflow::go(app, Phase::Material);
@@ -252,7 +255,7 @@ pub fn material_page(app: &mut App, ui: &mut Ui) {
     let lib = materials::library();
     let watts = app.settings.profile().laser_watts;
     page(ui, |ui| {
-        ui.heading(RichText::new("What are you working with?").size(22.0));
+        ui.heading(RichText::new(tr("What are you working with?")).size(22.0));
         ui.label(
             RichText::new(format!(
                 "Pick a material to fill in starting settings for your {watts:.0} W laser. \
@@ -333,7 +336,7 @@ pub fn material_page(app: &mut App, ui: &mut Ui) {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(m.name).strong().size(16.0));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Clear material").clicked() {
+                        if ui.button(tr("Clear material")).clicked() {
                             app.checkpoint();
                             app.doc.material = None;
                             app.touched();
@@ -348,7 +351,7 @@ pub fn material_page(app: &mut App, ui: &mut Ui) {
                     .as_ref()
                     .map_or(m.thickness_mm, |c| c.thickness_mm);
                 ui.horizontal(|ui| {
-                    let lbl = ui.label("Thickness");
+                    let lbl = ui.label(tr("Thickness"));
                     let r = ui
                         .add(
                             DragValue::new(&mut thickness)
@@ -387,7 +390,7 @@ pub fn material_page(app: &mut App, ui: &mut Ui) {
                                 None => {
                                     ui.label(RichText::new(op.label()).color(theme::muted()));
                                     ui.label(
-                                        RichText::new("not with a diode laser")
+                                        RichText::new(tr("not with a diode laser"))
                                             .color(theme::muted()),
                                     );
                                     ui.label("");
@@ -400,8 +403,8 @@ pub fn material_page(app: &mut App, ui: &mut Ui) {
                 ui.add_space(6.0);
                 ui.label(
                     RichText::new(
-                        "These are starting points. Test on a scrap piece first: every laser, lens \
-                         and batch of material is different.",
+                        tr("These are starting points. Test on a scrap piece first: every laser, lens \
+                         and batch of material is different."),
                     )
                     .color(theme::warn())
                     .size(12.0),
@@ -412,12 +415,13 @@ pub fn material_page(app: &mut App, ui: &mut Ui) {
         ui.add_space(16.0);
         ui.horizontal(|ui| {
             if ui
-                .add(theme::primary_button("Continue: design ›"))
+                .add(theme::primary_button(tr("Continue: design ›")))
                 .clicked()
             {
                 workflow::go(app, Phase::Design);
             }
-            if app.doc.material.is_none() && ui.button("Skip: I'll set it up myself").clicked() {
+            if app.doc.material.is_none() && ui.button(tr("Skip: I'll set it up myself")).clicked()
+            {
                 workflow::go(app, Phase::Design);
             }
         });

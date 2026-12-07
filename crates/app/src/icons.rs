@@ -10,6 +10,7 @@ pub enum Icon {
     Select,
     Rect,
     Ellipse,
+    Text,
     Preview,
     Fit,
     /// Arrow pointing at an angle in degrees (0 = right, 90 = up).
@@ -24,6 +25,11 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let stroke = Stroke::new(1.6, color);
     let at = |x: f32, y: f32| c + vec2(x * s, y * s);
     match icon {
+        Icon::Text => {
+            p.line_segment([at(-0.55, -0.6), at(0.55, -0.6)], Stroke::new(2.0, color));
+            p.line_segment([at(0.0, -0.6), at(0.0, 0.65)], Stroke::new(2.0, color));
+            p.line_segment([at(-0.2, 0.65), at(0.2, 0.65)], stroke);
+        }
         Icon::Select => {
             let pts = vec![
                 at(-0.45, -0.7),

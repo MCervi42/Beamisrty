@@ -19,15 +19,31 @@ More screens in [`docs/screens/`](docs/screens/).
 - **Klipper setup assistant:** reads the printer's configuration through
   Moonraker (pins in use, toolchanger tools, fans, pause macros), asks how the
   laser is wired, checks the answers, writes `openlaser.cfg`, and installs it
-  with a backup and one-click undo.
+  with a backup and one-click undo. Uses Klipper's `[pwm_tool]` so power
+  changes keep up with engraving, with a safety timeout and the laser off on
+  any error. Inverted (active-low) lasers are supported, and the laser's power
+  supply can be switched by a spare board output (e.g. a heater output on the
+  tool board) so it's only powered during jobs.
 - **Material library:** 11 materials with starting settings for Cut, Score and
   Engrave, scaled to your laser's power and the material's thickness.
 - **Design canvas:** pan and zoom, select, move, scale, rotate, flip,
   duplicate, delete, undo/redo. Draw rectangles and ellipses. Import SVG, DXF
   and images (PNG, JPEG, BMP, GIF) from the menu or by dropping files on the
   window.
-- **Image engraving:** dither, grayscale or threshold, invert, minimum power
-  and overscan, engraved back and forth at the layer's line interval.
+- **Image engraving:** dither (Floyd–Steinberg, Jarvis, Stucki, Atkinson,
+  ordered), grayscale or threshold; brightness, contrast and gamma; invert,
+  overscan, one or both directions; a "Result" view shows how it will burn.
+- **Text:** any installed font, or a built-in single-line font for fast
+  scoring; height, spacing, alignment; stays editable.
+- **Fills:** angle, cross-hatch, one or both directions, overscan, and fill
+  shapes together or one by one. Toolpaths are calculated in the background.
+- **Positioning:** run the job as placed on the bed, or put any of nine points
+  of it (corners, edges, centre) at the laser's position, a saved spot,
+  typed coordinates or a right-click on the canvas. The canvas shows where the
+  job lands and where the laser starts. Move the laser to the job's corners,
+  frame the box or the real outline (optionally with a low-power pointer),
+  mark the material and check the job fits. GRBL machines without homing:
+  "Moved by hand: start here".
 - **Layers:** Line (cut/score) or Fill (engrave), with speed, power, passes,
   fill interval, output on/off and run order.
 - **Prepare:** status lights (LINK, HOMED, BOUNDS, OUTPUT, FRAMED, CHECK),
@@ -53,6 +69,9 @@ More screens in [`docs/screens/`](docs/screens/).
 - **Tools menu:** material test grid (speed × power, each square on its own
   layer, labelled), PCB dot-size test, focus test for machines with Z, and a
   raster speed test to see how fast your machine (or Klipper) can stream.
+- **Settings:** one page with sections, search and reset.
+- **Languages:** English, Russian and Chinese (simplified). Chinese uses the
+  system's Chinese font. To add a language, see `crates/app/locales/`.
 - **Appearance:** dark, light or system theme, six accent colours, interface size.
 - **G-code export** and `.olp` project files.
 
@@ -66,10 +85,12 @@ Ready-made builds are on the [Releases page](https://github.com/MCervi42/OpenLas
   Settings › Privacy & Security).
 - **Windows** (64-bit): run the `.exe`, no installer needed. If SmartScreen
   warns about an unknown publisher, choose **More info › Run anyway**.
+- **Linux** (64-bit): unpack the `.tar.gz` and run `OpenLaser/openlaser`.
 
-Making a release: push a version tag (`git tag v0.1.0 && git push --tags`).
-GitHub Actions builds both files and publishes the release. Tags with a dash
-(`v0.2.0-beta.1`) become pre-releases.
+Making a release: push a version tag (`git tag v0.1.0 && git push origin v0.1.0`),
+or create a release on GitHub's website with a new tag. GitHub Actions builds
+the files and attaches them. Tags with a dash (`v0.2.0-beta.1`) become
+pre-releases.
 
 ## Build and run
 
@@ -79,6 +100,7 @@ Xcode Command Line Tools (`xcode-select --install`).
 ```sh
 cargo run -p openlaser --release     # the desktop app
 cargo test --workspace               # all tests
+cargo test -p openlaser -- --ignored --test-threads=1   # UI tests and screenshots
 ```
 
 The first build takes a few minutes. Later builds are much faster.

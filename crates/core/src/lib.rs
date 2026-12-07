@@ -13,10 +13,12 @@ pub mod font;
 pub mod image;
 mod machine;
 pub mod materials;
+pub mod placement;
 pub mod testgen;
+pub mod text;
 pub use devices::{Device, DeviceControl, DeviceKind, MacroTrigger, UserMacro, ZAxis};
-pub use image::{ImageData, ImageMode, ImageSettings};
-pub use machine::{Connection, Firmware, KlipperSetup, MachineProfile};
+pub use image::{DitherKind, ImageData, ImageMode, ImageSettings};
+pub use machine::{Connection, Firmware, KlipperSetup, LaserOutput, MachineProfile};
 pub use materials::{MaterialChoice, Operation};
 
 new_key_type! {
@@ -124,6 +126,48 @@ pub struct Layer {
     /// How images on this layer are engraved.
     #[serde(default)]
     pub image: ImageSettings,
+    /// How Fill layers are filled.
+    #[serde(default)]
+    pub fill: FillSettings,
+}
+
+/// Which shapes are filled together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum FillGrouping {
+    /// All shapes in one sweep: fastest for shapes side by side (text).
+    #[default]
+    Together,
+    /// Finish each shape (with its holes) before the next: less travel
+    /// between shapes far apart.
+    ShapeByShape,
+}
+
+/// Options for Fill layers.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FillSettings {
+    /// Direction of the fill lines, degrees counter-clockwise from the X axis.
+    pub angle_deg: f64,
+    /// A second fill at right angles to the first.
+    pub crosshatch: bool,
+    /// Burn in both directions (faster) or only left to right (more even on
+    /// machines with backlash).
+    pub bidirectional: bool,
+    /// Run-up before and after each line with the laser off, mm.
+    pub overscan_mm: f64,
+    pub grouping: FillGrouping,
+}
+
+impl Default for FillSettings {
+    fn default() -> Self {
+        Self {
+            angle_deg: 0.0,
+            crosshatch: false,
+            bidirectional: true,
+            overscan_mm: 0.0,
+            grouping: FillGrouping::Together,
+        }
+    }
 }
 
 impl Layer {
@@ -135,6 +179,7 @@ impl Layer {
             settings: CutSettings::default(),
             enabled: true,
             image: ImageSettings::default(),
+            fill: FillSettings::default(),
         }
     }
 }
@@ -152,9 +197,21 @@ pub struct Shape {
     /// Pixels, when this shape is a bitmap image.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<ImageData>,
+    /// The text and font, when this shape is editable text. `path` holds its
+    /// outline, so the shape still works where the font isn't installed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<text::TextData>,
 }
 
 impl Shape {
+    /// Moves, scales or rotates the shape, keeping text placement in step.
+    pub fn apply(&mut self, t: Affine) {
+        self.path.apply_affine(t);
+        if let Some(text) = &mut self.text {
+            text.transform = (t * text.affine()).as_coeffs();
+        }
+    }
+
     /// Where an image is drawn: the bounding box of its outline. Images
     /// stay upright; rotating one turns its frame, not the pixels.
     pub fn image_rect(&self) -> Option<Rect> {
@@ -251,7 +308,34 @@ impl Document {
             layer,
             path,
             image: None,
+            text: None,
         }))
+    }
+
+    /// Adds editable text with its outline already built.
+    pub fn add_text(
+        &mut self,
+        layer: LayerId,
+        text: text::TextData,
+        outline: BezPath,
+    ) -> Result<ShapeId, DocError> {
+        if !self.layers.contains_key(layer) {
+            return Err(DocError::UnknownLayer);
+        }
+        Ok(self.shapes.insert(Shape {
+            layer,
+            path: outline,
+            image: None,
+            text: Some(text),
+        }))
+    }
+
+    /// Replaces a text shape's text and outline.
+    pub fn set_text(&mut self, id: ShapeId, text: text::TextData, outline: BezPath) {
+        if let Some(s) = self.shapes.get_mut(id) {
+            s.text = Some(text);
+            s.path = outline;
+        }
     }
 
     /// Adds a bitmap image placed in `rect` (mm).
@@ -268,6 +352,7 @@ impl Document {
             layer,
             path: primitives::rect(rect),
             image: Some(image),
+            text: None,
         }))
     }
 
@@ -291,6 +376,7 @@ impl Document {
                     layer,
                     path: s.path.clone(),
                     image: s.image.clone(),
+                    text: s.text.clone(),
                 }))
             })
             .collect()
@@ -343,7 +429,7 @@ impl Document {
     pub fn transform(&mut self, ids: &[ShapeId], t: Affine) {
         for &id in ids {
             if let Some(s) = self.shapes.get_mut(id) {
-                s.path.apply_affine(t);
+                s.apply(t);
             }
         }
     }
@@ -358,7 +444,7 @@ impl Document {
         copies
             .into_iter()
             .map(|mut s| {
-                s.path.apply_affine(t);
+                s.apply(t);
                 self.shapes.insert(s)
             })
             .collect()

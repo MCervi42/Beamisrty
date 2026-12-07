@@ -12,6 +12,7 @@ use openlaser_core::{Connection, Firmware};
 use openlaser_drivers::Command;
 
 use crate::app::{App, Link, Phase};
+use crate::i18n::tr;
 use crate::panels::format_duration;
 use crate::{controls, theme};
 
@@ -112,10 +113,11 @@ pub fn phase_bar(app: &mut App, ui: &mut Ui) {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let on_device = current == Phase::Device;
                     let dot = if app.is_connected() { theme::ok() } else { theme::muted() };
-                    let label = RichText::new("Device").color(if on_device { theme::accent() } else { theme::text() });
+                    // Leading spaces leave room for the status dot.
+                    let label = RichText::new(format!("    {}", tr("Device"))).color(if on_device { theme::accent() } else { theme::text() });
                     let resp = ui
                         .add(egui::Button::new(label).selected(on_device).min_size(vec2(84.0, 32.0)))
-                        .on_hover_text("The machine's own page: temperatures, homing, macros, devices, console");
+                        .on_hover_text(tr("The machine's own page: temperatures, homing, macros, devices, console"));
                     ui.painter().circle_filled(resp.rect.left_center() + vec2(10.0, 0.0), 4.0, dot);
                     if resp.clicked() {
                         if on_device {
@@ -132,7 +134,7 @@ pub fn phase_bar(app: &mut App, ui: &mut Ui) {
                     if let Some(next) = current.next() {
                         if current != Phase::Prepare
                             && ui
-                                .add(theme::primary_button(&format!("Next: {} ›", next.label())))
+                                .add(theme::primary_button(&crate::i18n::tf("Next: {} ›", &[&next.label()])))
                                 .clicked()
                         {
                             go(app, next);
@@ -239,32 +241,33 @@ struct Lamp {
 
 fn lamps(app: &App) -> Vec<Lamp> {
     let link = match app.link {
-        Link::Connected(_) => (Light::Ok, "Connected".to_string()),
-        Link::Connecting => (Light::Advisory, "Connecting".to_string()),
-        Link::Disconnected => (Light::Blocking, "Not connected".to_string()),
+        Link::Connected(_) => (Light::Ok, tr("Connected").to_string()),
+        Link::Connecting => (Light::Advisory, tr("Connecting").to_string()),
+        Link::Disconnected => (Light::Blocking, tr("Not connected").to_string()),
     };
     let homed = match (&app.status.homed, app.settings.profile().firmware) {
         (Some(h), _) if h.contains('x') && h.contains('y') => {
-            (Light::Ok, "X and Y are homed".to_string())
+            (Light::Ok, tr("X and Y are homed").to_string())
         }
-        (Some(_), _) => (Light::Blocking, "Home X and Y first".to_string()),
-        (None, Firmware::Grbl) => (Light::Off, "GRBL doesn't report homing".to_string()),
-        (None, Firmware::Klipper) => (Light::Advisory, "Waiting for the printer".to_string()),
+        (Some(_), _) => (Light::Blocking, tr("Home X and Y first").to_string()),
+        (None, Firmware::Grbl) => (Light::Off, tr("GRBL doesn't report homing").to_string()),
+        (None, Firmware::Klipper) => (Light::Advisory, tr("Waiting for the printer").to_string()),
     };
-    let bounds = match app.bounds_problem() {
-        None => (Light::Ok, "The design fits the work area".to_string()),
-        Some(p) => (Light::Blocking, p),
+    let bounds = match (app.bounds_problem(), app.material_problem()) {
+        (Some(p), _) => (Light::Blocking, p),
+        (None, Some(m)) => (Light::Advisory, m),
+        (None, None) => (Light::Ok, tr("The job fits the work area").to_string()),
     };
     let output = if app.doc.output_bounds().is_some() {
-        (Light::Ok, "There is something to cut".to_string())
+        (Light::Ok, tr("There is something to cut").to_string())
     } else {
         (
             Light::Blocking,
             "The design is empty or every layer is off".to_string(),
         )
     };
-    let framed = if app.framed_rev == Some(app.rev) {
-        (Light::Ok, "Framed on the material".to_string())
+    let framed = if app.framed_rev == Some(app.rev) && app.framed_offset == app.job_offset() {
+        (Light::Ok, tr("Framed on the material").to_string())
     } else {
         (
             Light::Advisory,
@@ -272,9 +275,9 @@ fn lamps(app: &App) -> Vec<Lamp> {
         )
     };
     let check = if app.checklist_complete() {
-        (Light::Ok, "Checklist complete".to_string())
+        (Light::Ok, tr("Checklist complete").to_string())
     } else if app.settings.confirm_start {
-        (Light::Blocking, "Complete the checklist".to_string())
+        (Light::Blocking, tr("Complete the checklist").to_string())
     } else {
         (
             Light::Advisory,
@@ -365,49 +368,43 @@ pub fn side_panel(app: &mut App, ui: &mut Ui) {
 }
 
 fn prepare_panel(app: &mut App, ui: &mut Ui) {
-    ui.heading("Prepare the job");
+    ui.heading(tr("Prepare the job"));
     ui.label(
-        RichText::new("Work down the list. Start unlocks when every light is green or amber.")
-            .color(theme::muted()),
+        RichText::new(tr(
+            "Work down the list. Start unlocks when every light is green or amber.",
+        ))
+        .color(theme::muted()),
     );
     ui.add_space(8.0);
     status_lights(app, ui);
 
     ui.add_space(12.0);
-    theme::section_label(ui, "1  Machine");
+    theme::section_label(ui, tr("1  Machine"));
     controls::connection_card(app, ui);
 
     ui.add_space(8.0);
-    theme::section_label(ui, "2  Position");
+    theme::section_label(ui, tr("2  Position"));
     controls::position_card(app, ui);
+    ui.add_space(4.0);
+    crate::position::placement_card(app, ui);
     ui.add_space(8.0);
-    theme::section_label(ui, "3  Material and focus");
+    theme::section_label(ui, tr("3  Material and focus"));
     controls::z_card(app, ui);
     focus_note(app, ui);
     if !app.settings.profile().devices.is_empty() || !app.settings.profile().macros.is_empty() {
         ui.add_space(8.0);
-        theme::section_label(ui, "Devices and macros");
+        theme::section_label(ui, tr("Devices and macros"));
         controls::devices_card(app, ui);
         ui.add_space(4.0);
         controls::macros_card(app, ui);
     }
 
     ui.add_space(8.0);
-    theme::section_label(ui, "4  Check placement");
-    theme::card().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.label(
-            RichText::new("Frame moves around the job's outline with the laser off.")
-                .color(theme::muted()),
-        );
-        let can = app.is_connected() && !app.job_running;
-        if ui.add_enabled(can, egui::Button::new("Frame")).clicked() {
-            app.frame();
-        }
-    });
+    theme::section_label(ui, tr("4  Check placement"));
+    crate::position::frame_card(app, ui);
 
     ui.add_space(8.0);
-    theme::section_label(ui, "5  Pre-start checklist");
+    theme::section_label(ui, tr("5  Pre-start checklist"));
     theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
         let items = app.checklist_items();
@@ -423,7 +420,7 @@ fn prepare_panel(app: &mut App, ui: &mut Ui) {
     let blocking = blockers(app);
     let stats = app.planned().stats;
     ui.add_enabled_ui(blocking.is_empty() && !app.job_running, |ui| {
-        let btn = theme::primary_button("Start job").min_size(vec2(ui.available_width(), 40.0));
+        let btn = theme::primary_button(tr("Start job")).min_size(vec2(ui.available_width(), 40.0));
         if ui.add(btn).clicked() {
             app.request_start();
         }
@@ -447,9 +444,11 @@ fn focus_note(app: &App, ui: &mut Ui) {
     let prof = app.settings.profile();
     if matches!(prof.connection, Connection::Moonraker { .. }) && prof.klipper.is_none() {
         ui.label(
-            RichText::new("This Klipper machine hasn't been through the setup assistant yet.")
-                .color(theme::warn())
-                .size(12.0),
+            RichText::new(tr(
+                "This Klipper machine hasn't been through the setup assistant yet.",
+            ))
+            .color(theme::warn())
+            .size(12.0),
         );
     }
 }
@@ -461,11 +460,11 @@ fn run_panel(app: &mut App, ui: &mut Ui) {
         .unwrap_or(if app.job_done { 1.0 } else { 0.0 });
     let elapsed = app.job_started.map_or(0.0, |t| t.elapsed().as_secs_f64());
     if app.job_done {
-        ui.heading("Job complete");
+        ui.heading(tr("Job complete"));
     } else if app.job_running {
         ui.heading(if app.paused { "Paused" } else { "Running" });
     } else {
-        ui.heading("No job running");
+        ui.heading(tr("No job running"));
     }
     ui.add_space(8.0);
     status_lights(app, ui);
@@ -480,7 +479,7 @@ fn run_panel(app: &mut App, ui: &mut Ui) {
         if app.job_running || app.job_done {
             ui.add(egui::ProgressBar::new(progress as f32));
         } else {
-            ui.label(RichText::new("Start the job from Prepare.").color(theme::muted()));
+            ui.label(RichText::new(tr("Start the job from Prepare.")).color(theme::muted()));
         }
         ui.add_space(6.0);
         let remaining = if progress > 0.02 {
@@ -492,10 +491,10 @@ fn run_panel(app: &mut App, ui: &mut Ui) {
             .num_columns(2)
             .spacing(vec2(16.0, 4.0))
             .show(ui, |ui| {
-                ui.label(RichText::new("Elapsed").color(theme::muted()));
+                ui.label(RichText::new(tr("Elapsed")).color(theme::muted()));
                 ui.label(format_duration(elapsed));
                 ui.end_row();
-                ui.label(RichText::new("Remaining").color(theme::muted()));
+                ui.label(RichText::new(tr("Remaining")).color(theme::muted()));
                 ui.label(if app.job_running {
                     format_duration(remaining)
                 } else {
@@ -520,12 +519,12 @@ fn run_panel(app: &mut App, ui: &mut Ui) {
             app.paused = !app.paused;
         }
     }
-    let stop = theme::danger_button("STOP: laser off").min_size(vec2(w, 44.0));
+    let stop = theme::danger_button(tr("STOP: laser off")).min_size(vec2(w, 44.0));
     if ui
         .add_enabled(app.is_connected(), stop)
-        .on_hover_text(
+        .on_hover_text(tr(
             "Stops at once and turns the laser off. The Esc key does the same while a job runs.",
-        )
+        ))
         .clicked()
     {
         app.machine.send(Command::Stop);
@@ -535,11 +534,11 @@ fn run_panel(app: &mut App, ui: &mut Ui) {
     if app.job_done {
         ui.add_space(12.0);
         ui.horizontal(|ui| {
-            if ui.add(theme::primary_button("New design")).clicked() {
+            if ui.add(theme::primary_button(tr("New design"))).clicked() {
                 app.job_done = false;
                 go(app, Phase::Design);
             }
-            if ui.button("Run again").clicked() {
+            if ui.button(tr("Run again")).clicked() {
                 app.job_done = false;
                 go(app, Phase::Prepare);
             }

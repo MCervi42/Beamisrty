@@ -93,7 +93,11 @@ enum Drag {
 /// GPU textures for image shapes, keyed by the pixel buffer's address, so
 /// moved or duplicated images share one texture.
 #[derive(Default)]
-pub struct Textures(std::collections::HashMap<usize, egui::TextureHandle>);
+pub struct Textures(
+    std::collections::HashMap<usize, egui::TextureHandle>,
+    /// Engraving results, keyed by image and settings.
+    std::collections::HashMap<u64, egui::TextureHandle>,
+);
 
 impl std::fmt::Debug for Textures {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -104,6 +108,8 @@ impl std::fmt::Debug for Textures {
 #[derive(Debug, Default)]
 pub struct CanvasState {
     textures: Textures,
+    /// Where the right-click menu was opened, mm.
+    menu_at: Option<Point>,
     drag: Drag,
     pub fit_requested: bool,
     initialized: bool,
@@ -140,16 +146,37 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
 
     draw_bed(app, &painter, r);
+    let placing = matches!(
+        app.phase,
+        crate::app::Phase::Prepare | crate::app::Phase::Run
+    );
     if app.preview {
-        draw_preview(app, &painter, r);
+        if placing {
+            crate::position::draw_material(app, &painter, r);
+        }
+        draw_preview(app, ui.ctx(), &painter, r);
+        if placing {
+            crate::position::draw_overlays(app, &painter, r);
+        }
     } else {
-        draw_images(app, ui.ctx(), &painter, r);
+        let result = app.show_image_result;
+        draw_images(app, ui.ctx(), &painter, r, result);
         draw_shapes(app, &painter, r);
         draw_selection(app, &painter, r);
         draw_drag_feedback(app, &painter, r, ui);
     }
     draw_machine_head(app, &painter, r);
     draw_notice(app, &painter, r);
+
+    // Right-click menu: move the laser, place the job, mark the material.
+    if placing {
+        if resp.secondary_clicked() {
+            app.canvas.menu_at = resp.interact_pointer_pos().map(|p| app.view.to_world(r, p));
+        }
+        if let Some(at) = app.canvas.menu_at {
+            resp.context_menu(|ui| crate::position::canvas_menu(app, ui, at));
+        }
+    }
 }
 
 fn handle_zoom_and_scroll(app: &mut App, ui: &Ui, resp: &egui::Response) {
@@ -225,6 +252,7 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
         let w = app.view.to_world(r, origin);
         app.canvas.drag = match app.tool {
             Tool::Rect | Tool::Ellipse => Drag::Create { start: w },
+            Tool::Text => Drag::None,
             Tool::Select => start_select_drag(app, r, origin, w, shift),
         };
         if matches!(app.canvas.drag, Drag::Move { .. } | Drag::Scale { .. }) {
@@ -276,6 +304,14 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
         app.canvas.drag = Drag::None;
     }
 
+    if resp.clicked_by(PointerButton::Primary) && app.tool == Tool::Text {
+        let w = app
+            .view
+            .to_world(r, resp.interact_pointer_pos().unwrap_or_default());
+        app.add_text_at(w);
+        return;
+    }
+
     if resp.clicked_by(PointerButton::Primary) && app.tool == Tool::Select {
         let w = app
             .view
@@ -300,6 +336,7 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
     // Cursor feedback.
     let cursor = match app.tool {
         Tool::Rect | Tool::Ellipse => CursorIcon::Crosshair,
+        Tool::Text => CursorIcon::Text,
         Tool::Select => match resp.hover_pos() {
             Some(h) if handle_at(app, r, h).is_some() => CursorIcon::ResizeNwSe,
             Some(_) if app.canvas.hovered.is_some() => CursorIcon::Move,
@@ -544,12 +581,80 @@ fn draw_path(p: &Painter, v: &View, r: Rect, path: &BezPath, stroke: Stroke) {
     }
 }
 
-fn draw_images(app: &mut App, ctx: &egui::Context, p: &Painter, r: Rect) {
+/// Most dots computed for an on-screen result preview.
+const PREVIEW_DOTS: f64 = 600_000.0;
+
+/// A texture of what will burn for an image shape (dark = burned).
+fn result_texture(
+    app: &mut App,
+    ctx: &egui::Context,
+    id: ShapeId,
+    live: &mut std::collections::HashSet<u64>,
+) -> Option<(egui::TextureId, kurbo::Rect)> {
+    use std::hash::{Hash, Hasher};
+    let s = app.doc.shape(id)?;
+    let (img, rect) = (s.image.as_ref()?, s.image_rect()?);
+    let layer = app.doc.layer(s.layer)?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (std::sync::Arc::as_ptr(&img.gray) as usize).hash(&mut h);
+    format!(
+        "{:?}{:?}{:.4}{:.4}",
+        layer.image,
+        layer.settings,
+        rect.width(),
+        rect.height()
+    )
+    .hash(&mut h);
+    let key = h.finish();
+    live.insert(key);
+    let tex = app.canvas.textures.1.entry(key).or_insert_with(|| {
+        let (w, hgt, px) = openlaser_plan::raster::preview(
+            img,
+            rect,
+            &layer.settings.sanitized(),
+            &layer.image,
+            PREVIEW_DOTS,
+        );
+        ctx.load_texture(
+            format!("result-{key}"),
+            egui::ColorImage::from_gray([w, hgt], &px),
+            egui::TextureOptions::NEAREST,
+        )
+    });
+    Some((tex.id(), rect))
+}
+
+fn draw_images(app: &mut App, ctx: &egui::Context, p: &Painter, r: Rect, result: bool) {
     let mut live = std::collections::HashSet::new();
-    for (_, s) in app.doc.shapes() {
-        let (Some(img), Some(rect)) = (&s.image, s.image_rect()) else {
+    let mut live_results = std::collections::HashSet::new();
+    let ids: Vec<ShapeId> = app
+        .doc
+        .shapes()
+        .filter(|(_, s)| s.image.is_some())
+        .map(|(id, _)| id)
+        .collect();
+    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    for id in ids {
+        let Some(s) = app.doc.shape(id) else { continue };
+        let (Some(img), Some(rect)) = (s.image.clone(), s.image_rect()) else {
             continue;
         };
+        let layer_on = app.doc.layer(s.layer).is_none_or(|l| l.enabled);
+        let tint = if layer_on {
+            Color32::WHITE
+        } else {
+            Color32::from_white_alpha(80)
+        };
+        let screen = Rect::from_two_pos(
+            app.view.to_screen(r, Point::new(rect.x0, rect.y1)),
+            app.view.to_screen(r, Point::new(rect.x1, rect.y0)),
+        );
+        if result {
+            if let Some((tex, _)) = result_texture(app, ctx, id, &mut live_results) {
+                p.image(tex, screen, uv, tint);
+                continue;
+            }
+        }
         let key = std::sync::Arc::as_ptr(&img.gray) as usize;
         live.insert(key);
         let tex = app.canvas.textures.0.entry(key).or_insert_with(|| {
@@ -557,30 +662,15 @@ fn draw_images(app: &mut App, ctx: &egui::Context, p: &Painter, r: Rect) {
                 egui::ColorImage::from_gray([img.width as usize, img.height as usize], &img.gray);
             ctx.load_texture(format!("image-{key}"), pixels, egui::TextureOptions::LINEAR)
         });
-        let screen = Rect::from_two_pos(
-            app.view.to_screen(r, Point::new(rect.x0, rect.y1)),
-            app.view.to_screen(r, Point::new(rect.x1, rect.y0)),
-        );
-        let enabled = app.doc.layer(s.layer).is_none_or(|l| l.enabled);
-        let invert = app.doc.layer(s.layer).is_some_and(|l| l.image.invert);
-        let tint = if enabled {
-            Color32::WHITE
-        } else {
-            Color32::from_white_alpha(80)
-        };
-        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         p.image(tex.id(), screen, uv, tint);
-        if invert {
-            // Show what will burn: light areas, as a dark overlay hint.
-            p.rect_stroke(
-                screen,
-                0.0,
-                Stroke::new(1.0, theme::warn()),
-                StrokeKind::Inside,
-            );
-        }
     }
     app.canvas.textures.0.retain(|k, _| live.contains(k));
+    if result {
+        app.canvas
+            .textures
+            .1
+            .retain(|k, _| live_results.contains(k));
+    }
 }
 
 fn draw_shapes(app: &App, p: &Painter, r: Rect) {
@@ -715,13 +805,64 @@ fn draw_drag_feedback(app: &App, p: &Painter, r: Rect, ui: &Ui) {
     }
 }
 
-fn draw_preview(app: &mut App, p: &Painter, r: Rect) {
+fn draw_preview(app: &mut App, ctx: &egui::Context, p: &Painter, r: Rect) {
     let progress = app.preview_progress;
     let view = app.view;
+    // In Prepare and Run, show the job where it will really run.
+    let off = if matches!(
+        app.phase,
+        crate::app::Phase::Prepare | crate::app::Phase::Run
+    ) {
+        app.job_offset().unwrap_or_default()
+    } else {
+        kurbo::Vec2::ZERO
+    };
+    // Images: the burned result, revealed row by row as the job runs.
+    let spans: Vec<(std::ops::Range<usize>, ShapeId)> = app
+        .planned()
+        .toolpath
+        .rasters
+        .iter()
+        .map(|s| (s.ops.clone(), s.shape))
+        .collect();
+    let total = app.planned().toolpath.ops.len();
+    let n_all = ((total as f32) * progress).round() as usize;
+    let mut live = std::collections::HashSet::new();
+    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    let mut drawn = std::collections::HashSet::new();
+    for (range, id) in &spans {
+        // One picture per image, even with several passes.
+        if n_all <= range.start || !drawn.insert(*id) {
+            continue;
+        }
+        let Some((tex, rect)) = result_texture(app, ctx, *id, &mut live) else {
+            continue;
+        };
+        let screen = Rect::from_two_pos(
+            view.to_screen(r, Point::new(rect.x0, rect.y1) + off),
+            view.to_screen(r, Point::new(rect.x1, rect.y0) + off),
+        );
+        let clip = if n_all >= range.end {
+            screen
+        } else {
+            // Rows run top to bottom: show down to the current row.
+            let y = app.planned().toolpath.ops[n_all.saturating_sub(1)].to().y;
+            let sy = view.to_screen(r, Point::new(rect.x0, y) + off).y;
+            Rect::from_min_max(
+                screen.min,
+                pos2(screen.max.x, sy.clamp(screen.min.y, screen.max.y)),
+            )
+        };
+        p.with_clip_rect(clip.intersect(p.clip_rect()))
+            .image(tex, screen, uv, Color32::WHITE);
+    }
+    app.canvas.textures.1.retain(|k, _| live.contains(k));
+    let in_raster = |i: usize| spans.iter().any(|(rg, _)| rg.contains(&i));
     let planned = app.planned();
     let ops = &planned.toolpath.ops;
-    let n = ((ops.len() as f32) * progress).round() as usize;
-    let mut pos = Point::ORIGIN;
+    let n = n_all;
+    // Start at the first move, so no line is drawn from 0,0.
+    let mut pos = ops.first().map_or(Point::ORIGIN, |o| o.to());
     let mut cut_run: Vec<Pos2> = Vec::new();
     let mut run_color = Color32::BLACK;
     let flush = |run: &mut Vec<Pos2>, color: Color32| {
@@ -730,12 +871,17 @@ fn draw_preview(app: &mut App, p: &Painter, r: Rect) {
         }
         run.clear();
     };
-    for op in ops.iter().take(n) {
+    for (i, op) in ops.iter().enumerate().take(n) {
+        if in_raster(i) {
+            flush(&mut cut_run, run_color);
+            pos = op.to();
+            continue;
+        }
         match *op {
             Op::Travel { to } => {
                 flush(&mut cut_run, run_color);
-                let a = view.to_screen(r, pos);
-                let b = view.to_screen(r, to);
+                let a = view.to_screen(r, pos + off);
+                let b = view.to_screen(r, to + off);
                 if a.distance(b) > 1.0 {
                     p.line_segment(
                         [a, b],
@@ -749,8 +895,8 @@ fn draw_preview(app: &mut App, p: &Painter, r: Rect) {
                 if power <= 0.0 {
                     // Laser off (raster gaps and overscan): break the line,
                     // unless the gap is too small to see.
-                    let a = view.to_screen(r, pos);
-                    let b = view.to_screen(r, to);
+                    let a = view.to_screen(r, pos + off);
+                    let b = view.to_screen(r, to + off);
                     if a.distance(b) >= 1.0 {
                         flush(&mut cut_run, run_color);
                     } else if !cut_run.is_empty() {
@@ -765,16 +911,16 @@ fn draw_preview(app: &mut App, p: &Painter, r: Rect) {
                     run_color = c;
                 }
                 if cut_run.is_empty() {
-                    cut_run.push(view.to_screen(r, pos));
+                    cut_run.push(view.to_screen(r, pos + off));
                 }
-                cut_run.push(view.to_screen(r, to));
+                cut_run.push(view.to_screen(r, to + off));
             }
         }
         pos = op.to();
     }
     flush(&mut cut_run, run_color);
     if n > 0 && n < ops.len() {
-        let head = view.to_screen(r, pos);
+        let head = view.to_screen(r, pos + off);
         p.circle_filled(head, 4.0, theme::accent());
         p.circle_stroke(head, 7.0, Stroke::new(1.0, theme::accent()));
     }
