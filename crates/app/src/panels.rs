@@ -173,6 +173,21 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     connection_pill(app, ui);
+                    if let crate::update::State::Available { version, .. }
+                    | crate::update::State::Ready { version } = app.updater.state()
+                    {
+                        if ui
+                            .add(theme::primary_button(&crate::i18n::tf(
+                                "Update {}",
+                                &[&version],
+                            )))
+                            .on_hover_text(tr("A new version of OpenLaser is available"))
+                            .clicked()
+                        {
+                            app.settings_open = true;
+                            app.settings_tab = crate::settings::Tab::About;
+                        }
+                    }
                 });
             });
         });

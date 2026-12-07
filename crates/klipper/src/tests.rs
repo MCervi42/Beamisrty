@@ -403,3 +403,64 @@ fn compatibility_mode_uses_output_pin_and_warns() {
         .iter()
         .any(|i| i.message.contains("Compatibility mode")));
 }
+
+fn hermit_crab() -> Value {
+    let mut v = voron();
+    v["extruder"] = json!({"step_pin": "PF11", "heater_pin": "PC8", "sensor_pin": "PF4"});
+    v["heater_fan nozzle_cooling_fan"] = json!({"pin": "PC6"});
+    v["tmc2209 extruder"] = json!({"uart_pin": "PF9"});
+    v["controller_fan electronics"] = json!({"pin": "PD12", "heater": "heater_bed"});
+    v
+}
+
+#[test]
+fn swappable_head_turns_print_head_off_instead_of_erroring() {
+    let f = analyse(&hermit_crab(), None);
+    let mut s = KlipperSetup {
+        laser_pin: "PA8".into(),
+        power_pin: "PC8".into(),
+        air_assist_pin: "PC6".into(),
+        laser_tool: Some(1),
+        ..Default::default()
+    };
+    // Without the option: the shared pins are errors.
+    assert!(validate_(&s, &f)
+        .iter()
+        .any(|i| i.level == Level::Error && i.message.contains("[extruder]")));
+    s.shared_pins = true;
+    let issues = validate_(&s, &f);
+    assert!(issues.iter().all(|i| i.level != Level::Error), "{issues:?}");
+    let plan = shared::head_plan(&s, &f);
+    assert_eq!(
+        plan.off,
+        vec![
+            "extruder",
+            "heater_fan nozzle_cooling_fan",
+            "tmc2209 extruder"
+        ],
+        "the TMC driver of the extruder goes with it"
+    );
+    assert!(plan.blocked.is_empty());
+    let cfg = generate_(&s, &f, "x");
+    assert!(
+        cfg.contains("[gcode_macro SAVE_CONFIG]")
+            && cfg.contains("rename_existing: _OPENLASER_SAVE_CONFIG_BASE")
+    );
+}
+
+#[test]
+fn swappable_head_never_turns_off_steppers() {
+    let f = analyse(&hermit_crab(), None);
+    let s = KlipperSetup {
+        laser_pin: "PF13".into(), // stepper_x step pin
+        shared_pins: true,
+        laser_tool: Some(1),
+        ..Default::default()
+    };
+    let plan = shared::head_plan(&s, &f);
+    assert!(plan.off.is_empty());
+    assert_eq!(plan.blocked.len(), 1);
+    assert!(validate_(&s, &f)
+        .iter()
+        .any(|i| i.level == Level::Error && i.message.contains("stepper_x")));
+}

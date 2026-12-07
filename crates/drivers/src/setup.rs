@@ -32,6 +32,40 @@ pub struct Installed {
     pub include_added: bool,
 }
 
+/// Result of switching a swappable head between printer and laser mode.
+#[derive(Debug, Clone)]
+pub struct ModeSwitch {
+    pub laser: bool,
+    pub state: KlipperState,
+    /// The switch failed and the previous files were put back.
+    pub rolled_back: bool,
+    /// Files changed (relative to the config folder).
+    pub changed: Vec<String>,
+    /// Something to tell the user, if any.
+    pub note: Option<String>,
+}
+
+fn encode_path(p: &str) -> String {
+    p.split('/')
+        .map(|seg| {
+            seg.bytes()
+                .map(|b| match b {
+                    b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                        (b as char).to_string()
+                    }
+                    _ => format!("%{b:02X}"),
+                })
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// Backups and other files OpenLaser shouldn't treat as part of the config.
+fn is_backup(path: &str) -> bool {
+    path.contains("openlaser-backup") || path.contains(".backup-") || path.ends_with(".bkp")
+}
+
 /// Klipper's state after a restart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KlipperState {
@@ -113,6 +147,7 @@ impl Setup {
         &self,
         cfg: &str,
         add_include: bool,
+        shared: bool,
         current: &PrinterConfig,
     ) -> Result<Installed> {
         let stamp = timestamp();
@@ -128,7 +163,23 @@ impl Setup {
         };
         self.upload_config(openlaser_klipper_name(), cfg)?;
         let mut include_added = false;
-        if add_include && !openlaser_klipper::has_include(&current.printer_cfg) {
+        if shared {
+            // Swappable head: printer.cfg includes the mode file, which starts
+            // in printer mode. Laser mode is switched on later, with the
+            // laser head attached.
+            use openlaser_klipper::shared as sh;
+            if self
+                .get_text(&format!("/server/files/config/{}", sh::MODE_FILE))
+                .is_err()
+            {
+                self.upload_config(sh::MODE_FILE, &sh::mode_file(false))?;
+            }
+            let new = sh::use_mode_include(&current.printer_cfg);
+            if new != current.printer_cfg {
+                self.upload_config("printer.cfg", &new)?;
+                include_added = true;
+            }
+        } else if add_include && !openlaser_klipper::has_include(&current.printer_cfg) {
             self.upload_config(
                 "printer.cfg",
                 &openlaser_klipper::add_include(&current.printer_cfg),
@@ -139,6 +190,116 @@ impl Setup {
             printer_backup,
             openlaser_backup,
             include_added,
+        })
+    }
+
+    /// Every `.cfg` file in the config folder (backups left out).
+    pub fn config_files(&self) -> Result<std::collections::BTreeMap<String, String>> {
+        let v = self.get_json("/server/files/list?root=config")?;
+        let mut out = std::collections::BTreeMap::new();
+        for f in v["result"].as_array().into_iter().flatten() {
+            let Some(path) = f["path"].as_str() else {
+                continue;
+            };
+            if !path.ends_with(".cfg") || is_backup(path) {
+                continue;
+            }
+            let text = self.get_text(&format!("/server/files/config/{}", encode_path(path)))?;
+            out.insert(path.to_string(), text);
+        }
+        Ok(out)
+    }
+
+    /// Whether the printer is in laser mode (`None` if not set up for a
+    /// swappable head).
+    pub fn laser_mode(&self) -> Option<bool> {
+        let t = self
+            .get_text(&format!(
+                "/server/files/config/{}",
+                openlaser_klipper::shared::MODE_FILE
+            ))
+            .ok()?;
+        Some(openlaser_klipper::shared::is_laser_mode(&t))
+    }
+
+    /// Switches a swappable head between printer mode and laser mode:
+    /// turns the print head's sections off or on in every loaded config
+    /// file, switches the mode file, restarts Klipper, and puts everything
+    /// back if Klipper doesn't come up.
+    pub fn switch_mode(&self, laser: bool, head_sections: &[String]) -> Result<ModeSwitch> {
+        use openlaser_klipper::shared;
+        let files = self.config_files()?;
+        let stamp = timestamp();
+        let mut backups: Vec<(String, String)> = Vec::new();
+        let mut changed = Vec::new();
+        for path in shared::loaded_files(&files) {
+            if path == openlaser_klipper_name() || path == shared::MODE_FILE {
+                continue;
+            }
+            let Some(old) = files.get(&path) else {
+                continue;
+            };
+            let new = shared::switch_text(old, head_sections, laser);
+            if &new != old {
+                let backup = format!("{path}.openlaser-backup-{stamp}");
+                self.copy(&path, &backup)?;
+                backups.push((path.clone(), backup));
+                self.upload_config(&path, &new)?;
+                changed.push(path);
+            }
+        }
+        let mode_backup = if files.contains_key(shared::MODE_FILE) {
+            let b = format!("{}.openlaser-backup-{stamp}", shared::MODE_FILE);
+            self.copy(shared::MODE_FILE, &b)?;
+            Some(b)
+        } else {
+            None
+        };
+        self.upload_config(shared::MODE_FILE, &shared::mode_file(laser))?;
+        let state = self.restart_and_wait(Duration::from_secs(60))?;
+        if state.ready {
+            return Ok(ModeSwitch {
+                laser,
+                state,
+                rolled_back: false,
+                changed,
+                note: None,
+            });
+        }
+        // Back in printer mode with the laser head still on: the hotend
+        // thermistor reads as missing. The config is right; the head isn't.
+        let msg = state.message.to_lowercase();
+        if !laser && (msg.contains("adc out of range") || msg.contains("thermistor")) {
+            return Ok(ModeSwitch {
+                laser,
+                state,
+                rolled_back: false,
+                changed,
+                note: Some(
+                    "Printer mode is on, but Klipper can't read the hotend temperature. Put the print \
+                     head back on, then press Restart firmware."
+                        .into(),
+                ),
+            });
+        }
+        for (path, backup) in &backups {
+            self.copy(backup, path)?;
+        }
+        match mode_backup {
+            Some(b) => self.copy(&b, shared::MODE_FILE)?,
+            None => self.upload_config(shared::MODE_FILE, &shared::mode_file(!laser))?,
+        }
+        let after = self.restart_and_wait(Duration::from_secs(60))?;
+        Ok(ModeSwitch {
+            laser: !laser,
+            state: after,
+            rolled_back: true,
+            changed,
+            note: Some(format!(
+                "Klipper didn't start in {} mode ({}). The previous config was put back.",
+                if laser { "laser" } else { "printer" },
+                state.message
+            )),
         })
     }
 
@@ -290,8 +451,12 @@ mod tests {
                 .to_string(),
             );
         }
+        if path == "/server/files/list?root=config" {
+            let list: Vec<Value> = f.files.keys().map(|k| json!({"path": k})).collect();
+            return Some(json!({ "result": list }).to_string());
+        }
         if let Some(name) = path.strip_prefix("/server/files/config/") {
-            return f.files.get(name).cloned();
+            return f.files.get(&name.replace("%20", " ")).cloned();
         }
         if path == "/server/files/copy" {
             let v: Value = serde_json::from_str(body).unwrap();
@@ -312,6 +477,14 @@ mod tests {
                 .split('"')
                 .next()?
                 .to_string();
+            let folder = body
+                .split("name=\"path\"\r\n\r\n")
+                .nth(1)
+                .and_then(|r| r.split("\r\n").next());
+            let name = match folder {
+                Some(d) => format!("{d}/{name}"),
+                None => name,
+            };
             let content = body.split("application/octet-stream\r\n\r\n").nth(1)?;
             let content = &content[..content.rfind("\r\n--").unwrap()];
             f.files.insert(name, content.to_string());
@@ -354,7 +527,12 @@ mod tests {
         assert_eq!(current.toolhead["axis_maximum"][0], 250.0);
 
         let installed = setup
-            .install("[output_pin openlaser_laser]\npin: PA0\n", true, &current)
+            .install(
+                "[output_pin openlaser_laser]\npin: PA0\n",
+                true,
+                false,
+                &current,
+            )
             .unwrap();
         assert!(installed.include_added);
         {
@@ -372,5 +550,64 @@ mod tests {
 
         setup.rollback(&installed).unwrap();
         assert_eq!(fake.lock().unwrap().files["printer.cfg"], original);
+    }
+
+    #[test]
+    fn swappable_head_install_and_mode_switch() {
+        let fake = Arc::new(Mutex::new(Fake::default()));
+        let printer = "[include heads/*.cfg]\n[mcu]\nserial: x\n\n[extruder]\nheater_pin: PC8\n\n#*# <---------------------- SAVE_CONFIG ---------------------->\n#*# [extruder]\n#*# pid_kp = 20\n";
+        let fan = "[heater_fan hotend]\npin: PC6\n";
+        {
+            let mut f = fake.lock().unwrap();
+            f.files.insert("printer.cfg".into(), printer.into());
+            f.files.insert("heads/fans.cfg".into(), fan.into());
+            f.files.insert("old.cfg".into(), "[extruder]\n".into()); // not included
+        }
+        let url = serve(fake.clone());
+        let setup = Setup::new(&url).unwrap();
+        let current = setup.read().unwrap();
+        setup
+            .install(
+                "[pwm_tool openlaser_laser]\npin: PA0\n",
+                true,
+                true,
+                &current,
+            )
+            .unwrap();
+        {
+            let f = fake.lock().unwrap();
+            assert!(f.files["printer.cfg"].starts_with("[include openlaser-mode.cfg]"));
+            assert!(!f.files["printer.cfg"].contains("[include openlaser.cfg]"));
+        }
+        assert_eq!(setup.laser_mode(), Some(false));
+
+        let off = vec!["extruder".to_string(), "heater_fan hotend".to_string()];
+        let sw = setup.switch_mode(true, &off).unwrap();
+        assert!(sw.state.ready && !sw.rolled_back);
+        assert_eq!(sw.changed, vec!["printer.cfg", "heads/fans.cfg"]);
+        {
+            let f = fake.lock().unwrap();
+            assert!(f.files["printer.cfg"].contains("#OL# [extruder]\n#OL# heater_pin: PC8"));
+            assert!(f.files["printer.cfg"].contains("#OL# #*# pid_kp = 20"));
+            assert_eq!(
+                f.files["heads/fans.cfg"],
+                "#OL# [heater_fan hotend]\n#OL# pin: PC6\n"
+            );
+            assert_eq!(
+                f.files["old.cfg"], "[extruder]\n",
+                "files Klipper doesn't load are left alone"
+            );
+            assert!(f
+                .files
+                .keys()
+                .any(|k| k.starts_with("printer.cfg.openlaser-backup-")));
+        }
+        assert_eq!(setup.laser_mode(), Some(true));
+
+        let back = setup.switch_mode(false, &off).unwrap();
+        assert!(back.state.ready);
+        let f = fake.lock().unwrap();
+        assert_eq!(f.files["heads/fans.cfg"], fan);
+        assert!(f.files["printer.cfg"].contains("\n[extruder]\nheater_pin: PC8"));
     }
 }

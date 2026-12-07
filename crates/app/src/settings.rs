@@ -202,7 +202,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                             Tab::Devices => devices(app, ui),
                             Tab::Macros => macros(app, ui),
                             Tab::Jobs => jobs(app, ui),
-                            Tab::About => about(ui),
+                            Tab::About => about(app, ui),
                         });
                 });
             });
@@ -927,9 +927,10 @@ fn jobs(app: &mut App, ui: &mut Ui) {
     });
 }
 
-fn about(ui: &mut Ui) {
+fn about(app: &mut App, ui: &mut Ui) {
+    use crate::update::State;
     ui.label(
-        RichText::new(format!("OpenLaser {}", env!("CARGO_PKG_VERSION")))
+        RichText::new(format!("OpenLaser {}", crate::update::current_version()))
             .size(18.0)
             .strong(),
     );
@@ -941,6 +942,133 @@ fn about(ui: &mut Ui) {
         t("Source code and releases"),
         "https://github.com/MCervi42/OpenLaser",
     );
+
+    ui.add_space(12.0);
+    theme::section_label(ui, t("Updates"));
+    let s = &mut app.settings;
+    ui.checkbox(
+        &mut s.check_updates,
+        t("Check for updates when OpenLaser starts"),
+    );
+    ui.checkbox(
+        &mut s.update_prereleases,
+        t("Include test versions (pre-releases)"),
+    )
+    .on_hover_text(t(
+        "Newer features sooner, but less tested. Recommended while OpenLaser is young.",
+    ));
+    let pre = s.update_prereleases;
+    ui.add_space(6.0);
+    let state = app.updater.state();
+    match &state {
+        State::Idle | State::UpToDate | State::Failed(_) => {
+            if let State::UpToDate = state {
+                ui.label(RichText::new(t("You have the latest version.")).color(theme::ok()));
+            }
+            if let State::Failed(e) = &state {
+                ui.label(
+                    RichText::new(crate::i18n::tf("Update failed: {}", &[e]))
+                        .color(theme::danger()),
+                );
+            }
+            if ui.button(t("Check for updates")).clicked() {
+                app.updater.check(pre);
+            }
+        }
+        State::Checking => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(t("Checking…"));
+            });
+        }
+        State::Available {
+            version,
+            notes,
+            page,
+        } => {
+            ui.label(
+                RichText::new(crate::i18n::tf("OpenLaser {} is available.", &[version]))
+                    .strong()
+                    .color(theme::accent()),
+            );
+            if !notes.trim().is_empty() {
+                egui::CollapsingHeader::new(t("What's new"))
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height(160.0)
+                            .show(ui, |ui| {
+                                ui.label(RichText::new(notes).size(12.0));
+                            });
+                    });
+            }
+            let blocker = crate::update::self_update_blocker();
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(
+                        blocker.is_none() && !app.job_running,
+                        theme::primary_button(t("Update now")),
+                    )
+                    .on_hover_text(t("Downloads the new version, checks it, and installs it. Your settings and projects are kept."))
+                    .clicked()
+                {
+                    app.updater.install();
+                }
+                if !page.is_empty() {
+                    ui.hyperlink_to(t("Release page"), page);
+                }
+            });
+            if let Some(b) = blocker {
+                ui.label(RichText::new(b).color(theme::muted()).size(12.0));
+            }
+            if app.job_running {
+                ui.label(
+                    RichText::new(t("Finish the job first."))
+                        .color(theme::muted())
+                        .size(12.0),
+                );
+            }
+        }
+        State::Downloading {
+            version,
+            done,
+            total,
+        } => {
+            ui.label(crate::i18n::tf("Downloading OpenLaser {}…", &[version]));
+            let frac = if *total > 0 {
+                *done as f32 / *total as f32
+            } else {
+                0.0
+            };
+            ui.add(
+                egui::ProgressBar::new(frac)
+                    .show_percentage()
+                    .desired_width(320.0),
+            );
+        }
+        State::Ready { version } => {
+            ui.label(
+                RichText::new(crate::i18n::tf(
+                    "OpenLaser {} is installed. Restart to use it.",
+                    &[version],
+                ))
+                .strong()
+                .color(theme::ok()),
+            );
+            if ui
+                .add_enabled(!app.job_running, theme::primary_button(t("Restart now")))
+                .clicked()
+            {
+                match crate::update::relaunch() {
+                    Ok(()) => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
+                    Err(e) => app.error(format!(
+                        "Couldn't restart: {e}. Please start OpenLaser again."
+                    )),
+                }
+            }
+        }
+    }
+
     ui.add_space(10.0);
     ui.label(
         RichText::new(t("Wear laser safety glasses rated for your laser's wavelength. Never leave a running laser unattended."))

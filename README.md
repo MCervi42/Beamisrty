@@ -69,6 +69,17 @@ More screens in [`docs/screens/`](docs/screens/).
 - **Tools menu:** material test grid (speed × power, each square on its own
   layer, labelled), PCB dot-size test, focus test for machines with Z, and a
   raster speed test to see how fast your machine (or Klipper) can stream.
+- **Swappable heads that share pins** (Hermit Crab and similar manual
+  swaps): the laser can reuse the print head's heater and fan outputs.
+  OpenLaser switches Klipper between printer mode and laser mode (Device
+  page or Prepare › Head): in laser mode the print head's sections (and the
+  ones that depend on them) are commented out with a `#OL# ` marker; printer
+  mode removes the markers, so your files come back exactly. Files are backed
+  up on every switch, a failed restart is rolled back, and `SAVE_CONFIG` is
+  blocked in laser mode so saved values can't be lost.
+- **Updates from inside the app:** Settings › About checks GitHub releases,
+  downloads the version for your system, checks it against the release's
+  SHA-256 list and installs it; restart to use it. Optional check at start-up.
 - **Settings:** one page with sections, search and reset.
 - **Languages:** English, Russian and Chinese (simplified). Chinese uses the
   system's Chinese font. To add a language, see `crates/app/locales/`.
@@ -86,6 +97,9 @@ Ready-made builds are on the [Releases page](https://github.com/MCervi42/OpenLas
 - **Windows** (64-bit): run the `.exe`, no installer needed. If SmartScreen
   warns about an unknown publisher, choose **More info › Run anyway**.
 - **Linux** (64-bit): unpack the `.tar.gz` and run `OpenLaser/openlaser`.
+
+The app can update itself (Settings › About). For that, the GitHub
+repository must be public, so the app can see the releases.
 
 Making a release: push a version tag (`git tag v0.1.0 && git push origin v0.1.0`),
 or create a release on GitHub's website with a new tag. GitHub Actions builds
