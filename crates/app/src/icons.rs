@@ -129,11 +129,11 @@ pub fn button(ui: &mut Ui, icon: Icon, selected: bool, size: f32, tooltip: &str)
         (Color32::TRANSPARENT, theme::muted())
     };
     let p = ui.painter();
-    p.rect_filled(rect, theme::RADIUS, bg);
+    p.rect_filled(rect, theme::radius(), bg);
     if selected {
         p.rect_stroke(
             rect,
-            theme::RADIUS,
+            theme::radius(),
             Stroke::new(1.0, theme::accent().gamma_multiply(0.6)),
             egui::StrokeKind::Inside,
         );

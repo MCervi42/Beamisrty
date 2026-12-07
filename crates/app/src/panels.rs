@@ -39,12 +39,24 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
         )
         .show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
-                ui.label(
-                    RichText::new(tr("OpenLaser"))
-                        .strong()
-                        .color(theme::accent()),
-                );
-                ui.add_space(8.0);
+                let logo = theme::logo(ui.ctx());
+                let r = ui
+                    .add(egui::Image::new((logo.id(), vec2(22.0, 22.0))).sense(Sense::click()))
+                    .on_hover_text(tr("About OpenLaser"));
+                if theme::glow_on() {
+                    theme::glow(
+                        ui.painter(),
+                        r.rect.center() + vec2(0.0, 2.0),
+                        16.0,
+                        theme::accent().gamma_multiply(0.25),
+                    );
+                }
+                if r.clicked() {
+                    app.settings_open = true;
+                    app.settings_tab = crate::settings::Tab::About;
+                }
+                ui.label(theme::wordmark(14.0));
+                ui.add_space(10.0);
                 ui.menu_button(tr("File"), |ui| {
                     if menu_item(ui, tr("New project"), None, true) {
                         app.new_project();
@@ -386,7 +398,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                     theme::border()
                 },
             ))
-            .corner_radius(CornerRadius::same(theme::CARD_RADIUS))
+            .corner_radius(CornerRadius::same(theme::card_radius()))
             .inner_margin(Margin::symmetric(10, 8));
         let resp = frame
             .show(ui, |ui| {

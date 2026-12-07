@@ -162,12 +162,35 @@ fn phase_button(
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 40.0), Sense::click());
     let resp = resp.on_hover_text(format!("Go to {title}"));
     let p = ui.painter();
+    let rad = theme::card_radius();
     if current {
-        p.rect_filled(rect, 8.0, theme::surface_hi());
+        if theme::glow_on() {
+            p.rect_filled(
+                rect.expand(1.0),
+                rad + 1,
+                theme::accent().gamma_multiply(0.08),
+            );
+        }
+        p.rect_filled(rect, rad, theme::surface_hi());
+        p.rect_stroke(
+            rect,
+            rad,
+            Stroke::new(1.0, theme::accent().gamma_multiply(0.45)),
+            egui::StrokeKind::Inside,
+        );
+        // Accent bar under the active step.
+        let bar = egui::Rect::from_center_size(
+            pos2(rect.center().x, rect.bottom() + 7.0),
+            vec2(rect.width() - 24.0, 2.5),
+        );
+        p.rect_filled(bar, 1.5, theme::accent());
     } else if resp.hovered() {
-        p.rect_filled(rect, 8.0, theme::surface());
+        p.rect_filled(rect, rad, theme::surface());
     }
     let c = pos2(rect.left() + 18.0, rect.center().y);
+    if current && theme::glow_on() {
+        theme::glow(p, c, 22.0, theme::accent().gamma_multiply(0.45));
+    }
     let (fill, ring, text) = if current {
         (theme::accent(), theme::accent(), theme::accent_text())
     } else if done {

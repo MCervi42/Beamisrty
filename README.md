@@ -4,6 +4,8 @@ Free, open-source laser design and control software for GRBL lasers and
 Klipper machines, including toolchanger printers with a laser tool.
 Written in Rust. Licensed GPL-3.0-or-later. It will always be free.
 
+![OpenLaser boot screen](docs/screens/0b-splash-ready.png)
+
 ![OpenLaser prepare step](docs/screenshot.png)
 
 More screens in [`docs/screens/`](docs/screens/).
@@ -87,7 +89,24 @@ More screens in [`docs/screens/`](docs/screens/).
 - **Settings:** one page with sections, search and reset.
 - **Languages:** English, Russian and Chinese (simplified). Chinese uses the
   system's Chinese font. To add a language, see `crates/app/locales/`.
-- **Appearance:** dark, light or system theme, six accent colours, interface size.
+- **Looks the part:** a boot screen where the laser engraves the logo (click
+  to skip, or turn it off), seven themes (Graphite, Midnight, Carbon, High
+  contrast, Daylight, Paper, or follow the system), eight accent colours plus
+  any colour you pick, interface size, density, corner rounding, glow and
+  animation switches.
+- **See what's going on, on the table:** four bed looks (Light, Wood,
+  Dark, Blueprint), rulers, X/Y arrows at the machine's 0,0, dimension lines
+  on the selection, and a card with the layer's settings when pointing at a
+  shape. In preview, numbered markers show the order layers run in, and what
+  is still to burn stays faintly visible.
+- **Problems before they cost material:** a chip on the canvas shows "Ready
+  to burn" or what's wrong: shapes off the bed (hatched in red), open shapes
+  on Fill layers, duplicates on top of each other, tiny stray shapes, layers
+  that are off, missing fonts, risky fill settings, unsaved material changes.
+  Click a problem to select and zoom to it; badges mark the shapes.
+- **Live status:** pills over the canvas for LASER ON (with progress),
+  PAUSED, NOT HOMED, NOT CONNECTED, machine errors and the head mode; the
+  laser head glows while it fires, and the preview follows the real job.
 - **G-code export** and `.olp` project files.
 
 ## Download

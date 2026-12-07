@@ -2,7 +2,7 @@
 //! Settings: a page with sections on the left, a search box, and a reset
 //! button for each section.
 
-use egui::{vec2, DragValue, RichText, Sense, Stroke, Ui};
+use egui::{vec2, Color32, DragValue, RichText, Sense, Stroke, Ui};
 use openlaser_core::devices::MACRO_VARIABLES;
 use openlaser_core::placement::{Anchor, PlaceMode};
 use openlaser_core::{
@@ -12,7 +12,7 @@ use openlaser_core::{
 use crate::app::{App, Phase};
 use crate::i18n::tr;
 use crate::i18n::{t, Lang};
-use crate::theme::{self, Accent, ThemeMode};
+use crate::theme::{self, Accent};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -67,7 +67,38 @@ impl Tab {
                 "language", "english", "russian", "chinese", "start", "open", "welcome",
             ],
             Tab::Appearance => &[
-                "theme", "dark", "light", "accent", "colour", "color", "scale", "size", "zoom",
+                "theme",
+                "dark",
+                "light",
+                "accent",
+                "colour",
+                "color",
+                "scale",
+                "size",
+                "zoom",
+                "density",
+                "compact",
+                "rounding",
+                "corner",
+                "glow",
+                "animation",
+                "boot",
+                "splash",
+                "grid",
+                "ruler",
+                "origin",
+                "table",
+                "bed",
+                "wood",
+                "blueprint",
+                "travel",
+                "hint",
+                "warning",
+                "badge",
+                "midnight",
+                "carbon",
+                "contrast",
+                "paper",
             ],
             Tab::Machine => &[
                 "bed",
@@ -292,47 +323,361 @@ fn general(app: &mut App, ui: &mut Ui) {
     });
 }
 
+/// A clickable tile with a little painted preview.
+fn preview_tile(
+    ui: &mut Ui,
+    selected: bool,
+    label: &str,
+    size: egui::Vec2,
+    paint: impl FnOnce(&egui::Painter, egui::Rect),
+) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(size + vec2(0.0, 20.0), Sense::click());
+    let art = egui::Rect::from_min_size(rect.min, size);
+    let p = ui.painter_at(rect);
+    let r = theme::card_radius();
+    paint(&p.with_clip_rect(art), art);
+    let stroke = if selected {
+        Stroke::new(2.0, theme::accent())
+    } else if resp.hovered() {
+        Stroke::new(1.0, theme::border_hi())
+    } else {
+        Stroke::new(1.0, theme::border())
+    };
+    p.rect_stroke(art, r, stroke, egui::StrokeKind::Inside);
+    if selected && theme::glow_on() {
+        p.rect_stroke(
+            art.expand(2.0),
+            r + 2,
+            Stroke::new(3.0, theme::accent().gamma_multiply(0.25)),
+            egui::StrokeKind::Outside,
+        );
+    }
+    p.text(
+        egui::pos2(art.center().x, art.bottom() + 4.0),
+        egui::Align2::CENTER_TOP,
+        label,
+        egui::FontId::proportional(12.0),
+        if selected {
+            theme::text()
+        } else {
+            theme::muted()
+        },
+    );
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
+    resp
+}
+
 fn appearance(app: &mut App, ui: &mut Ui) {
+    use crate::theme::{BedStyle, Density, ThemePreset};
+    let light_os = ui.ctx().system_theme() == Some(egui::Theme::Light);
     let a = &mut app.settings.appearance;
-    theme::section_label(ui, tr("Theme"));
-    ui.horizontal(|ui| {
-        ui.selectable_value(&mut a.mode, ThemeMode::Dark, tr("Dark"));
-        ui.selectable_value(&mut a.mode, ThemeMode::Light, tr("Light"));
-        ui.selectable_value(&mut a.mode, ThemeMode::System, tr("Same as system"));
-    });
-    ui.add_space(10.0);
-    theme::section_label(ui, tr("Accent colour"));
-    ui.horizontal(|ui| {
-        for acc in Accent::ALL {
-            let (color, _) = acc.colors();
-            let (rect, resp) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::click());
-            let resp = resp.on_hover_text(acc.label());
-            let p = ui.painter();
-            p.circle_filled(rect.center(), 12.0, color);
-            if a.accent == acc {
-                p.circle_stroke(rect.center(), 15.0, Stroke::new(2.0, theme::text()));
+    let (accent, _) = a.accent.colors(a.custom_accent);
+
+    theme::section_label(ui, t("Theme"));
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+        for preset in ThemePreset::ALL {
+            let pal = preset.palette(light_os);
+            let resp = preview_tile(
+                ui,
+                a.theme == preset,
+                t(preset.label()),
+                vec2(132.0, 82.0),
+                |p, r| {
+                    // A tiny window: panel, side bar, canvas with a bed, a button.
+                    p.rect_filled(r, 0.0, pal.bg);
+                    let side = egui::Rect::from_min_max(
+                        egui::pos2(r.right() - 40.0, r.top()),
+                        r.right_bottom(),
+                    );
+                    p.rect_filled(side, 0.0, pal.panel);
+                    let top = egui::Rect::from_min_max(
+                        r.left_top(),
+                        egui::pos2(r.right(), r.top() + 14.0),
+                    );
+                    p.rect_filled(top, 0.0, pal.panel);
+                    p.circle_filled(egui::pos2(r.left() + 8.0, r.top() + 7.0), 3.0, accent);
+                    let bed = egui::Rect::from_min_size(
+                        egui::pos2(r.left() + 10.0, r.top() + 22.0),
+                        vec2(72.0, 50.0),
+                    );
+                    p.rect_filled(bed, 2.0, pal.bed);
+                    p.rect_stroke(
+                        bed.shrink(12.0),
+                        0.0,
+                        Stroke::new(1.5, accent),
+                        egui::StrokeKind::Middle,
+                    );
+                    for k in 0..3 {
+                        let row = egui::Rect::from_min_size(
+                            egui::pos2(side.left() + 6.0, side.top() + 20.0 + k as f32 * 12.0),
+                            vec2(28.0, 7.0),
+                        );
+                        p.rect_filled(row, 2.0, pal.surface_hi);
+                    }
+                    let btn = egui::Rect::from_min_size(
+                        egui::pos2(side.left() + 6.0, side.bottom() - 16.0),
+                        vec2(28.0, 9.0),
+                    );
+                    p.rect_filled(btn, 2.0, accent);
+                },
+            );
+            if resp.clicked() {
+                a.theme = preset;
             }
+        }
+    });
+
+    ui.add_space(14.0);
+    theme::section_label(ui, t("Accent colour"));
+    ui.horizontal_wrapped(|ui| {
+        for acc in Accent::ALL {
+            let (c, _) = acc.colors(a.custom_accent);
+            let on = a.accent == acc;
+            let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
+            let p = ui.painter();
+            if on && theme::glow_on() {
+                theme::glow(p, rect.center(), 22.0, c.gamma_multiply(0.6));
+            }
+            p.circle_filled(rect.center(), 11.0, c);
+            if on {
+                p.circle_stroke(rect.center(), 14.0, Stroke::new(2.0, theme::text()));
+            }
+            let resp = resp.on_hover_text(t(acc.label()));
+            resp.widget_info(|| {
+                egui::WidgetInfo::selected(egui::Role::Button, true, on, acc.label())
+            });
             if resp.clicked() {
                 a.accent = acc;
             }
         }
+        ui.add_space(8.0);
+        let mut c = a.custom_accent;
+        let custom_on = a.accent == Accent::Custom;
+        let r = ui
+            .color_edit_button_srgb(&mut c)
+            .on_hover_text(t("Any colour you like"));
+        if r.changed() {
+            a.custom_accent = c;
+            a.accent = Accent::Custom;
+        }
+        if ui.selectable_label(custom_on, t("Custom")).clicked() {
+            a.accent = Accent::Custom;
+        }
     });
-    ui.add_space(10.0);
-    theme::section_label(ui, tr("Interface size"));
-    let lbl = ui.label(tr("Scale"));
-    let mut pct = a.scale * 100.0;
-    let r = ui
-        .add(
-            egui::Slider::new(&mut pct, 75.0..=150.0)
-                .step_by(5.0)
-                .suffix(" %"),
-        )
-        .labelled_by(lbl.id);
-    // Apply when the drag ends: resizing while dragging moves the slider
-    // out from under the pointer.
-    if r.drag_stopped() || (r.changed() && !r.dragged()) {
-        a.scale = pct / 100.0;
-    }
+
+    ui.add_space(14.0);
+    theme::section_label(ui, t("Interface"));
+    grid(ui, "look-ui", |ui| {
+        row(
+            ui,
+            t("Interface size"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    for (v, l) in [(0.9, "S"), (1.0, "M"), (1.15, "L"), (1.3, "XL")] {
+                        if ui.selectable_label((a.scale - v).abs() < 0.01, l).clicked() {
+                            a.scale = v;
+                        }
+                    }
+                    ui.add(
+                        egui::Slider::new(&mut a.scale, 0.75..=1.75)
+                            .step_by(0.05)
+                            .show_value(false),
+                    )
+                })
+                .inner
+            },
+            "",
+        );
+        row(
+            ui,
+            t("Density"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut a.density, Density::Compact, t("Compact"));
+                    ui.selectable_value(&mut a.density, Density::Comfortable, t("Comfortable"));
+                    ui.selectable_value(&mut a.density, Density::Spacious, t("Spacious"))
+                })
+                .inner
+            },
+            t("Compact fits more on small screens; Spacious is easier on touch screens."),
+        );
+        row(
+            ui,
+            t("Corner rounding"),
+            |ui| {
+                ui.add(
+                    egui::Slider::new(&mut a.rounding, 0.0..=14.0)
+                        .step_by(1.0)
+                        .suffix(" px"),
+                )
+            },
+            "",
+        );
+        row(
+            ui,
+            t("Glow"),
+            |ui| {
+                ui.checkbox(
+                    &mut a.glow,
+                    t("Soft glow on the laser, running jobs and main buttons"),
+                )
+            },
+            "",
+        );
+        row(
+            ui,
+            t("Animations"),
+            |ui| {
+                ui.checkbox(
+                    &mut a.animations,
+                    t("Laser pulse, progress and other motion"),
+                )
+            },
+            "",
+        );
+        row(
+            ui,
+            t("Boot screen"),
+            |ui| {
+                ui.checkbox(
+                    &mut a.splash,
+                    t("Show the boot screen when OpenLaser starts"),
+                )
+            },
+            "",
+        );
+    });
+
+    ui.add_space(14.0);
+    theme::section_label(ui, t("Work table"));
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+        for bed in BedStyle::ALL {
+            let [b, _, gmin, gmaj, _] = bed.colors();
+            let resp = preview_tile(
+                ui,
+                a.canvas.bed == bed,
+                t(bed.label()),
+                vec2(96.0, 64.0),
+                |p, r| {
+                    p.rect_filled(r, 0.0, b);
+                    let mut x = r.left() + 6.0;
+                    let mut k = 0;
+                    while x < r.right() {
+                        let c = if k % 4 == 0 { gmaj } else { gmin };
+                        p.line_segment(
+                            [egui::pos2(x, r.top()), egui::pos2(x, r.bottom())],
+                            Stroke::new(1.0, c),
+                        );
+                        x += 8.0;
+                        k += 1;
+                    }
+                    let mut y = r.top() + 6.0;
+                    k = 0;
+                    while y < r.bottom() {
+                        let c = if k % 4 == 0 { gmaj } else { gmin };
+                        p.line_segment(
+                            [egui::pos2(r.left(), y), egui::pos2(r.right(), y)],
+                            Stroke::new(1.0, c),
+                        );
+                        y += 8.0;
+                        k += 1;
+                    }
+                    if bed == BedStyle::Wood {
+                        for g in 0..5 {
+                            let y0 = r.top() + 8.0 + g as f32 * 12.0;
+                            let pts: Vec<egui::Pos2> = (0..=12)
+                                .map(|i| {
+                                    let x = r.left() + i as f32 * r.width() / 12.0;
+                                    egui::pos2(x, y0 + (i as f32 * 0.9 + g as f32).sin() * 2.0)
+                                })
+                                .collect();
+                            p.add(egui::Shape::line(
+                                pts,
+                                Stroke::new(1.0, Color32::from_rgba_unmultiplied(150, 110, 60, 40)),
+                            ));
+                        }
+                    }
+                    p.circle_stroke(r.center(), 12.0, Stroke::new(1.5, accent));
+                },
+            );
+            if resp.clicked() {
+                a.canvas.bed = bed;
+            }
+        }
+    });
+    let c = &mut a.canvas;
+    grid(ui, "look-canvas", |ui| {
+        row(
+            ui,
+            t("Grid"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut c.grid, t("Show"));
+                    ui.add_enabled_ui(c.grid, |ui| {
+                        ui.selectable_value(&mut c.grid_mm, 0.0, t("Auto"));
+                        for v in [1.0, 5.0, 10.0] {
+                            ui.selectable_value(&mut c.grid_mm, v, format!("{v} mm"));
+                        }
+                    })
+                    .response
+                })
+                .inner
+            },
+            "",
+        );
+        row(
+            ui,
+            t("Rulers"),
+            |ui| ui.checkbox(&mut c.rulers, t("Millimetre scale along the bed edges")),
+            "",
+        );
+        row(
+            ui,
+            t("Origin"),
+            |ui| {
+                ui.checkbox(
+                    &mut c.origin_marker,
+                    t("X and Y arrows at the machine's 0,0"),
+                )
+            },
+            "",
+        );
+        row(
+            ui,
+            t("Preview"),
+            |ui| {
+                ui.vertical(|ui| {
+                    ui.checkbox(&mut c.show_travel, t("Show moves with the laser off"));
+                    ui.checkbox(&mut c.order_numbers, t("Number the order layers run in"))
+                })
+                .inner
+            },
+            "",
+        );
+        row(
+            ui,
+            t("Hints"),
+            |ui| {
+                ui.vertical(|ui| {
+                    ui.checkbox(
+                        &mut c.hover_info,
+                        t("Layer and settings when pointing at a shape"),
+                    );
+                    ui.checkbox(
+                        &mut c.issue_badges,
+                        t("Warning badges on shapes with problems"),
+                    )
+                })
+                .inner
+            },
+            "",
+        );
+    });
 }
 
 fn machine(app: &mut App, ui: &mut Ui) {
