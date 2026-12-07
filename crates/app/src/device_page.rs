@@ -114,6 +114,12 @@ fn page(app: &mut App, ui: &mut Ui) {
                     });
                     ui.add_space(10.0);
                 }
+                if crate::webcam::available(app) {
+                    theme::section_label(ui, tr("Camera"));
+                    let w = ui.available_width();
+                    crate::webcam::show(app, ui, w);
+                    ui.add_space(10.0);
+                }
                 if prof.firmware == Firmware::Klipper {
                     theme::section_label(ui, tr("Temperatures"));
                     temperatures(app, ui);

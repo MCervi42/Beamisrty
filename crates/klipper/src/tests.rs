@@ -467,3 +467,36 @@ fn swappable_head_never_turns_off_steppers() {
         .iter()
         .any(|i| i.level == Level::Error && i.message.contains("stepper_x")));
 }
+
+#[test]
+fn safety_sensors_stop_the_laser_in_klipper() {
+    let f = analyse(&voron(), None);
+    let s = KlipperSetup {
+        laser_pin: "PD15".into(),
+        flame_pin: "^!PG12".into(),
+        watch_sensor: "temperature_sensor chamber".into(),
+        watch_max_c: 60.0,
+        ..Default::default()
+    };
+    assert!(validate_(&s, &f).iter().all(|i| i.level != Level::Error));
+    let cfg = generate_(&s, &f, "0.1.0");
+    for needle in [
+        "[gcode_button openlaser_flame]",
+        "pin: ^!PG12",
+        "[delayed_gcode _openlaser_watch]",
+        "printer[\"temperature_sensor chamber\"].temperature",
+        "t > 60.0",
+        "[gcode_macro _OPENLASER_ALARM]",
+        "_OPENLASER_SAFE_OFF",
+    ] {
+        assert!(cfg.contains(needle), "missing {needle}\n{cfg}");
+    }
+    // Same pin twice is an error.
+    let clash = KlipperSetup {
+        flame_pin: "PD15".into(),
+        ..s
+    };
+    assert!(validate_(&clash, &f)
+        .iter()
+        .any(|i| i.level == Level::Error));
+}

@@ -11,6 +11,8 @@ pub enum Icon {
     Rect,
     Ellipse,
     Text,
+    /// The node tool: a curve with points.
+    Node,
     Preview,
     Fit,
     /// Arrow pointing at an angle in degrees (0 = right, 90 = up).
@@ -57,6 +59,24 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         }
         Icon::Ellipse => {
             p.add(Shape::ellipse_stroke(c, vec2(s * 0.72, s * 0.55), stroke));
+        }
+        Icon::Node => {
+            let (a, b) = (at(-0.65, 0.5), at(0.65, -0.45));
+            p.add(egui::epaint::CubicBezierShape::from_points_stroke(
+                [a, at(-0.6, -0.5), at(0.1, 0.6), b],
+                false,
+                Color32::TRANSPARENT,
+                stroke,
+            ));
+            p.line_segment([at(0.1, 0.6), at(-0.05, -0.05)], Stroke::new(1.0, color));
+            for q in [a, b] {
+                p.rect_filled(
+                    egui::Rect::from_center_size(q, vec2(s * 0.32, s * 0.32)),
+                    1.0,
+                    color,
+                );
+            }
+            p.circle_stroke(at(0.1, 0.6), s * 0.14, Stroke::new(1.0, color));
         }
         Icon::Preview => {
             // A path with a travel move and a cut.

@@ -49,6 +49,7 @@ fn label_layer(doc: &mut Document, speed: f64, power: f64) -> crate::LayerId {
         enabled: true,
         image: Default::default(),
         fill: Default::default(),
+        cut: Default::default(),
     })
 }
 
@@ -130,6 +131,7 @@ pub fn material_grid(p: &GridParams) -> Document {
                 enabled: true,
                 image: Default::default(),
                 fill: Default::default(),
+                cut: Default::default(),
             });
             let x = left + col as f64 * pitch;
             let _ = doc.add_shape(
@@ -183,6 +185,7 @@ pub fn dot_test(intervals: &[f64], speed: f64, power: f64) -> Document {
             enabled: true,
             image: Default::default(),
             fill: Default::default(),
+            cut: Default::default(),
         });
         let _ = doc.add_shape(
             layer,

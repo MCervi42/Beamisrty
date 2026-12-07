@@ -50,6 +50,32 @@ More screens in [`docs/screens/`](docs/screens/).
   frame the box or the real outline (optionally with a low-power pointer),
   mark the material and check the job fits. GRBL machines without homing:
   "Moved by hand: start here".
+- **Design tools:** edit points (node tool: drag points and curve handles,
+  double-click to add, delete, straighten, curve, break and close paths),
+  weld / subtract / intersect / exclude, offset (round, sharp or cut-off
+  corners), align and distribute, grid and circular arrays, nesting into the
+  bed or the marked material, and image tracing to outlines. Things snap to
+  other shapes, the bed, guides dragged out of the rulers, and an optional
+  grid (hold Alt to place freely).
+- **Cuts that fit:** per-layer kerf compensation (outlines out, holes in),
+  holes cut before the outlines around them, tabs that keep parts in the
+  sheet, lead-in from the waste side, overcut, and air assist on or off per
+  layer.
+- **Make menu:** finger-joint boxes (inside or outside sizes, lid, kerf),
+  involute gears, living hinges, rounded rectangles, polygons and stars, QR
+  codes, Code 128 barcodes, serial-numbered labels; and test pieces: kerf
+  test with a calculator that sets the kerf for you, a press-fit comb, and a
+  scale ruler. Every generator shows a live preview.
+- **Laser offset calibration** for swapped-in heads: mark a point with the
+  nozzle, burn a target with millimetre scales, read the offset. Jobs,
+  framing and moves then compensate.
+- **Klipper safety sensors:** a flame sensor and an enclosure temperature
+  limit stop the laser inside Klipper itself, even if OpenLaser loses the
+  connection (alongside the door switch).
+- **Camera** (Moonraker webcams or any snapshot address) on the Device page
+  and while a job runs; **job history** with total laser time, exportable as
+  CSV.
+- **Export** to SVG and DXF; **templates** to start new projects from.
 - **Layers:** Line (cut/score) or Fill (engrave), with speed, power, passes,
   fill interval, output on/off and run order.
 - **Prepare:** status lights (LINK, HOMED, BOUNDS, OUTPUT, FRAMED, CHECK),

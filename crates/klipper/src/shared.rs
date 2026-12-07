@@ -106,6 +106,7 @@ pub fn head_plan(setup: &KlipperSetup, facts: &PrinterFacts) -> HeadPlan {
         &setup.power_pin,
         &setup.air_assist_pin,
         &setup.door_pin,
+        &setup.flame_pin,
     ] {
         let Some(pin) = normalize_pin(raw) else {
             continue;

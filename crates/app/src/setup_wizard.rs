@@ -819,6 +819,44 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
                 )
                 .on_hover_text(tr("Opening the enclosure door turns the laser off and pauses the job."))
             });
+            field(ui, tr("Flame sensor pin"), |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut k.flame_pin)
+                        .hint_text(tr("optional, e.g. ^!PG12"))
+                        .desired_width(220.0),
+                )
+                .on_hover_text(tr("A flame (IR) sensor module. Klipper turns the laser off and pauses the job by itself, even if OpenLaser has lost the connection."))
+            });
+            let sensors: Vec<String> = facts
+                .as_ref()
+                .map(|f| {
+                    f.sections
+                        .keys()
+                        .filter(|k| k.starts_with("temperature_sensor ") || k.starts_with("temperature_fan "))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            let lbl = ui.label(tr("Temperature limit"));
+            ui.horizontal(|ui| {
+                let text = if k.watch_sensor.is_empty() { tr("None").to_string() } else { k.watch_sensor.clone() };
+                egui::ComboBox::from_id_salt("wiz-watch")
+                    .selected_text(text)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut k.watch_sensor, String::new(), tr("None"));
+                        for s in &sensors {
+                            ui.selectable_value(&mut k.watch_sensor, s.clone(), s);
+                        }
+                    })
+                    .response
+                    .labelled_by(lbl.id)
+                    .on_hover_text(tr("A temperature sensor in the enclosure. Above the limit, Klipper turns the laser off and pauses."));
+                ui.add_enabled(
+                    !k.watch_sensor.is_empty(),
+                    egui::DragValue::new(&mut k.watch_max_c).range(0.0..=150.0).suffix(" °C"),
+                );
+            });
+            ui.end_row();
         });
     if let Some(f) = &facts {
         if !f.outputs.is_empty() {

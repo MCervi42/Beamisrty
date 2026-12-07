@@ -26,6 +26,12 @@ pub struct GcodeOptions {
     pub start_lines: Vec<String>,
     /// Extra lines after the laser is off at the end (devices, macros).
     pub end_lines: Vec<String>,
+    /// Lines that switch air assist on and off, for layers that set it.
+    pub air_on: Vec<String>,
+    pub air_off: Vec<String>,
+    /// Where the beam lands relative to the machine's position (X, Y):
+    /// subtracted from every move so the beam goes where it's drawn.
+    pub laser_offset: [f64; 2],
 }
 
 impl GcodeOptions {
@@ -45,6 +51,9 @@ impl GcodeOptions {
             },
             start_lines: Vec::new(),
             end_lines: Vec::new(),
+            air_on: profile.air_lines(true),
+            air_off: profile.air_lines(false),
+            laser_offset: profile.laser_offset_mm,
         }
     }
 
@@ -72,6 +81,9 @@ impl Default for GcodeOptions {
             end_lift_mm: 0.0,
             start_lines: Vec::new(),
             end_lines: Vec::new(),
+            air_on: Vec::new(),
+            air_off: Vec::new(),
+            laser_offset: [0.0, 0.0],
         }
     }
 }
@@ -84,6 +96,24 @@ fn num(v: f64) -> String {
         "0".into()
     } else {
         s.into()
+    }
+}
+
+fn shifted(op: &Op, off: [f64; 2]) -> Op {
+    let d = kurbo::Vec2::new(-off[0], -off[1]);
+    match *op {
+        Op::Travel { to } => Op::Travel { to: to + d },
+        Op::Cut {
+            to,
+            power,
+            speed_mm_min,
+            color,
+        } => Op::Cut {
+            to: to + d,
+            power,
+            speed_mm_min,
+            color,
+        },
     }
 }
 
@@ -150,7 +180,18 @@ pub fn write_sections(sections: &[(Option<f64>, &Toolpath)], opts: &GcodeOptions
             }
             let _ = writeln!(w, "G0 Z{} F{}", num(*z), num(opts.z_feed_mm_min));
         }
-        for op in &path.ops {
+        for (i, op) in path.ops.iter().enumerate() {
+            for (_, on) in path.air.iter().filter(|(at, _)| *at == i) {
+                let lines = if *on { &opts.air_on } else { &opts.air_off };
+                if !lines.is_empty() && laser_on {
+                    let _ = writeln!(w, "M5");
+                    laser_on = false;
+                }
+                for l in lines {
+                    let _ = writeln!(w, "{l} ; air assist {}", if *on { "on" } else { "off" });
+                }
+            }
+            let op = &shifted(op, opts.laser_offset);
             match *op {
                 Op::Travel { to } => match opts.dialect {
                     Dialect::Grbl => {
@@ -489,5 +530,23 @@ mod tests {
         assert_eq!(num(1.25), "1.25");
         assert_eq!(num(0.0004), "0");
         assert_eq!(num(-0.0001), "0");
+    }
+
+    #[test]
+    fn laser_offset_and_air_marks() {
+        let mut tp = square_path();
+        tp.air = vec![(1, true), (3, false)];
+        let opts = GcodeOptions {
+            laser_offset: [1.5, -2.0],
+            air_on: vec!["M8".into()],
+            air_off: vec!["M9".into()],
+            ..Default::default()
+        };
+        let g = write(&tp, &opts);
+        assert!(g.contains("G0 X-1.5 Y2"), "{g}");
+        assert!(g.contains("G1 X8.5 Y2"), "{g}");
+        let on = g.find("M8").unwrap();
+        let off = g.find("M9").unwrap();
+        assert!(on < off);
     }
 }
