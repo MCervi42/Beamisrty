@@ -5,25 +5,33 @@
 
 mod app;
 mod backups;
+mod calibrate;
 mod canvas;
 mod controls;
 mod device_page;
+mod edit;
 mod fonts;
+mod history;
 mod hud;
 mod i18n;
 mod icons;
 mod issues;
+mod make_ui;
 mod materials_ui;
+mod nodes;
 mod pages;
 mod panels;
 mod pcb_dialog;
 mod position;
 mod settings;
 mod setup_wizard;
+mod snap;
 mod splash;
+mod templates;
 mod theme;
 mod tools;
 mod update;
+mod webcam;
 mod workflow;
 
 #[cfg(test)]

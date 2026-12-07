@@ -74,7 +74,12 @@ enum Drag {
     None,
     Pan,
     Move {
-        last: Point,
+        /// Pointer position where the move started.
+        start: Point,
+        /// Selection bounds when the move started.
+        bounds: kurbo::Rect,
+        /// Total move applied so far.
+        applied: kurbo::Vec2,
     },
     /// Uniform scale about `anchor` (the corner opposite the handle).
     Scale {
@@ -117,6 +122,11 @@ pub struct CanvasState {
     hovered: Option<ShapeId>,
     /// Zoom to this area (mm) on the next frame.
     pub fit_to: Option<kurbo::Rect>,
+    /// The node tool's shape and selected points.
+    pub nodes: crate::nodes::NodeState,
+    /// Snap lines to show while dragging.
+    pub snap_hints: Vec<crate::snap::Hint>,
+    pub guide_drag: Option<crate::snap::GuideDrag>,
 }
 
 impl CanvasState {
@@ -179,15 +189,27 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         let result = app.show_image_result;
         draw_images(app, ui.ctx(), &painter, r, result);
         draw_shapes(app, &painter, r);
-        draw_selection(app, &painter, r);
+        if let Some(t) = crate::edit::trace_preview(app) {
+            draw_path(&painter, &app.view, r, t, Stroke::new(1.5, theme::accent()));
+        }
+        if app.tool == Tool::Node {
+            crate::nodes::draw(app, ui, &painter, r);
+        } else {
+            draw_selection(app, &painter, r);
+        }
         draw_drag_feedback(app, &painter, r, ui);
     }
+    crate::snap::draw_guides(app, &painter, r);
+    crate::snap::draw_hints(app, &painter, r);
     crate::hud::problems_on_bed(app, &painter, r);
     draw_machine_head(app, ui, &painter, r);
     draw_notice(app, &painter, r);
     crate::hud::status_pills(app, ui, r);
     crate::hud::issues_chip(app, ui, r);
     crate::hud::hover_card(app, ui, r);
+    if app.tool == Tool::Node && !app.preview {
+        crate::nodes::bar(app, ui, r);
+    }
 
     // Right-click menu: move the laser, place the job, mark the material.
     if placing {
@@ -268,12 +290,25 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
         return;
     }
 
+    if crate::snap::handle_guides(app, ui, resp, |a, w| {
+        pick(a, w).is_some() || a.selection_bounds().is_some_and(|b| b.contains(w))
+    }) {
+        return;
+    }
+    if app.tool == Tool::Node {
+        crate::nodes::pointer(app, ui, resp, pick);
+        return;
+    }
+    let snap_off = crate::snap::suspended(ui);
+
     if resp.drag_started_by(PointerButton::Primary) {
         let origin = press_origin.unwrap_or_default();
         let w = app.view.to_world(r, origin);
         app.canvas.drag = match app.tool {
-            Tool::Rect | Tool::Ellipse => Drag::Create { start: w },
-            Tool::Text => Drag::None,
+            Tool::Rect | Tool::Ellipse => Drag::Create {
+                start: crate::snap::snap_point(app, w, &[], &[], snap_off).0,
+            },
+            Tool::Text | Tool::Node => Drag::None,
             Tool::Select => start_select_drag(app, r, origin, w, shift),
         };
         if matches!(app.canvas.drag, Drag::Move { .. } | Drag::Scale { .. }) {
@@ -285,12 +320,25 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
         if let Some(pos) = resp.interact_pointer_pos() {
             let w = app.view.to_world(r, pos);
             match &mut app.canvas.drag {
-                Drag::Move { last } => {
-                    let d = w - *last;
-                    *last = w;
+                Drag::Move {
+                    start,
+                    bounds,
+                    applied,
+                } => {
+                    let (start, bounds, done) = (*start, *bounds, *applied);
+                    let raw = w - start;
                     let sel = app.selection.clone();
-                    app.doc.transform(&sel, Affine::translate(d));
+                    let (adj, hints) = crate::snap::snap_box(app, bounds + raw, &sel, snap_off);
+                    let total = raw + adj;
+                    app.doc.transform(&sel, Affine::translate(total - done));
+                    app.canvas.snap_hints = hints;
+                    if let Drag::Move { applied, .. } = &mut app.canvas.drag {
+                        *applied = total;
+                    }
                     app.rev += 1;
+                }
+                Drag::Create { .. } => {
+                    app.canvas.snap_hints = crate::snap::snap_point(app, w, &[], &[], snap_off).1;
                 }
                 Drag::Scale {
                     anchor,
@@ -318,11 +366,15 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
             .map(|p| app.view.to_world(r, p));
         match (app.canvas.drag, end) {
             (Drag::Marquee { start }, Some(end)) => finish_marquee(app, start, end, shift),
-            (Drag::Create { start }, Some(end)) => finish_create(app, start, end, shift),
+            (Drag::Create { start }, Some(end)) => {
+                let end = crate::snap::snap_point(app, end, &[], &[], snap_off).0;
+                finish_create(app, start, end, shift)
+            }
             (Drag::Move { .. } | Drag::Scale { .. }, _) => app.touched(),
             _ => {}
         }
         app.canvas.drag = Drag::None;
+        app.canvas.snap_hints.clear();
     }
 
     if resp.clicked_by(PointerButton::Primary) && app.tool == Tool::Text {
@@ -358,6 +410,7 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
     let cursor = match app.tool {
         Tool::Rect | Tool::Ellipse => CursorIcon::Crosshair,
         Tool::Text => CursorIcon::Text,
+        Tool::Node => CursorIcon::Default,
         Tool::Select => match resp.hover_pos() {
             Some(h) if handle_at(app, r, h).is_some() => CursorIcon::ResizeNwSe,
             Some(_) if app.canvas.hovered.is_some() => CursorIcon::Move,
@@ -385,14 +438,22 @@ fn start_select_drag(app: &mut App, r: Rect, origin: Pos2, w: Point, shift: bool
                 app.selection = vec![id];
             }
         }
-        return Drag::Move { last: w };
+        return move_drag(app, w);
     }
     if let Some(b) = app.selection_bounds() {
         if b.contains(w) {
-            return Drag::Move { last: w };
+            return move_drag(app, w);
         }
     }
     Drag::Marquee { start: w }
+}
+
+fn move_drag(app: &App, w: Point) -> Drag {
+    Drag::Move {
+        start: w,
+        bounds: app.selection_bounds().unwrap_or_default(),
+        applied: kurbo::Vec2::ZERO,
+    }
 }
 
 /// If `pos` is on a selection corner handle, returns the opposite corner.
@@ -596,7 +657,7 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
             let long = (x / major).fract().abs() < 1e-6 || (x / major).fract() > 1.0 - 1e-6;
             let len = if long {
                 7.0
-            } else if i % 5 == 0 {
+            } else if i.is_multiple_of(5) {
                 4.5
             } else {
                 2.5
@@ -615,7 +676,7 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
             let long = (y / major).fract().abs() < 1e-6 || (y / major).fract() > 1.0 - 1e-6;
             let len = if long {
                 7.0
-            } else if i % 5 == 0 {
+            } else if i.is_multiple_of(5) {
                 4.5
             } else {
                 2.5
@@ -1174,7 +1235,7 @@ fn draw_machine_head(app: &App, ui: &Ui, p: &Painter, r: Rect) {
     if !app.is_connected() {
         return;
     }
-    let Some([x, y, _]) = app.status.position else {
+    let Some(Point { x, y }) = app.laser_xy() else {
         return;
     };
     let c = app.view.to_screen(r, Point::new(x, y));

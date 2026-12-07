@@ -80,6 +80,33 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     if menu_item(ui, tr("Export G-code…"), Some((cmd, Key::E)), true) {
                         app.export_gcode();
                     }
+                    if menu_item(ui, tr("Export SVG…"), None, true) {
+                        crate::templates::export(app, false);
+                    }
+                    if menu_item(ui, tr("Export DXF…"), None, true) {
+                        crate::templates::export(app, true);
+                    }
+                    ui.separator();
+                    ui.menu_button(tr("New from template"), |ui| {
+                        let names = crate::templates::list();
+                        if names.is_empty() {
+                            ui.label(RichText::new(tr("No templates yet: use File › Save as template.")).color(theme::muted()));
+                        }
+                        for n in names {
+                            ui.horizontal(|ui| {
+                                if ui.button(&n).clicked() {
+                                    crate::templates::open(app, &n);
+                                    ui.close();
+                                }
+                                if ui.small_button("×").on_hover_text(tr("Delete this template")).clicked() {
+                                    crate::templates::delete(app, &n);
+                                }
+                            });
+                        }
+                    });
+                    if menu_item(ui, tr("Save as template…"), None, true) {
+                        app.template_name = Some(app.job_name());
+                    }
                 });
                 ui.menu_button(tr("Edit"), |ui| {
                     let can_undo = app.history.can_undo();
@@ -127,8 +154,6 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     }
                     ui.separator();
                     if menu_item(ui, tr("Move to bed centre"), None, has_sel) {
-                        text_card(app, ui);
-
                         if let Some(b) = app.selection_bounds() {
                             let d = app.world_center_of_bed() - b.center();
                             app.transform_selection(Affine::translate(d));
@@ -138,6 +163,52 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         if let Some(b) = app.selection_bounds() {
                             app.transform_selection(Affine::translate((-b.x0, -b.y0)));
                         }
+                    }
+                    ui.separator();
+                    ui.menu_button(tr("Align"), |ui| {
+                        for a in crate::edit::Align::ALL {
+                            if menu_item(ui, tr(a.label()), None, has_sel) {
+                                crate::edit::align(app, a);
+                            }
+                        }
+                        ui.separator();
+                        let three = app.selection.len() >= 3;
+                        if menu_item(ui, tr("Distribute horizontally"), None, three) {
+                            crate::edit::distribute(app, true);
+                        }
+                        if menu_item(ui, tr("Distribute vertically"), None, three) {
+                            crate::edit::distribute(app, false);
+                        }
+                    })
+                    .response
+                    .on_hover_text(tr("One shape lines up with the bed; several line up with each other."));
+                    let two = app.selection.len() >= 2;
+                    for (op, key) in [
+                        (openlaser_core::geom::BoolOp::Union, None),
+                        (openlaser_core::geom::BoolOp::Subtract, None),
+                        (openlaser_core::geom::BoolOp::Intersect, None),
+                        (openlaser_core::geom::BoolOp::Exclude, None),
+                    ] {
+                        if menu_item(ui, tr(op.label()), key, two) {
+                            crate::edit::boolean(app, op);
+                        }
+                    }
+                    if menu_item(ui, tr("Offset…"), None, has_sel) {
+                        app.edit.offset = Some(Default::default());
+                    }
+                    if menu_item(ui, tr("Array…"), None, has_sel) {
+                        app.edit.array = Some(Default::default());
+                    }
+                    if menu_item(ui, tr("Nest parts…"), None, app.doc.shape_count() > 0) {
+                        app.edit.nest = Some(Default::default());
+                    }
+                    let image = app
+                        .selection
+                        .iter()
+                        .copied()
+                        .find(|id| app.doc.shape(*id).is_some_and(|s| s.image.is_some()));
+                    if menu_item(ui, tr("Trace image…"), None, image.is_some()) {
+                        app.edit.trace = image.map(crate::edit::TraceDialog::new);
                     }
                 });
                 ui.menu_button(tr("View"), |ui| {
@@ -151,6 +222,49 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         true,
                     ) {
                         app.preview = !app.preview;
+                    }
+                    ui.separator();
+                    let sn = &mut app.settings.snap;
+                    ui.checkbox(&mut sn.objects, tr("Snap to shapes and bed"));
+                    ui.checkbox(&mut sn.guides, tr("Snap to guides"));
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut sn.grid, tr("Snap to grid"));
+                        ui.add_enabled(
+                            sn.grid,
+                            egui::DragValue::new(&mut sn.grid_mm).range(0.05..=100.0).speed(0.1).suffix(" mm"),
+                        );
+                    });
+                    ui.label(RichText::new(tr("Hold Alt while dragging to place freely.")).small().color(theme::muted()));
+                    ui.separator();
+                    if menu_item(ui, tr("Clear guides"), None, !app.doc.guides.is_empty()) {
+                        app.doc.guides.clear();
+                        app.rev += 1;
+                    }
+                    ui.label(RichText::new(tr("Drag from the rulers to add guides; drag a guide off the bed to remove it.")).small().color(theme::muted()));
+                });
+                ui.menu_button(tr("Make"), |ui| {
+                    use crate::make_ui::{Kind, MakeDialog};
+                    for (k, label) in [
+                        (Kind::Box, "Finger-joint box…"),
+                        (Kind::Gear, "Gear…"),
+                        (Kind::Hinge, "Living hinge…"),
+                        (Kind::Shape, "Shapes…"),
+                    ] {
+                        if menu_item(ui, tr(label), None, true) {
+                            app.make = Some(MakeDialog::new(k, app.thickness()));
+                        }
+                    }
+                    ui.separator();
+                    for (k, label) in [(Kind::Qr, "QR code…"), (Kind::Barcode, "Barcode…"), (Kind::Serials, "Serial numbers…")] {
+                        if menu_item(ui, tr(label), None, true) {
+                            app.make = Some(MakeDialog::new(k, app.thickness()));
+                        }
+                    }
+                    ui.separator();
+                    for (k, label) in [(Kind::Kerf, "Kerf test…"), (Kind::Fit, "Press-fit comb…"), (Kind::Ruler, "Scale ruler…")] {
+                        if menu_item(ui, tr(label), None, true) {
+                            app.make = Some(MakeDialog::new(k, app.thickness()));
+                        }
                     }
                 });
                 ui.menu_button(tr("Tools"), |ui| {
@@ -172,6 +286,10 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     }
                     if menu_item(ui, tr("Raster speed test (Klipper)…"), None, true) {
                         app.tools = Some(crate::tools::ToolDialog::raster());
+                    }
+                    ui.separator();
+                    if menu_item(ui, tr("Laser offset calibration…"), None, true) {
+                        app.offset_cal = Some(crate::calibrate::OffsetCal::new(app));
                     }
                 });
                 if ui.button(tr("Settings")).clicked() {
@@ -255,8 +373,17 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
                     Icon::Text,
                     "Text (T): click where the text starts",
                 ),
+                (
+                    Tool::Node,
+                    Icon::Node,
+                    "Edit points (N): drag points and handles, double-click a line to add a point",
+                ),
             ] {
                 if icons::button(ui, icon, app.tool == tool && !app.preview, size, tip).clicked() {
+                    if tool == Tool::Node && app.tool != Tool::Node {
+                        app.canvas.nodes.shape = app.selection.first().copied();
+                        app.canvas.nodes.selected.clear();
+                    }
                     app.tool = tool;
                     app.preview = false;
                 }
@@ -616,6 +743,50 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             )
                             .labelled_by(lbl.id)
                             .on_hover_text(tr("Run-up past each line with the laser off, so edges aren't darker."));
+                            ui.end_row();
+                        }
+
+                        if l.mode == LayerMode::Line && has_vectors {
+                            let c = &mut l.cut;
+                            let lbl = ui.label(tr("Kerf"));
+                            ui.add(DragValue::new(&mut c.kerf_mm).range(0.0..=2.0).speed(0.005).max_decimals(3).suffix(" mm"))
+                                .labelled_by(lbl.id)
+                                .on_hover_text(tr("Width the beam burns away. Outlines move out and holes move in by half of it, so parts come out the size you drew. Measure it with Make › Kerf test. 0 = off."));
+                            ui.end_row();
+                            ui.label(tr("Order"));
+                            ui.checkbox(&mut c.inside_first, tr("Holes before outlines"))
+                                .on_hover_text(tr("Cuts shapes that sit inside others first, so a part doesn't move once it's cut free."));
+                            ui.end_row();
+                            let lbl = ui.label(tr("Tabs"));
+                            ui.horizontal(|ui| {
+                                ui.add(DragValue::new(&mut c.tabs).range(0..=50))
+                                    .labelled_by(lbl.id)
+                                    .on_hover_text(tr("Small uncut bridges on each part's outline, so parts stay in the sheet. 0 = none."));
+                                ui.add_enabled(c.tabs > 0, DragValue::new(&mut c.tab_width_mm).range(0.05..=10.0).speed(0.05).suffix(" mm"))
+                                    .on_hover_text(tr("Width of each tab"));
+                            });
+                            ui.end_row();
+                            let lbl = ui.label(tr("Lead-in"));
+                            ui.add(DragValue::new(&mut c.lead_in_mm).range(0.0..=10.0).speed(0.05).suffix(" mm"))
+                                .labelled_by(lbl.id)
+                                .on_hover_text(tr("Start the cut this far away on the waste side, so the start mark isn't on the part. 0 = off."));
+                            ui.end_row();
+                            let lbl = ui.label(tr("Overcut"));
+                            ui.add(DragValue::new(&mut c.overcut_mm).range(0.0..=10.0).speed(0.05).suffix(" mm"))
+                                .labelled_by(lbl.id)
+                                .on_hover_text(tr("Keep cutting this far past the start, so the cut is sure to close. Not used with tabs."));
+                            ui.end_row();
+                        }
+                        {
+                            use openlaser_core::AirMode;
+                            ui.label(tr("Air assist"));
+                            ui.horizontal(|ui| {
+                                ui.selectable_value(&mut l.cut.air, AirMode::Machine, tr("As set"))
+                                    .on_hover_text(tr("Leave air assist as the machine's job settings have it."));
+                                ui.selectable_value(&mut l.cut.air, AirMode::On, tr("On"));
+                                ui.selectable_value(&mut l.cut.air, AirMode::Off, tr("Off"))
+                                    .on_hover_text(tr("Off for engraving: less dust blown into the surface."));
+                            });
                             ui.end_row();
                         }
 

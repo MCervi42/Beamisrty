@@ -693,3 +693,247 @@ click to skip	нажмите, чтобы пропустить
 {} shapes are outside the work area	Фигур за пределами рабочей области: {}
 {} shapes are smaller than 0.2 mm	Фигур меньше 0,2 мм: {}
 {} shapes lie exactly on top of each other	Фигур, лежащих точно друг на друге: {}
+
+# Design tools, cutting options, Make, Klipper safety, history, export
+A box with interlocking fingers, laid out flat. Set the kerf (from the kerf test) so the joints are snug.	Коробка с шипами, разложенная на плоскости. Укажите ширину реза (из теста реза), чтобы соединения были плотными.
+A camera picture address (JPEG snapshot). Leave empty to use the printer's camera (Moonraker).	Адрес снимка камеры (JPEG). Оставьте пустым, чтобы использовать камеру принтера (Moonraker).
+A flame (IR) sensor module. Klipper turns the laser off and pauses the job by itself, even if OpenLaser has lost the connection.	Датчик пламени (ИК). Klipper сам выключает лазер и ставит работу на паузу, даже если связь с OpenLaser потеряна.
+A temperature sensor in the enclosure. Above the limit, Klipper turns the laser off and pauses.	Датчик температуры в корпусе. Выше предела Klipper выключает лазер и ставит работу на паузу.
+Add outlines	Добавить контуры
+After the number	После номера
+Air assist	Обдув
+Align bottom	По нижнему краю
+Align centres horizontally	Центры по горизонтали
+Align centres vertically	Центры по вертикали
+Align left	По левому краю
+Align right	По правому краю
+Align top	По верхнему краю
+An involute spur gear. Gears that mesh need the same module; their centres sit the sum of their pitch radii apart.	Эвольвентная прямозубая шестерня. У зацепляющихся шестерён одинаковый модуль; расстояние между центрами равно сумме их делительных радиусов.
+Array	Массив
+Array…	Массив…
+As set	Как настроено
+Backlash	Зазор
+Barcode	Штрихкод
+Barcode…	Штрихкод…
+Before the number	Перед номером
+Bore	Отверстие
+Break here	Разорвать здесь
+Bridge	Перемычка
+Burn target	Прожечь мишень
+Burn the target with the laser	Прожгите мишень лазером
+Camera	Камера
+Can't make this: check the text (barcodes take plain letters, numbers and symbols).	Не получается: проверьте текст (штрихкод принимает латинские буквы, цифры и символы).
+Check the machine's scale and backlash: measure the square with calipers, and check the circle is round.	Проверка масштаба и люфта станка: измерьте квадрат штангенциркулем и проверьте, что круг ровный.
+Circle	Круг
+Clear guides	Убрать направляющие
+Clear history	Очистить историю
+Click a shape to edit its points	Щёлкните фигуру, чтобы редактировать её точки
+Close path	Замкнуть контур
+Code 128, any plain text or number. Bars are engraved; the frame shows the quiet zone.	Code 128: любой простой текст или число. Штрихи гравируются; рамка показывает свободную зону.
+Column spacing	Шаг столбцов
+Columns	Столбцы
+Connecting to the camera…	Подключение к камере…
+Copies	Копии
+Copy as CSV	Копировать как CSV
+Corner radius	Радиус углов
+Corners	Углы
+Couldn't ask the printer for its cameras	Не удалось запросить у принтера список камер
+Couldn't find a folder for templates.	Не найдена папка для шаблонов.
+Couldn't open the template	Не удалось открыть шаблон
+Couldn't save the template	Не удалось сохранить шаблон
+Curve	Кривая
+Cut it, then enter the width of all {} pieces pushed together	Вырежьте и введите общую ширину всех {} деталей, сдвинутых вплотную
+Cut length	Длина реза
+Cut off	Срезать
+Cut the strip, push the pieces together and measure them. OpenLaser works out the kerf.	Вырежьте полосу, сдвиньте детали вплотную и измерьте. OpenLaser рассчитает ширину реза.
+Cuts shapes that sit inside others first, so a part doesn't move once it's cut free.	Сначала режет фигуры внутри других, чтобы деталь не сдвинулась, когда освободится.
+Delete this template	Удалить шаблон
+Depth	Глубина
+Diameter	Диаметр
+Digits	Цифр
+Distance	Расстояние
+Distribute horizontally	Распределить по горизонтали
+Distribute vertically	Распределить по вертикали
+Drag from the rulers to add guides; drag a guide off the bed to remove it.	Тяните от линеек, чтобы добавить направляющие; уберите направляющую за пределы стола, чтобы удалить её.
+Draws a new outline at a set distance from the selected shapes. Holes move the other way.	Рисует новый контур на заданном расстоянии от выбранных фигур. Отверстия смещаются в обратную сторону.
+Engrave the light squares (dark materials)	Гравировать светлые квадраты (тёмные материалы)
+Engraved as a fill. Keep modules at least 0.5 mm, and test-scan before cutting many.	Гравируется заливкой. Модуль не меньше 0,5 мм; проверьте сканирование, прежде чем делать много.
+Error correction	Коррекция ошибок
+Example	Пример
+Exclude overlaps	Исключить пересечения
+Export DXF…	Экспорт DXF…
+Export SVG…	Экспорт SVG…
+Find the nozzle mark on the scales: how far right (or left, minus) and up (or down, minus) of the cross's centre is it?	Найдите отметку сопла на шкалах: насколько правее (левее — минус) и выше (ниже — минус) центра креста она находится?
+Finger width	Ширина шипа
+Finger-joint box	Коробка на шипах
+Finger-joint box…	Коробка на шипах…
+Finished	Завершено
+First number	Первый номер
+Fit the laser head and burn the target at the same point. It's a cross with millimetre scales; keep the mark visible (low power on tape is enough).	Установите лазерную голову и прожгите мишень в той же точке. Это крест с миллиметровыми шкалами; отметка должна остаться видна (на скотче хватит малой мощности).
+Flame sensor pin	Пин датчика пламени
+Gap across	Зазор по горизонтали
+Gap between parts	Зазор между деталями
+Gap down	Зазор по вертикали
+Gear	Шестерня
+Gear…	Шестерня…
+Give the template a name.	Дайте шаблону имя.
+Higher survives more damage but needs more modules	Выше — устойчивее к повреждениям, но больше модулей
+History copied.	История скопирована.
+Hold Alt while dragging to place freely.	Удерживайте Alt при перетаскивании, чтобы ставить свободно.
+Holes before outlines	Отверстия до контуров
+How many	Сколько
+Ignore specks under	Игнорировать точки меньше
+Inner diameter	Внутренний диаметр
+Inside	Внутренние
+Intersect	Пересечение
+Into the marked material area	В отмеченную область материала
+Inward	Внутрь
+Job history	История работ
+Jobs you run appear here.	Здесь появятся выполненные работы.
+Jobs, framing and moves then send the machine to where the beam lands where you drew. With a toolchanger that already has tool offsets set in Klipper, leave this at 0.	Тогда работы, обводка и перемещения ведут станок так, чтобы луч попадал туда, где нарисовано. Если у сменщика инструментов смещения уже заданы в Klipper, оставьте 0.
+Keep cutting this far past the start, so the cut is sure to close. Not used with tabs.	Продолжать резать на это расстояние после начала, чтобы рез точно замкнулся. Не используется с перемычками.
+Keep the original shapes	Сохранить исходные фигуры
+Kerf	Ширина реза
+Kerf test	Тест ширины реза
+Kerf test…	Тест ширины реза…
+Kerf {} mm set on all Line layers.	Ширина реза {} мм задана для всех слоёв линий.
+Laser offset	Смещение лазера
+Laser offset calibration…	Калибровка смещения лазера…
+Laser offset saved.	Смещение лазера сохранено.
+Laser offset: X {} mm, Y {} mm	Смещение лазера: X {} мм, Y {} мм
+Lead-in	Подвод
+Leave air assist as the machine's job settings have it.	Оставить обдув как в настройках работ станка.
+Lid	Крышка
+Living hinge	Гибкая петля
+Living hinge…	Гибкая петля…
+Make	Создать
+Make copies	Создать копии
+Mark	Маркировка
+Mark at X	Отметка по X
+Mark the material in Prepare (right-click the canvas) to nest into it	Отметьте материал на шаге «Подготовка» (правый щелчок по холсту), чтобы раскладывать в него
+Mark the point with the print head	Отметьте точку печатающей головой
+Measured total	Измеренная ширина
+Module	Модуль
+Move there	Переместить туда
+Narrowest bar	Самый узкий штрих
+Narrowest slot	Самый узкий паз
+Nest	Разложить
+Nest parts	Раскладка деталей
+Nest parts…	Раскладка деталей…
+New from template	Новый из шаблона
+New project from "{}".	Новый проект из «{}».
+No templates yet: use File › Save as template.	Шаблонов пока нет: используйте Файл › Сохранить как шаблон.
+None	Нет
+Nothing to export: the design is empty.	Нечего экспортировать: макет пуст.
+Nothing was left: the shapes don't overlap that way.	Ничего не осталось: фигуры так не пересекаются.
+Now: X {} mm, Y {} mm	Сейчас: X {} мм, Y {} мм
+Numbered labels in a grid: tags, keyrings, batches.	Нумерованные надписи сеткой: бирки, брелоки, партии.
+Off for engraving: less dust blown into the surface.	Выключить для гравировки: меньше пыли вдувается в поверхность.
+Offset	Смещение контура
+Offset…	Смещение контура…
+One shape lines up with the bed; several line up with each other.	Одна фигура выравнивается по столу; несколько — друг относительно друга.
+Outer diameter	Внешний диаметр
+Outlines added on the current colour's layer. The picture is still there; delete it if you don't need it.	Контуры добавлены на слой текущего цвета. Картинка осталась; удалите её, если она не нужна.
+Outside	Наружные
+Outward	Наружу
+Overcut	Перерез
+Packs the selected parts (or all of them) close together to save material. Holes and engraving inside a part move with it.	Плотно раскладывает выбранные детали (или все), чтобы сэкономить материал. Отверстия и гравировка внутри детали перемещаются вместе с ней.
+Parts may turn 90°	Детали можно поворачивать на 90°
+Paste into a spreadsheet	Вставьте в таблицу
+Piece width	Ширина детали
+Pieces	Деталей
+Pitch Ø {} mm, outside Ø {} mm	Делительный Ø {} мм, внешний Ø {} мм
+Points	Лучей
+Polygon	Многоугольник
+Press-fit comb	Гребёнка посадки
+Press-fit comb…	Гребёнка посадки…
+Pressure angle	Угол зацепления
+QR code	QR-код
+QR code…	QR-код…
+Quiet zone	Свободная зона
+Radius	Радиус
+Read where the mark is	Определите, где отметка
+Red: cut · Blue: score · Black: engrave	Красный: рез · Синий: разметка · Чёрный: гравировка
+Reset to 0	Сбросить в 0
+Round	Скруглённые
+Rounded rectangle	Скруглённый прямоугольник
+Rounded rectangles, polygons and stars.	Скруглённые прямоугольники, многоугольники и звёзды.
+Row spacing	Шаг строк
+Rows	Строки
+Save as template	Сохранить как шаблон
+Save as template…	Сохранить как шаблон…
+Save offset	Сохранить смещение
+Save template	Сохранить шаблон
+Saved as template "{}".	Сохранено как шаблон «{}».
+Saved as {}.	Сохранено в {}.
+Saved. {} images were left out: only vectors are exported.	Сохранено. Изображений пропущено: {}: экспортируются только векторы.
+Saves the layers, their settings, the material and any shapes, to start new projects from.	Сохраняет слои, их настройки, материал и фигуры, чтобы начинать с них новые проекты.
+Scale ruler	Линейка масштаба
+Scale ruler…	Линейка масштаба…
+Score panel names	Разметить названия панелей
+Score the hinge area	Разметить область петли
+Select one or more shapes (not images) first.	Сначала выберите одну или несколько фигур (не изображений).
+Select three or more shapes to distribute.	Выберите три фигуры или больше для распределения.
+Select two or more shapes (not images) first.	Сначала выберите две фигуры или больше (не изображения).
+Serial numbers	Серийные номера
+Serial numbers…	Серийные номера…
+Shape	Фигура
+Shapes	Фигуры
+Shapes…	Фигуры…
+Sharp	Острые
+Sides	Сторон
+Simplify	Упростить
+Size	Размер
+Sizes are	Размеры
+Slots of rising width. Push a scrap of the material into each: the snug one is the joint width to aim for.	Пазы возрастающей ширины. Вставьте обрезок материала в каждый: плотный паз — нужная ширина соединения.
+Small uncut bridges on each part's outline, so parts stay in the sheet. 0 = none.	Небольшие непрорезанные перемычки на контуре каждой детали, чтобы детали оставались в листе. 0 = нет.
+Smooth curves	Сглаживать кривые
+Snap to grid	Привязка к сетке
+Snap to guides	Привязка к направляющим
+Snap to shapes and bed	Привязка к фигурам и столу
+Spread over	Распределить на
+Staggered cuts that let plywood or acrylic bend. Closer lines bend tighter but are weaker.	Резы в шахматном порядке, позволяющие фанере или акрилу гнуться. Чем ближе линии, тем круче изгиб, но слабее петля.
+Star	Звезда
+Start the cut this far away on the waste side, so the start mark isn't on the part. 0 = off.	Начинать рез на этом расстоянии со стороны отхода, чтобы след начала не остался на детали. 0 = выкл.
+Started (UTC)	Начало (UTC)
+Stopped	Остановлено
+Straight	Прямая
+Subtract	Вычитание
+Tabs	Перемычки
+Teeth	Зубьев
+Temperature limit	Предел температуры
+Template "{}" deleted.	Шаблон «{}» удалён.
+Test pieces	Тестовые детали
+Text height	Высота текста
+Text or link	Текст или ссылка
+Text under the bars	Текст под штрихами
+The circle's centre is below the selection, by the radius.	Центр круга — ниже выделения на величину радиуса.
+The printer has no camera set up (Mainsail/Fluidd › Settings › Webcams).	У принтера не настроена камера (Mainsail/Fluidd › Настройки › Веб-камеры).
+The text is now a path, so its points can be edited.	Текст преобразован в контур, его точки можно редактировать.
+Time	Время
+Trace image	Трассировка изображения
+Trace image…	Трассировка изображения…
+Trace the light parts instead	Трассировать светлые участки
+Turn each copy to face the centre	Поворачивать копии к центру
+Turns the dark parts of the picture into outlines you can cut, score or fill.	Превращает тёмные участки картинки в контуры для резки, разметки или заливки.
+Use the text tool's font (otherwise the fast single-line font)	Шрифт инструмента «Текст» (иначе — быстрый однолинейный)
+Use {} mm as kerf on all Line layers	Задать ширину реза {} мм для всех слоёв линий
+Weld (union)	Объединить
+Where the beam lands compared with the position the machine reports. Measure it with Tools › Laser offset calibration.	Где падает луч относительно позиции, которую сообщает станок. Измерьте через Инструменты › Калибровка смещения лазера.
+Widest slot	Самый широкий паз
+Width	Ширина
+Width of each tab	Ширина каждой перемычки
+Width the beam burns away. Outlines move out and holes move in by half of it, so parts come out the size you drew. Measure it with Make › Kerf test. 0 = off.	Ширина, которую выжигает луч. Контуры смещаются наружу, а отверстия внутрь на её половину, чтобы детали получились нарисованного размера. Измерьте через Создать › Тест ширины реза. 0 = выкл.
+With the print head fitted, move to the point. Lower the nozzle onto masking tape (or push a pin through paper) to leave a small mark.	С установленной печатающей головой переместитесь в точку. Опустите сопло на малярный скотч (или проколите бумагу булавкой), чтобы оставить маленькую отметку.
+e.g. Coasters 3 mm birch	напр. Подставки берёза 3 мм
+from the printer	от принтера
+laser time on {} · {} jobs finished	время работы лазера на {} · завершено работ: {}
+optional, e.g. ^!PG12	необязательно, напр. ^!PG12
+{} copies in all	Всего копий: {}
+{} done.	{}: готово.
+{} outlines	Контуров: {}
+{} parts didn't fit and stayed where they were.	Деталей не поместилось и осталось на месте: {}.
+{} parts nested.	Разложено деталей: {}.
+{} points selected	Выбрано точек: {}
+{} shapes were too small to shrink that far.	Фигур слишком малы для такого уменьшения: {}.
+Edit points (N): drag points and handles, double-click a line to add a point	Точки (N): тяните точки и рычаги, двойной щелчок по линии добавляет точку

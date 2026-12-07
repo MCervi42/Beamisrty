@@ -249,6 +249,92 @@ fn screenshots() {
         app.settings.appearance.canvas.bed = crate::theme::BedStyle::Wood;
         app.selection.clear();
     });
+    shoot("17-make-box", |app| {
+        app.phase = Phase::Design;
+        app.make = Some(crate::make_ui::MakeDialog::new(
+            crate::make_ui::Kind::Box,
+            3.0,
+        ));
+    });
+    shoot("17b-make-gear", |app| {
+        app.phase = Phase::Design;
+        app.make = Some(crate::make_ui::MakeDialog::new(
+            crate::make_ui::Kind::Gear,
+            3.0,
+        ));
+    });
+    shoot("17c-make-qr", |app| {
+        app.phase = Phase::Design;
+        let mut d = crate::make_ui::MakeDialog::new(crate::make_ui::Kind::Qr, 3.0);
+        d.qr_text = "https://github.com/MCervi42/OpenLaser".into();
+        app.make = Some(d);
+    });
+    shoot("18-node-edit", |app| {
+        app.phase = Phase::Design;
+        let id = app
+            .doc
+            .shapes()
+            .find(|(_, s)| app.doc.layer(s.layer).map(|l| l.color) == Some(PALETTE[2]))
+            .map(|(id, _)| id)
+            .unwrap();
+        app.tool = Tool::Node;
+        app.selection = vec![id];
+        app.canvas.nodes.shape = Some(id);
+        app.canvas.nodes.selected = vec![2, 3];
+        app.doc.guides = vec![
+            openlaser_core::Guide::X(200.0),
+            openlaser_core::Guide::Y(60.0),
+        ];
+    });
+    shoot("19-make-added-box", |app| {
+        app.phase = Phase::Prepare;
+        app.new_project();
+        let d = crate::make_ui::MakeDialog::new(crate::make_ui::Kind::Box, 3.0);
+        app.make = Some(d);
+    });
+    shoot("20-offset-calibration", |app| {
+        app.phase = Phase::Device;
+        let mut c = crate::calibrate::OffsetCal::new(app);
+        c.mark_x = 2.5;
+        c.mark_y = -1.2;
+        app.offset_cal = Some(c);
+    });
+    shoot("21-history", |app| {
+        app.phase = Phase::Design;
+        for (i, (name, secs, ok)) in [
+            ("coasters", 1260.0, true),
+            ("box-80x60", 2410.0, true),
+            ("logo-test", 95.0, false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            app.settings.history.push(crate::history::JobRecord {
+                name: name.into(),
+                machine: app.settings.profile().name.clone(),
+                material: Some("Basswood plywood 3 mm · 3 mm".into()),
+                started: 1_765_000_000 - i as u64 * 86_400,
+                seconds: secs,
+                finished: ok,
+            });
+        }
+        app.settings_open = true;
+        app.settings_tab = crate::settings::Tab::Jobs;
+    });
+    shoot("22-cut-options", |app| {
+        app.phase = Phase::Design;
+        let red = app.doc.layer_for_color(PALETTE[2]);
+        if let Some(l) = app.doc.layer_mut(red) {
+            l.cut.tabs = 4;
+            l.cut.tab_width_mm = 3.0;
+            l.cut.lead_in_mm = 3.0;
+            l.cut.kerf_mm = 0.15;
+        }
+        app.selected_layer = Some(red);
+        app.selection.clear();
+        app.preview = true;
+        app.touched();
+    });
     shoot("4-prepare", |app| {
         app.selection.clear();
         app.phase = Phase::Prepare;

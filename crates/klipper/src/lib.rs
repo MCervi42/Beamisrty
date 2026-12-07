@@ -488,6 +488,7 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
     check_pin("laser", &setup.laser_pin);
     check_pin("air assist", &setup.air_assist_pin);
     check_pin("door switch", &setup.door_pin);
+    check_pin("flame sensor", &setup.flame_pin);
     check_pin("laser power", &setup.power_pin);
 
     let pins: Vec<_> = [
@@ -495,6 +496,7 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
         &setup.air_assist_pin,
         &setup.door_pin,
         &setup.power_pin,
+        &setup.flame_pin,
     ]
     .iter()
     .filter_map(|p| normalize_pin(p))
@@ -503,7 +505,7 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
     if unique.len() != pins.len() {
         out.push(issue(
             Level::Error,
-            "The laser signal, laser power, air assist and door switch must all use different pins.",
+            "The laser signal, laser power, air assist, door switch and flame sensor must all use different pins.",
         ));
     }
 
@@ -877,6 +879,56 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
         let _ = writeln!(w, "  {{% if printer.print_stats.state == \"printing\" %}}");
         let _ = writeln!(w, "    PAUSE");
         let _ = writeln!(w, "  {{% endif %}}");
+        let _ = writeln!(w);
+    }
+
+    if !setup.flame_pin.trim().is_empty() {
+        let _ = writeln!(
+            w,
+            "# A flame sensor: fire turns the laser off and pauses the job."
+        );
+        let _ = writeln!(w, "[gcode_button openlaser_flame]");
+        let _ = writeln!(w, "pin: {}", pin(&setup.flame_pin));
+        let _ = writeln!(w, "press_gcode:");
+        let _ = writeln!(w, "  _OPENLASER_ALARM REASON=\"flame sensor\"");
+        let _ = writeln!(w);
+    }
+    let sensor = setup.watch_sensor.trim();
+    if !sensor.is_empty() && setup.watch_max_c > 0.0 {
+        let _ = writeln!(
+            w,
+            "# Watches {sensor} once a second while a job runs: above {:.0} °C the laser goes off and the job pauses.",
+            setup.watch_max_c
+        );
+        let _ = writeln!(w, "[delayed_gcode _openlaser_watch]");
+        let _ = writeln!(w, "initial_duration: 5");
+        let _ = writeln!(w, "gcode:");
+        let _ = writeln!(
+            w,
+            "  {{% set t = printer[\"{sensor}\"].temperature|float %}}"
+        );
+        let _ = writeln!(
+            w,
+            "  {{% if printer.print_stats.state == \"printing\" and t > {:.1} %}}",
+            setup.watch_max_c
+        );
+        let _ = writeln!(
+            w,
+            "    _OPENLASER_ALARM REASON=\"{sensor} at {{t|round(1)}} C\""
+        );
+        let _ = writeln!(w, "  {{% endif %}}");
+        let _ = writeln!(w, "  UPDATE_DELAYED_GCODE ID=_openlaser_watch DURATION=1");
+        let _ = writeln!(w);
+    }
+    if !setup.flame_pin.trim().is_empty() || (!sensor.is_empty() && setup.watch_max_c > 0.0) {
+        let _ = writeln!(w, "[gcode_macro _OPENLASER_ALARM]");
+        let _ = writeln!(w, "description: OpenLaser: a safety sensor tripped");
+        let _ = writeln!(w, "gcode:");
+        let _ = writeln!(w, "  _OPENLASER_SAFE_OFF");
+        let _ = writeln!(w, "  {{% if printer.print_stats.state == \"printing\" %}}");
+        let _ = writeln!(w, "    PAUSE");
+        let _ = writeln!(w, "  {{% endif %}}");
+        let _ = writeln!(w, "  RESPOND TYPE=error MSG=\"OpenLaser safety stop: {{params.REASON|default('sensor')}}. Laser off.\"");
         let _ = writeln!(w);
     }
 

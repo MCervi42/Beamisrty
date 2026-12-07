@@ -133,6 +133,9 @@ impl Tab {
                 "macro", "gcode", "g-code", "button", "variable", "start", "end",
             ],
             Tab::Jobs => &[
+                "history",
+                "log",
+                "hours",
                 "checklist",
                 "confirm",
                 "jog",
@@ -807,6 +810,26 @@ fn machine(app: &mut App, ui: &mut Ui) {
             |ui| ui.add(DragValue::new(&mut p.pointer_power_pct).range(0.0..=5.0).speed(0.05).suffix(" %")),
             t("Framing with the laser on at this power makes the path visible. 0 = laser off. Diode lasers show a dot at about 0.5–2 %."),
         );
+        row(
+            ui,
+            t("Laser offset"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("X");
+                    ui.add(DragValue::new(&mut p.laser_offset_mm[0]).range(-200.0..=200.0).speed(0.05).suffix(" mm"));
+                    ui.label("Y");
+                    ui.add(DragValue::new(&mut p.laser_offset_mm[1]).range(-200.0..=200.0).speed(0.05).suffix(" mm"))
+                })
+                .inner
+            },
+            t("Where the beam lands compared with the position the machine reports. Measure it with Tools › Laser offset calibration."),
+        );
+        row(
+            ui,
+            t("Camera"),
+            |ui| ui.add(egui::TextEdit::singleline(&mut p.camera_url).hint_text(t("from the printer")).desired_width(260.0)),
+            t("A camera picture address (JPEG snapshot). Leave empty to use the printer's camera (Moonraker)."),
+        );
     });
 
     ui.add_space(10.0);
@@ -1270,6 +1293,8 @@ fn jobs(app: &mut App, ui: &mut Ui) {
             t("Which point of the job goes at the chosen point."),
         );
     });
+    ui.add_space(14.0);
+    crate::history::section(app, ui);
 }
 
 fn about(app: &mut App, ui: &mut Ui) {

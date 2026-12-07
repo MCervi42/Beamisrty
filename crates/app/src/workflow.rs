@@ -566,6 +566,12 @@ fn run_panel(app: &mut App, ui: &mut Ui) {
         app.job_running = false;
         app.paused = false;
     }
+    if crate::webcam::available(app) && app.is_connected() {
+        ui.add_space(12.0);
+        theme::section_label(ui, tr("Camera"));
+        let w = ui.available_width();
+        crate::webcam::show(app, ui, w);
+    }
     if app.job_done {
         ui.add_space(12.0);
         ui.horizontal(|ui| {

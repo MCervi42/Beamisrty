@@ -9,9 +9,12 @@ use serde::{Deserialize, Serialize};
 use slotmap::{new_key_type, SlotMap};
 
 pub mod devices;
+pub mod export;
 pub mod font;
+pub mod geom;
 pub mod image;
 mod machine;
+pub mod make;
 pub mod materials;
 pub mod placement;
 pub mod testgen;
@@ -129,6 +132,54 @@ pub struct Layer {
     /// How Fill layers are filled.
     #[serde(default)]
     pub fill: FillSettings,
+    /// Kerf, order, tabs, lead-in and air for Line layers.
+    #[serde(default)]
+    pub cut: CutOptions,
+}
+
+/// Air assist for one layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum AirMode {
+    /// Whatever the machine does for the whole job.
+    #[default]
+    Machine,
+    On,
+    Off,
+}
+
+/// Cutting options for Line layers.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CutOptions {
+    /// Beam width, mm. Closed outlines move out by half of it (holes move
+    /// in), so parts come out the size they were drawn. 0 = off.
+    pub kerf_mm: f64,
+    /// Cut shapes that sit inside others first (holes before the outline
+    /// around them), so parts don't shift once they're free.
+    pub inside_first: bool,
+    /// Small uncut bridges per outer outline, so parts stay in the sheet.
+    pub tabs: u32,
+    pub tab_width_mm: f64,
+    /// Start this far away, on the waste side, so the start mark isn't on
+    /// the part. 0 = off.
+    pub lead_in_mm: f64,
+    /// Keep cutting this far past the start, to be sure the cut closes.
+    pub overcut_mm: f64,
+    pub air: AirMode,
+}
+
+impl Default for CutOptions {
+    fn default() -> Self {
+        Self {
+            kerf_mm: 0.0,
+            inside_first: true,
+            tabs: 0,
+            tab_width_mm: 0.5,
+            lead_in_mm: 0.0,
+            overcut_mm: 0.0,
+            air: AirMode::Machine,
+        }
+    }
 }
 
 /// Which shapes are filled together.
@@ -180,6 +231,7 @@ impl Layer {
             enabled: true,
             image: ImageSettings::default(),
             fill: FillSettings::default(),
+            cut: CutOptions::default(),
         }
     }
 }
@@ -240,6 +292,18 @@ pub struct Document {
     /// Run order of layers, first to last.
     layer_order: Vec<LayerId>,
     shapes: SlotMap<ShapeId, Shape>,
+    /// Guide lines for lining things up (not burned).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guides: Vec<Guide>,
+}
+
+/// A guide line across the bed: vertical at `x`, or horizontal at `y`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Guide {
+    /// A vertical line at this X, mm.
+    X(f64),
+    /// A horizontal line at this Y, mm.
+    Y(f64),
 }
 
 impl Document {
@@ -391,6 +455,21 @@ impl Document {
 
     pub fn shape(&self, id: ShapeId) -> Option<&Shape> {
         self.shapes.get(id)
+    }
+
+    pub fn shape_mut(&mut self, id: ShapeId) -> Option<&mut Shape> {
+        self.shapes.get_mut(id)
+    }
+
+    /// Replaces a shape's outline. Text becomes a plain path (its outline
+    /// no longer matches the text).
+    pub fn set_path(&mut self, id: ShapeId, path: BezPath) {
+        if let Some(s) = self.shapes.get_mut(id) {
+            if s.image.is_none() {
+                s.path = path;
+                s.text = None;
+            }
+        }
     }
 
     pub fn remove_shape(&mut self, id: ShapeId) -> Option<Shape> {

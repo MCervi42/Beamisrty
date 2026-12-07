@@ -10,6 +10,8 @@ publish = false
 [dependencies]
 skrifa.workspace = true
 kurbo.workspace = true
+i_overlay.workspace = true
+qrcodegen.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 slotmap.workspace = true

@@ -26,6 +26,8 @@ pub enum Tool {
     Rect,
     Ellipse,
     Text,
+    /// Edit the points of a shape.
+    Node,
 }
 
 /// The steps of a job, left to right in the phase bar. Users can jump to
@@ -109,6 +111,10 @@ pub struct Settings {
     pub check_updates: bool,
     /// Offer test versions (pre-releases) too.
     pub update_prereleases: bool,
+    /// What dragged things snap to.
+    pub snap: crate::snap::SnapSettings,
+    /// Jobs run, newest first.
+    pub history: Vec<crate::history::JobRecord>,
 }
 
 impl Default for Settings {
@@ -128,6 +134,8 @@ impl Default for Settings {
             language: Default::default(),
             check_updates: true,
             update_prereleases: true,
+            snap: Default::default(),
+            history: Vec::new(),
         }
     }
 }
@@ -143,6 +151,16 @@ impl Settings {
 
     pub fn has_machine(&self) -> bool {
         !self.profiles.is_empty()
+    }
+
+    /// The machine in use, to change. Adds a default one if there's none.
+    pub fn profile_mut(&mut self) -> &mut MachineProfile {
+        if self.profiles.is_empty() {
+            self.profiles.push(MachineProfile::default());
+            self.active_profile = 0;
+        }
+        let i = self.active_profile.min(self.profiles.len() - 1);
+        &mut self.profiles[i]
     }
 }
 
@@ -229,6 +247,8 @@ pub struct App {
     planned: Option<Planned>,
     /// A toolpath being built in the background: (document revision, result).
     plan_task: Option<(u64, std::sync::mpsc::Receiver<Planned>)>,
+    /// Arrange dialogs (offset, array, trace).
+    pub edit: crate::edit::EditState,
     pub issues_cache: Option<(crate::issues::CacheKey, Vec<crate::issues::Issue>)>,
     /// The issues list on the canvas is open.
     pub issues_open: bool,
@@ -257,6 +277,14 @@ pub struct App {
     pub settings_tab: crate::settings::Tab,
     pub pcb: Option<crate::pcb_dialog::PcbDialog>,
     pub tools: Option<crate::tools::ToolDialog>,
+    /// The Make window.
+    pub make: Option<crate::make_ui::MakeDialog>,
+    pub offset_cal: Option<crate::calibrate::OffsetCal>,
+    /// The "Save as template" name being typed.
+    pub template_name: Option<String>,
+    pub camera: crate::webcam::Camera,
+    /// The job being recorded for the history.
+    pub history_open: Option<crate::history::JobRecord>,
     /// Macros reported by the printer (Klipper).
     pub printer_macros: Vec<String>,
     /// A swappable-head mode switch in progress.
@@ -331,6 +359,12 @@ impl App {
             preview_progress: 1.0,
             planned: None,
             plan_task: None,
+            edit: Default::default(),
+            make: None,
+            offset_cal: None,
+            template_name: None,
+            camera: Default::default(),
+            history_open: None,
             issues_cache: None,
             issues_open: false,
             splash: None,
@@ -572,16 +606,23 @@ impl App {
         if !self.is_connected() || self.job_running {
             return self.error(tr("Connect to the machine first."));
         }
-        let f = self.settings.profile().travel_speed_mm_min;
+        let prof = self.settings.profile();
+        let f = prof.travel_speed_mm_min;
+        let [ox, oy] = prof.laser_offset_mm;
         self.machine.send(Command::RunLines(format!(
             "G90\nG0 X{:.3} Y{:.3} F{:.0}",
-            p.x, p.y, f
+            p.x - ox,
+            p.y - oy,
+            f
         )));
     }
 
-    /// The laser's current X/Y, if known.
+    /// Where the beam is now (machine position plus the laser offset).
     pub fn laser_xy(&self) -> Option<Point> {
-        self.status.position.map(|[x, y, _]| Point::new(x, y))
+        let [ox, oy] = self.settings.profile().laser_offset_mm;
+        self.status
+            .position
+            .map(|[x, y, _]| Point::new(x + ox, y + oy))
     }
 
     pub fn bounds_problem(&self) -> Option<String> {
@@ -833,6 +874,7 @@ impl App {
                             enabled: true,
                             image: Default::default(),
                             fill: Default::default(),
+                            cut: Default::default(),
                         });
                         let _ = doc.add_image(layer, kurbo::Rect::new(0.0, 0.0, w, h), img);
                         Ok(doc)
@@ -1284,11 +1326,12 @@ impl App {
                     k(Key::ArrowUp),
                     k(Key::ArrowDown),
                     k(Key::T),
+                    k(Key::N),
                 ],
                 i.modifiers.shift,
             )
         });
-        let [v, r, e, p, f, del, esc, left, right, up, down, t_key] = keys;
+        let [v, r, e, p, f, del, esc, left, right, up, down, t_key, n_key] = keys;
         if v {
             self.tool = Tool::Select;
         }
@@ -1301,6 +1344,11 @@ impl App {
         if t_key {
             self.tool = Tool::Text;
         }
+        if n_key {
+            self.tool = Tool::Node;
+            self.canvas.nodes.shape = self.selection.first().copied();
+            self.canvas.nodes.selected.clear();
+        }
         if p {
             self.preview = !self.preview;
         }
@@ -1308,11 +1356,16 @@ impl App {
             self.canvas.fit_requested = true;
         }
         if del {
-            self.delete_selection();
+            if self.tool == Tool::Node {
+                crate::nodes::act(self, crate::nodes::NodeAction::Delete);
+            } else {
+                self.delete_selection();
+            }
         }
         if esc {
             self.selection.clear();
             self.tool = Tool::Select;
+            self.canvas.nodes = Default::default();
         }
         let step = if shift { 10.0 } else { 1.0 };
         let (dx, dy) = (
@@ -1525,6 +1578,11 @@ impl eframe::App for App {
         crate::tools::window(self, &ctx);
         crate::controls::head_confirm_dialog(self, &ctx);
         crate::materials_ui::editor_window(self, &ctx);
+        crate::edit::windows(self, &ctx);
+        crate::make_ui::window(self, &ctx);
+        crate::calibrate::window(self, &ctx);
+        crate::templates::window(self, &ctx);
+        crate::history::track(self);
         if let Some(splash) = &mut self.splash {
             if !crate::splash::show(splash, &ctx) {
                 self.splash = None;

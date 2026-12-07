@@ -693,3 +693,247 @@ click to skip	点击跳过
 {} shapes are outside the work area	{} 个图形超出工作区域
 {} shapes are smaller than 0.2 mm	{} 个图形小于 0.2 毫米
 {} shapes lie exactly on top of each other	{} 个图形完全重叠
+
+# Design tools, cutting options, Make, Klipper safety, history, export
+A box with interlocking fingers, laid out flat. Set the kerf (from the kerf test) so the joints are snug.	带指接榫的盒子，平铺排列。设置切缝宽度（来自切缝测试），使接缝紧密。
+A camera picture address (JPEG snapshot). Leave empty to use the printer's camera (Moonraker).	摄像头图片地址（JPEG 快照）。留空则使用打印机的摄像头（Moonraker）。
+A flame (IR) sensor module. Klipper turns the laser off and pauses the job by itself, even if OpenLaser has lost the connection.	火焰（红外）传感器模块。即使 OpenLaser 断开连接，Klipper 也会自行关闭激光并暂停作业。
+A temperature sensor in the enclosure. Above the limit, Klipper turns the laser off and pauses.	机箱内的温度传感器。超过上限时，Klipper 关闭激光并暂停。
+Add outlines	添加轮廓
+After the number	号码之后
+Air assist	气辅
+Align bottom	底部对齐
+Align centres horizontally	水平居中对齐
+Align centres vertically	垂直居中对齐
+Align left	左对齐
+Align right	右对齐
+Align top	顶部对齐
+An involute spur gear. Gears that mesh need the same module; their centres sit the sum of their pitch radii apart.	渐开线直齿轮。啮合的齿轮需要相同模数；中心距等于两者分度圆半径之和。
+Array	阵列
+Array…	阵列…
+As set	按设置
+Backlash	齿隙
+Barcode	条形码
+Barcode…	条形码…
+Before the number	号码之前
+Bore	中心孔
+Break here	在此断开
+Bridge	桥接
+Burn target	烧刻靶标
+Burn the target with the laser	用激光烧刻靶标
+Camera	摄像头
+Can't make this: check the text (barcodes take plain letters, numbers and symbols).	无法生成：请检查文本（条形码只接受普通字母、数字和符号）。
+Check the machine's scale and backlash: measure the square with calipers, and check the circle is round.	检查机器的比例和间隙：用卡尺测量正方形，并检查圆是否圆。
+Circle	圆形
+Clear guides	清除参考线
+Clear history	清除历史
+Click a shape to edit its points	点击图形以编辑其节点
+Close path	闭合路径
+Code 128, any plain text or number. Bars are engraved; the frame shows the quiet zone.	Code 128，任何普通文本或数字。条码被雕刻；边框显示静区。
+Column spacing	列间距
+Columns	列数
+Connecting to the camera…	正在连接摄像头…
+Copies	副本数
+Copy as CSV	复制为 CSV
+Corner radius	圆角半径
+Corners	拐角
+Couldn't ask the printer for its cameras	无法向打印机查询摄像头
+Couldn't find a folder for templates.	找不到模板文件夹。
+Couldn't open the template	无法打开模板
+Couldn't save the template	无法保存模板
+Curve	曲线
+Cut it, then enter the width of all {} pieces pushed together	切割后，输入 {} 块并拢后的总宽度
+Cut length	切割长度
+Cut off	切角
+Cut the strip, push the pieces together and measure them. OpenLaser works out the kerf.	切割条带，将各块并拢后测量。OpenLaser 会算出切缝宽度。
+Cuts shapes that sit inside others first, so a part doesn't move once it's cut free.	先切割位于其他图形内部的图形，以免零件切下后移动。
+Delete this template	删除此模板
+Depth	深度
+Diameter	直径
+Digits	位数
+Distance	距离
+Distribute horizontally	水平均匀分布
+Distribute vertically	垂直均匀分布
+Drag from the rulers to add guides; drag a guide off the bed to remove it.	从标尺拖出以添加参考线；将参考线拖出工作台即可删除。
+Draws a new outline at a set distance from the selected shapes. Holes move the other way.	在距所选图形指定距离处绘制新轮廓。孔洞向相反方向偏移。
+Engrave the light squares (dark materials)	雕刻浅色方块（深色材料）
+Engraved as a fill. Keep modules at least 0.5 mm, and test-scan before cutting many.	以填充方式雕刻。模块至少 0.5 毫米，批量制作前先测试扫描。
+Error correction	纠错级别
+Example	示例
+Exclude overlaps	排除重叠
+Export DXF…	导出 DXF…
+Export SVG…	导出 SVG…
+Find the nozzle mark on the scales: how far right (or left, minus) and up (or down, minus) of the cross's centre is it?	在刻度上找到喷嘴标记：它在十字中心右侧（左侧为负）和上方（下方为负）多远？
+Finger width	指接宽度
+Finger-joint box	指接盒
+Finger-joint box…	指接盒…
+Finished	已完成
+First number	起始号码
+Fit the laser head and burn the target at the same point. It's a cross with millimetre scales; keep the mark visible (low power on tape is enough).	装上激光头，在同一点烧刻靶标。靶标是带毫米刻度的十字；保持标记可见（在胶带上用低功率即可）。
+Flame sensor pin	火焰传感器引脚
+Gap across	横向间距
+Gap between parts	零件间距
+Gap down	纵向间距
+Gear	齿轮
+Gear…	齿轮…
+Give the template a name.	请为模板命名。
+Higher survives more damage but needs more modules	级别越高越耐损坏，但需要更多模块
+History copied.	历史已复制。
+Hold Alt while dragging to place freely.	拖动时按住 Alt 可自由放置。
+Holes before outlines	先切孔再切外轮廓
+How many	数量
+Ignore specks under	忽略小于此面积的杂点
+Inner diameter	内径
+Inside	内部
+Intersect	相交
+Into the marked material area	放入已标记的材料区域
+Inward	向内
+Job history	作业历史
+Jobs you run appear here.	运行过的作业会显示在这里。
+Jobs, framing and moves then send the machine to where the beam lands where you drew. With a toolchanger that already has tool offsets set in Klipper, leave this at 0.	之后作业、取框和移动都会让光束落在你绘制的位置。如果换刀器已在 Klipper 中设置了工具偏移，请保持为 0。
+Keep cutting this far past the start, so the cut is sure to close. Not used with tabs.	越过起点继续切割此距离，确保切口闭合。使用连接点时不适用。
+Keep the original shapes	保留原图形
+Kerf	切缝
+Kerf test	切缝测试
+Kerf test…	切缝测试…
+Kerf {} mm set on all Line layers.	已为所有线条图层设置切缝 {} 毫米。
+Laser offset	激光偏移
+Laser offset calibration…	激光偏移校准…
+Laser offset saved.	激光偏移已保存。
+Laser offset: X {} mm, Y {} mm	激光偏移：X {} 毫米，Y {} 毫米
+Lead-in	引入线
+Leave air assist as the machine's job settings have it.	气辅保持机器作业设置中的状态。
+Lid	盖子
+Living hinge	活动铰链
+Living hinge…	活动铰链…
+Make	制作
+Make copies	生成副本
+Mark	标记
+Mark at X	标记位置 X
+Mark the material in Prepare (right-click the canvas) to nest into it	在“准备”步骤中标记材料（右键点击画布），即可排版到其中
+Mark the point with the print head	用打印头标记该点
+Measured total	测量总宽
+Module	模数
+Move there	移动到该处
+Narrowest bar	最窄条宽
+Narrowest slot	最窄槽
+Nest	排版
+Nest parts	零件排版
+Nest parts…	零件排版…
+New from template	从模板新建
+New project from "{}".	已从“{}”新建项目。
+No templates yet: use File › Save as template.	还没有模板：使用 文件 › 另存为模板。
+None	无
+Nothing to export: the design is empty.	没有可导出的内容：设计为空。
+Nothing was left: the shapes don't overlap that way.	没有剩余部分：图形并未这样重叠。
+Now: X {} mm, Y {} mm	当前：X {} 毫米，Y {} 毫米
+Numbered labels in a grid: tags, keyrings, batches.	按网格排列的编号标签：吊牌、钥匙扣、批次。
+Off for engraving: less dust blown into the surface.	雕刻时关闭：减少吹入表面的灰尘。
+Offset	偏移
+Offset…	偏移…
+One shape lines up with the bed; several line up with each other.	单个图形相对工作台对齐；多个图形相互对齐。
+Outer diameter	外径
+Outlines added on the current colour's layer. The picture is still there; delete it if you don't need it.	轮廓已添加到当前颜色的图层。原图仍在；如不需要可删除。
+Outside	外部
+Outward	向外
+Overcut	过切
+Packs the selected parts (or all of them) close together to save material. Holes and engraving inside a part move with it.	将所选零件（或全部）紧密排列以节省材料。零件内部的孔和雕刻会随之移动。
+Parts may turn 90°	零件可旋转 90°
+Paste into a spreadsheet	粘贴到电子表格
+Piece width	每块宽度
+Pieces	块数
+Pitch Ø {} mm, outside Ø {} mm	分度圆 Ø {} 毫米，外径 Ø {} 毫米
+Points	角数
+Polygon	多边形
+Press-fit comb	压配梳
+Press-fit comb…	压配梳…
+Pressure angle	压力角
+QR code	二维码
+QR code…	二维码…
+Quiet zone	静区
+Radius	半径
+Read where the mark is	读取标记位置
+Red: cut · Blue: score · Black: engrave	红：切割 · 蓝：划线 · 黑：雕刻
+Reset to 0	重置为 0
+Round	圆角
+Rounded rectangle	圆角矩形
+Rounded rectangles, polygons and stars.	圆角矩形、多边形和星形。
+Row spacing	行间距
+Rows	行数
+Save as template	另存为模板
+Save as template…	另存为模板…
+Save offset	保存偏移
+Save template	保存模板
+Saved as template "{}".	已保存为模板“{}”。
+Saved as {}.	已保存为 {}。
+Saved. {} images were left out: only vectors are exported.	已保存。省略了 {} 张图片：只导出矢量。
+Saves the layers, their settings, the material and any shapes, to start new projects from.	保存图层、图层参数、材料和图形，用于新建项目。
+Scale ruler	比例尺
+Scale ruler…	比例尺…
+Score panel names	划出面板名称
+Score the hinge area	划出铰链区域
+Select one or more shapes (not images) first.	请先选择一个或多个图形（非图片）。
+Select three or more shapes to distribute.	请选择三个或更多图形进行分布。
+Select two or more shapes (not images) first.	请先选择两个或更多图形（非图片）。
+Serial numbers	序列号
+Serial numbers…	序列号…
+Shape	图形
+Shapes	形状
+Shapes…	形状…
+Sharp	尖角
+Sides	边数
+Simplify	简化
+Size	尺寸
+Sizes are	尺寸为
+Slots of rising width. Push a scrap of the material into each: the snug one is the joint width to aim for.	宽度递增的槽。把材料边角料插入各槽：紧配的那个就是目标接缝宽度。
+Small uncut bridges on each part's outline, so parts stay in the sheet. 0 = none.	每个零件轮廓上留下的小段未切连接，使零件留在板材中。0 = 无。
+Smooth curves	平滑曲线
+Snap to grid	吸附到网格
+Snap to guides	吸附到参考线
+Snap to shapes and bed	吸附到图形和工作台
+Spread over	分布角度
+Staggered cuts that let plywood or acrylic bend. Closer lines bend tighter but are weaker.	交错切口让胶合板或亚克力可弯曲。线越密弯得越紧，但强度越低。
+Star	星形
+Start the cut this far away on the waste side, so the start mark isn't on the part. 0 = off.	从废料一侧此距离处开始切割，使起点痕迹不留在零件上。0 = 关闭。
+Started (UTC)	开始时间（UTC）
+Stopped	已停止
+Straight	直线
+Subtract	减去
+Tabs	连接点
+Teeth	齿数
+Temperature limit	温度上限
+Template "{}" deleted.	模板“{}”已删除。
+Test pieces	测试件
+Text height	文字高度
+Text or link	文本或链接
+Text under the bars	条码下方文字
+The circle's centre is below the selection, by the radius.	圆心位于所选对象下方一个半径处。
+The printer has no camera set up (Mainsail/Fluidd › Settings › Webcams).	打印机未设置摄像头（Mainsail/Fluidd › 设置 › 网络摄像头）。
+The text is now a path, so its points can be edited.	文字已转为路径，可以编辑其节点。
+Time	时长
+Trace image	描摹图片
+Trace image…	描摹图片…
+Trace the light parts instead	改为描摹浅色部分
+Turn each copy to face the centre	每个副本朝向圆心旋转
+Turns the dark parts of the picture into outlines you can cut, score or fill.	将图片的深色部分转为可切割、划线或填充的轮廓。
+Use the text tool's font (otherwise the fast single-line font)	使用文字工具的字体（否则使用快速单线字体）
+Use {} mm as kerf on all Line layers	将 {} 毫米设为所有线条图层的切缝
+Weld (union)	焊接（合并）
+Where the beam lands compared with the position the machine reports. Measure it with Tools › Laser offset calibration.	光束落点相对于机器报告位置的偏差。用 工具 › 激光偏移校准 测量。
+Widest slot	最宽槽
+Width	宽度
+Width of each tab	每个连接点的宽度
+Width the beam burns away. Outlines move out and holes move in by half of it, so parts come out the size you drew. Measure it with Make › Kerf test. 0 = off.	光束烧掉的宽度。外轮廓向外、孔向内各偏移一半，使零件尺寸与绘制一致。用 制作 › 切缝测试 测量。0 = 关闭。
+With the print head fitted, move to the point. Lower the nozzle onto masking tape (or push a pin through paper) to leave a small mark.	装着打印头时移动到该点。把喷嘴压在美纹纸上（或用大头针扎穿纸）留下一个小标记。
+e.g. Coasters 3 mm birch	例如：杯垫 3 毫米桦木
+from the printer	来自打印机
+laser time on {} · {} jobs finished	{} 的激光时间 · 已完成 {} 个作业
+optional, e.g. ^!PG12	可选，例如 ^!PG12
+{} copies in all	共 {} 个
+{} done.	{} 完成。
+{} outlines	{} 个轮廓
+{} parts didn't fit and stayed where they were.	{} 个零件放不下，保持原位。
+{} parts nested.	已排版 {} 个零件。
+{} points selected	已选 {} 个节点
+{} shapes were too small to shrink that far.	{} 个图形太小，无法收缩这么多。
+Edit points (N): drag points and handles, double-click a line to add a point	编辑节点 (N)：拖动节点和控制柄，双击线段添加节点

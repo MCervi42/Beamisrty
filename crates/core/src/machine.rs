@@ -64,6 +64,12 @@ pub struct MachineProfile {
     /// Laser power for a visible "pointer" while framing, %. 0 = frame with
     /// the laser off. Diode lasers usually show a dot at 0.5–2 %.
     pub pointer_power_pct: f64,
+    /// Where the beam lands relative to the position the machine reports,
+    /// mm (X, Y). For heads swapped onto a printer: the laser is rarely
+    /// exactly where the nozzle was. Found with Tools › Laser offset.
+    pub laser_offset_mm: [f64; 2],
+    /// A camera picture address (JPEG snapshot), if not the printer's own.
+    pub camera_url: String,
 }
 
 impl MachineProfile {
@@ -81,6 +87,24 @@ impl MachineProfile {
 
     /// G-code that runs automatically at the start (`start = true`) or end of a job:
     /// devices marked "during job" and macros with a matching trigger.
+    /// Commands that switch air assist on or off: the Klipper air pin and
+    /// any air-assist devices.
+    pub fn air_lines(&self, on: bool) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(k) = &self.klipper {
+            if !k.air_assist_pin.trim().is_empty() && self.firmware == Firmware::Klipper {
+                out.push(format!("SET_PIN PIN=openlaser_air VALUE={}", u8::from(on)));
+            }
+        }
+        out.extend(
+            self.devices
+                .iter()
+                .filter(|d| d.kind == crate::devices::DeviceKind::AirAssist)
+                .map(|d| d.command(if on { d.job_level.max(0.01) } else { 0.0 })),
+        );
+        out
+    }
+
     pub fn job_hooks(&self, start: bool, thickness_mm: f64) -> Vec<String> {
         let vars = self.macro_vars(thickness_mm);
         let mut out: Vec<String> = self
@@ -142,6 +166,15 @@ pub struct KlipperSetup {
     /// Print-head sections turned off in laser mode (worked out by the setup
     /// assistant in printer mode), e.g. `extruder`, `heater_fan hotend_fan`.
     pub head_sections: Vec<String>,
+    /// Optional flame (fire) sensor input. When it triggers, Klipper turns
+    /// the laser off and pauses the job by itself. Empty for none.
+    pub flame_pin: String,
+    /// Klipper temperature sensor watched during jobs, e.g.
+    /// `temperature_sensor chamber`. Empty for none.
+    pub watch_sensor: String,
+    /// Above this temperature (°C) Klipper turns the laser off and pauses.
+    /// 0 = off.
+    pub watch_max_c: f64,
 }
 
 /// How Klipper drives the laser's PWM pin.
@@ -182,6 +215,9 @@ impl Default for KlipperSetup {
             power_delay_s: 1.0,
             shared_pins: false,
             head_sections: Vec::new(),
+            flame_pin: String::new(),
+            watch_sensor: String::new(),
+            watch_max_c: 0.0,
         }
     }
 }
@@ -206,6 +242,8 @@ impl Default for MachineProfile {
             macros: Vec::new(),
             saved_points: Vec::new(),
             pointer_power_pct: 0.0,
+            laser_offset_mm: [0.0, 0.0],
+            camera_url: String::new(),
         }
     }
 }

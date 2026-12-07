@@ -345,6 +345,74 @@ pub fn classify_objects(objects: &[String]) -> (Vec<String>, Vec<String>) {
     (sensors, macros)
 }
 
+/// A camera the printer knows about.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Webcam {
+    pub name: String,
+    /// Full address of a single JPEG picture.
+    pub snapshot_url: String,
+}
+
+/// A webcam address as the printer gives it (often relative, served by the
+/// printer's web server) made absolute.
+pub fn resolve_webcam_url(printer: &str, url: &str) -> Option<String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return None;
+    }
+    if url.starts_with("http://") || url.starts_with("https://") {
+        return Some(url.to_string());
+    }
+    let base = normalize_url(printer).ok()?;
+    let (scheme, rest) = base.split_once("://")?;
+    let host = rest.split('/').next().unwrap_or(rest);
+    // Moonraker's own port (7125) doesn't serve the camera; the web server does.
+    let host = host.strip_suffix(":7125").unwrap_or(host);
+    let path = if url.starts_with('/') {
+        url.to_string()
+    } else {
+        format!("/{url}")
+    };
+    Some(format!("{scheme}://{host}{path}"))
+}
+
+/// The printer's cameras (Moonraker's webcam list).
+pub fn webcams(printer: &str) -> Result<Vec<Webcam>> {
+    let base = normalize_url(printer)?;
+    let agent = http_agent(Duration::from_secs(4));
+    let v: Value = agent
+        .get(&format!("{base}/server/webcams/list"))
+        .call()?
+        .body_mut()
+        .read_json()?;
+    Ok(v["result"]["webcams"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|w| w["enabled"].as_bool() != Some(false))
+                .filter_map(|w| {
+                    let snap = w["snapshot_url"].as_str().unwrap_or("");
+                    Some(Webcam {
+                        name: w["name"].as_str().unwrap_or("Camera").to_string(),
+                        snapshot_url: resolve_webcam_url(printer, snap)?,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// One picture from a camera, as JPEG (or whatever it serves).
+pub fn snapshot(url: &str) -> Result<Vec<u8>> {
+    let agent = http_agent(Duration::from_secs(4));
+    let mut resp = agent.get(url).call()?;
+    Ok(resp
+        .body_mut()
+        .with_config()
+        .limit(16 * 1024 * 1024)
+        .read_to_vec()?)
+}
+
 pub(crate) fn normalize_url(url: &str) -> Result<String> {
     let url = url.trim().trim_end_matches('/');
     if url.is_empty() {
@@ -388,6 +456,23 @@ fn fastrand_u64() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn webcam_urls_resolve() {
+        assert_eq!(
+            resolve_webcam_url("voron.local:7125", "/webcam/?action=snapshot").as_deref(),
+            Some("http://voron.local/webcam/?action=snapshot")
+        );
+        assert_eq!(
+            resolve_webcam_url("http://10.0.0.5", "webcam/snap").as_deref(),
+            Some("http://10.0.0.5/webcam/snap")
+        );
+        assert_eq!(
+            resolve_webcam_url("x", "http://cam/a.jpg").as_deref(),
+            Some("http://cam/a.jpg")
+        );
+        assert!(resolve_webcam_url("x", "").is_none());
+    }
 
     #[test]
     fn urls_get_a_scheme() {

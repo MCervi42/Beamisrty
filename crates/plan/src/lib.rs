@@ -5,7 +5,10 @@
 //! [`Toolpath`], so what the user previews is what the machine runs.
 
 use kurbo::{BezPath, PathEl, Point};
-use openlaser_core::{CutSettings, Document, FillGrouping, FillSettings, LayerMode};
+use openlaser_core::geom;
+use openlaser_core::{
+    AirMode, CutOptions, CutSettings, Document, FillGrouping, FillSettings, LayerMode,
+};
 use serde::Serialize;
 
 pub mod raster;
@@ -38,6 +41,9 @@ pub struct Toolpath {
     /// Which ops engrave which image, so the preview can show the picture
     /// instead of thousands of short lines.
     pub rasters: Vec<RasterSpan>,
+    /// Air assist switched on (true) or off before the op at this index.
+    #[serde(default)]
+    pub air: Vec<(usize, bool)>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -67,6 +73,7 @@ impl Default for PlanOptions {
 pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
     let mut ops = Vec::new();
     let mut rasters = Vec::new();
+    let mut air = Vec::new();
     let mut pos = Point::ORIGIN;
 
     for (id, layer) in doc.layers() {
@@ -93,6 +100,22 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
             speed_mm_min: settings.speed_mm_min,
             color: layer.color,
         };
+        match layer.cut.air {
+            AirMode::Machine => {}
+            AirMode::On => air.push((ops.len(), true)),
+            AirMode::Off => air.push((ops.len(), false)),
+        }
+        let cuts = if layer.mode == LayerMode::Line {
+            prepare_cuts(
+                doc.shapes_on(id)
+                    .filter(|s| s.image.is_none())
+                    .map(|s| &s.path),
+                &layer.cut,
+                opts.tolerance_mm,
+            )
+        } else {
+            Vec::new()
+        };
         for _ in 0..settings.passes {
             for (sid, img, rect) in &images {
                 let start = ops.len();
@@ -115,10 +138,8 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
             }
             match layer.mode {
                 LayerMode::Line => {
-                    for line in order_nearest(polylines.clone(), pos) {
-                        ops.push(Op::Travel { to: line.points[0] });
-                        ops.extend(line.points[1..].iter().map(|&p| cut(p)));
-                        pos = *line.points.last().expect("polylines have 2+ points");
+                    for c in order_cuts(cuts.clone(), pos, layer.cut.inside_first) {
+                        emit_cut(&c, &layer.cut, &cut, &mut ops, &mut pos);
                     }
                 }
                 LayerMode::Fill => {
@@ -168,7 +189,253 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
             }
         }
     }
-    Toolpath { ops, rasters }
+    Toolpath { ops, rasters, air }
+}
+
+/// One outline or line to cut, with how many closed outlines surround it.
+#[derive(Debug, Clone)]
+struct CutPath {
+    /// For closed outlines, the first point is not repeated at the end.
+    points: Vec<Point>,
+    closed: bool,
+    depth: usize,
+}
+
+/// Flattens the shapes of a Line layer, applies kerf compensation, and
+/// works out what lies inside what.
+fn prepare_cuts<'a>(
+    paths: impl Iterator<Item = &'a BezPath>,
+    o: &CutOptions,
+    tol: f64,
+) -> Vec<CutPath> {
+    let mut rings: Vec<Vec<Point>> = Vec::new();
+    let mut open: Vec<Vec<Point>> = Vec::new();
+    for path in paths {
+        let f = geom::flatten(path, tol);
+        rings.extend(f.closed);
+        open.extend(f.open);
+    }
+    let boxes: Vec<kurbo::Rect> = rings.iter().map(|r| bbox(r)).collect();
+    let depth_of = |p: Point, skip: Option<usize>, b: Option<kurbo::Rect>| {
+        rings
+            .iter()
+            .enumerate()
+            .filter(|(j, r)| {
+                Some(*j) != skip
+                    && b.is_none_or(|b| {
+                        boxes[*j].contains(Point::new(b.x0, b.y0))
+                            && boxes[*j].contains(Point::new(b.x1, b.y1))
+                    })
+                    && geom::point_in(r, p)
+            })
+            .count()
+    };
+    let mut out: Vec<CutPath> = Vec::new();
+    for (i, r) in rings.iter().enumerate() {
+        let depth = depth_of(r[0], Some(i), Some(boxes[i]));
+        if o.kerf_mm > 0.0 {
+            // Outlines of parts move out, holes move in: either way, away
+            // from the material that's kept.
+            let mut one = BezPath::new();
+            one.move_to(r[0]);
+            for p in &r[1..] {
+                one.line_to(*p);
+            }
+            one.close_path();
+            let d = if depth % 2 == 0 {
+                o.kerf_mm / 2.0
+            } else {
+                -o.kerf_mm / 2.0
+            };
+            match geom::offset(&one, d, geom::Corners::Round) {
+                Some(moved) => {
+                    for m in geom::flatten(&moved, tol).closed {
+                        out.push(CutPath {
+                            points: m,
+                            closed: true,
+                            depth,
+                        });
+                    }
+                    continue;
+                }
+                None if depth % 2 == 1 => continue, // a hole smaller than the beam
+                None => {}
+            }
+        }
+        out.push(CutPath {
+            points: r.clone(),
+            closed: true,
+            depth,
+        });
+    }
+    out.extend(open.into_iter().map(|l| CutPath {
+        depth: depth_of(l[0], None, None),
+        points: l,
+        closed: false,
+    }));
+    out
+}
+
+fn bbox(pts: &[Point]) -> kurbo::Rect {
+    pts.iter()
+        .fold(kurbo::Rect::from_points(pts[0], pts[0]), |b, p| {
+            b.union_pt(*p)
+        })
+}
+
+/// Inside-first (deepest first), nearest-neighbour within each level.
+/// Closed outlines start at their point nearest to the laser.
+fn order_cuts(cuts: Vec<CutPath>, mut pos: Point, inside_first: bool) -> Vec<CutPath> {
+    let max = if inside_first {
+        cuts.iter().map(|c| c.depth).max().unwrap_or(0)
+    } else {
+        0
+    };
+    let mut levels: Vec<Vec<CutPath>> = vec![Vec::new(); max + 1];
+    for c in cuts {
+        let d = if inside_first { c.depth } else { 0 };
+        levels[max - d].push(c);
+    }
+    let mut out = Vec::new();
+    for mut level in levels {
+        while !level.is_empty() {
+            let mut best = (0, 0usize, false, f64::INFINITY);
+            for (i, c) in level.iter().enumerate() {
+                if c.closed {
+                    for (k, p) in c.points.iter().enumerate() {
+                        let d = pos.distance(*p);
+                        if d < best.3 {
+                            best = (i, k, false, d);
+                        }
+                    }
+                } else {
+                    let (a, b) = (c.points[0], *c.points.last().expect("2+ points"));
+                    if pos.distance(a) < best.3 {
+                        best = (i, 0, false, pos.distance(a));
+                    }
+                    if pos.distance(b) < best.3 {
+                        best = (i, 0, true, pos.distance(b));
+                    }
+                }
+            }
+            let mut c = level.swap_remove(best.0);
+            if c.closed {
+                c.points.rotate_left(best.1);
+                pos = c.points[0];
+            } else {
+                if best.2 {
+                    c.points.reverse();
+                }
+                pos = *c.points.last().expect("2+ points");
+            }
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The point `s` mm along a polyline, and the index of the segment it's on.
+fn along(pts: &[Point], mut s: f64) -> (Point, usize) {
+    for i in 0..pts.len() - 1 {
+        let l = pts[i].distance(pts[i + 1]);
+        if s <= l {
+            let t = if l > 0.0 { s / l } else { 0.0 };
+            return (pts[i].lerp(pts[i + 1], t), i);
+        }
+        s -= l;
+    }
+    (*pts.last().expect("points"), pts.len() - 2)
+}
+
+/// The part of a polyline between `a` and `b` mm along it.
+fn span(pts: &[Point], a: f64, b: f64) -> Vec<Point> {
+    let (pa, ia) = along(pts, a);
+    let (pb, ib) = along(pts, b);
+    let mut out = vec![pa];
+    out.extend(pts[ia + 1..=ib].iter().copied());
+    out.push(pb);
+    out.dedup_by(|x, y| x.distance(*y) < 1e-9);
+    out
+}
+
+fn emit_cut(
+    c: &CutPath,
+    o: &CutOptions,
+    cut: &impl Fn(Point) -> Op,
+    ops: &mut Vec<Op>,
+    pos: &mut Point,
+) {
+    if !c.closed {
+        ops.push(Op::Travel { to: c.points[0] });
+        ops.extend(c.points[1..].iter().map(|&p| cut(p)));
+        *pos = *c.points.last().expect("2+ points");
+        return;
+    }
+    let mut ring = c.points.clone();
+    if o.lead_in_mm > 0.0 && ring.len() >= 2 {
+        // Start in the middle of the first side, away from corners.
+        let mid = ring[0].midpoint(ring[1]);
+        ring.insert(1, mid);
+        ring.rotate_left(1);
+    }
+    ring.push(ring[0]);
+    let perim: f64 = ring.windows(2).map(|w| w[0].distance(w[1])).sum();
+    // The waste side: outside a part's outline, inside a hole.
+    let lead_from = |at: Point, next: Point| -> Option<Point> {
+        if o.lead_in_mm <= 0.0 {
+            return None;
+        }
+        let d = (next - at).normalize();
+        if !d.is_finite() {
+            return None;
+        }
+        let mut n = kurbo::Vec2::new(-d.y, d.x);
+        let probe = at.midpoint(next) + n * 0.01;
+        let inside = geom::point_in(&c.points, probe);
+        let want_inside = c.depth % 2 == 1;
+        if inside != want_inside {
+            n = -n;
+        }
+        Some(at + n * o.lead_in_mm)
+    };
+    let tabs = if c.depth.is_multiple_of(2) { o.tabs } else { 0 };
+    let tab_w = o.tab_width_mm.max(0.0);
+    if tabs > 0 && tab_w > 0.0 && perim > tabs as f64 * tab_w * 2.0 {
+        // Cut between the tabs; tabs sit in the middle of equal stretches.
+        let step = perim / tabs as f64;
+        for k in 0..tabs {
+            let a = k as f64 * step + tab_w / 2.0;
+            let b = (k + 1) as f64 * step - tab_w / 2.0;
+            let piece = span(&ring, a, b);
+            if piece.len() < 2 {
+                continue;
+            }
+            match (k, lead_from(piece[0], piece[1])) {
+                (0, Some(l)) => {
+                    ops.push(Op::Travel { to: l });
+                    ops.push(cut(piece[0]));
+                }
+                _ => ops.push(Op::Travel { to: piece[0] }),
+            }
+            ops.extend(piece[1..].iter().map(|&p| cut(p)));
+            *pos = *piece.last().expect("2+ points");
+        }
+        return;
+    }
+    match lead_from(ring[0], ring[1]) {
+        Some(l) => {
+            ops.push(Op::Travel { to: l });
+            ops.push(cut(ring[0]));
+        }
+        None => ops.push(Op::Travel { to: ring[0] }),
+    }
+    ops.extend(ring[1..].iter().map(|&p| cut(p)));
+    *pos = ring[0];
+    if o.overcut_mm > 0.0 {
+        let extra = span(&ring, 0.0, o.overcut_mm.min(perim));
+        ops.extend(extra[1..].iter().map(|&p| cut(p)));
+        *pos = *extra.last().expect("2+ points");
+    }
 }
 
 /// Moves around a rectangle with the laser off, to show where a job will run.
@@ -287,6 +554,7 @@ pub fn translate(path: &Toolpath, by: kurbo::Vec2) -> Toolpath {
     Toolpath {
         ops,
         rasters: path.rasters.clone(),
+        air: path.air.clone(),
     }
 }
 
@@ -345,33 +613,6 @@ fn flatten(path: &BezPath, tolerance: f64) -> Vec<Polyline> {
     });
     finish(&mut current, false, &mut out);
     out
-}
-
-/// Greedy nearest-neighbour ordering. Open lines may be reversed.
-fn order_nearest(mut lines: Vec<Polyline>, mut pos: Point) -> Vec<Polyline> {
-    let mut ordered = Vec::with_capacity(lines.len());
-    while !lines.is_empty() {
-        let mut best = (0, false, f64::INFINITY);
-        for (i, l) in lines.iter().enumerate() {
-            let d_start = pos.distance(l.points[0]);
-            if d_start < best.2 {
-                best = (i, false, d_start);
-            }
-            if !l.closed {
-                let d_end = pos.distance(*l.points.last().expect("2+ points"));
-                if d_end < best.2 {
-                    best = (i, true, d_end);
-                }
-            }
-        }
-        let mut l = lines.swap_remove(best.0);
-        if best.1 {
-            l.points.reverse();
-        }
-        pos = *l.points.last().expect("2+ points");
-        ordered.push(l);
-    }
-    ordered
 }
 
 /// Groups closed outlines whose bounding boxes overlap, so a letter and its
@@ -821,5 +1062,136 @@ mod fill_regressions {
         let tp = plan(&doc, &PlanOptions::default());
         // 80 mm tall at 2 mm spacing: 40 lines, each a travel and a cut.
         assert_eq!(tp.ops.len(), 80);
+    }
+}
+
+#[cfg(test)]
+mod cut_options {
+    use super::*;
+    use kurbo::{Rect, Shape};
+    use openlaser_core::PALETTE;
+
+    /// A 40 mm square part with a 10 mm square hole.
+    fn part(o: CutOptions) -> Toolpath {
+        let mut doc = Document::new();
+        let l = doc.layer_for_color(PALETTE[0]);
+        doc.layer_mut(l).unwrap().cut = o;
+        doc.add_shape(l, Rect::new(0.0, 0.0, 40.0, 40.0).to_path(0.1))
+            .unwrap();
+        doc.add_shape(l, Rect::new(15.0, 15.0, 25.0, 25.0).to_path(0.1))
+            .unwrap();
+        plan(&doc, &PlanOptions::default())
+    }
+
+    fn cut_points(tp: &Toolpath) -> Vec<Point> {
+        tp.ops
+            .iter()
+            .filter(|o| matches!(o, Op::Cut { .. }))
+            .map(|o| o.to())
+            .collect()
+    }
+
+    #[test]
+    fn hole_is_cut_before_the_outline() {
+        let tp = part(CutOptions::default());
+        let first = cut_points(&tp)[0];
+        assert!(
+            (15.0..=25.0).contains(&first.x) && (15.0..=25.0).contains(&first.y),
+            "{first:?}"
+        );
+        let tp = part(CutOptions {
+            inside_first: false,
+            ..Default::default()
+        });
+        // Starting from 0,0 the outline is nearer, so it goes first.
+        let first = cut_points(&tp)[0];
+        assert!(!(15.0..=25.0).contains(&first.x) || !(15.0..=25.0).contains(&first.y));
+    }
+
+    #[test]
+    fn kerf_grows_parts_and_shrinks_holes() {
+        let tp = part(CutOptions {
+            kerf_mm: 0.2,
+            ..Default::default()
+        });
+        let pts = cut_points(&tp);
+        let max_x = pts.iter().map(|p| p.x).fold(f64::MIN, f64::max);
+        assert!((max_x - 40.1).abs() < 0.01, "{max_x}");
+        let hole_max = pts
+            .iter()
+            .filter(|p| p.x < 30.0 && p.y < 30.0 && p.x > 10.0 && p.y > 10.0)
+            .map(|p| p.x)
+            .fold(f64::MIN, f64::max);
+        assert!((hole_max - 24.9).abs() < 0.01, "{hole_max}");
+    }
+
+    #[test]
+    fn tabs_leave_gaps_on_outlines_only() {
+        let tp = part(CutOptions {
+            tabs: 4,
+            tab_width_mm: 2.0,
+            ..Default::default()
+        });
+        // Hole: 1 travel. Outline: 4 pieces, 4 travels.
+        let travels = tp
+            .ops
+            .iter()
+            .filter(|o| matches!(o, Op::Travel { .. }))
+            .count();
+        assert_eq!(travels, 5);
+        let cut_len: f64 = {
+            let mut pos = Point::ORIGIN;
+            let mut len = 0.0;
+            for o in &tp.ops {
+                if let Op::Cut { to, .. } = o {
+                    len += pos.distance(*to);
+                }
+                pos = o.to();
+            }
+            len
+        };
+        assert!((cut_len - (160.0 - 8.0 + 40.0)).abs() < 0.01, "{cut_len}");
+    }
+
+    #[test]
+    fn lead_in_starts_on_the_waste_side_and_overcut_goes_past() {
+        let tp = part(CutOptions {
+            lead_in_mm: 2.0,
+            overcut_mm: 1.0,
+            inside_first: true,
+            ..Default::default()
+        });
+        let travels: Vec<Point> = tp
+            .ops
+            .iter()
+            .filter_map(|o| match o {
+                Op::Travel { to } => Some(*to),
+                _ => None,
+            })
+            .collect();
+        // Hole first: the lead-in starts inside the hole.
+        let h = travels[0];
+        assert!(
+            h.x > 15.0 && h.x < 25.0 && h.y > 15.0 && h.y < 25.0,
+            "{h:?}"
+        );
+        // Outline: the lead-in starts outside the part.
+        let o = travels[1];
+        assert!(o.x < 0.0 || o.y < 0.0 || o.x > 40.0 || o.y > 40.0, "{o:?}");
+        let cuts = cut_points(&tp);
+        assert!(cuts.len() > 10);
+    }
+
+    #[test]
+    fn air_marks_follow_layers() {
+        let mut doc = Document::new();
+        let l = doc.layer_for_color(PALETTE[0]);
+        doc.layer_mut(l).unwrap().cut.air = AirMode::On;
+        doc.add_shape(l, Rect::new(0.0, 0.0, 5.0, 5.0).to_path(0.1))
+            .unwrap();
+        let tp = plan(&doc, &PlanOptions::default());
+        assert_eq!(tp.air, vec![(0, true)]);
+        let moved = translate(&tp, kurbo::Vec2::new(1.0, 1.0));
+        assert_eq!(moved.air, tp.air);
     }
 }
