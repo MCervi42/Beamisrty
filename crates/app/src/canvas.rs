@@ -115,6 +115,14 @@ pub struct CanvasState {
     initialized: bool,
     pub cursor_mm: Option<Point>,
     hovered: Option<ShapeId>,
+    /// Zoom to this area (mm) on the next frame.
+    pub fit_to: Option<kurbo::Rect>,
+}
+
+impl CanvasState {
+    pub fn hovered_shape(&self) -> Option<ShapeId> {
+        self.hovered
+    }
 }
 
 const HANDLE: f32 = 7.0;
@@ -129,6 +137,15 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         app.view.fit(r, app.fit_target());
         app.canvas.initialized = true;
         app.canvas.fit_requested = false;
+    }
+    if let Some(t) = app.canvas.fit_to.take() {
+        app.view.fit(r, t);
+    }
+    // The preview follows the real job while it runs.
+    if app.job_running && app.phase == crate::app::Phase::Run {
+        if let Some(pr) = app.status.progress {
+            app.preview_progress = pr as f32;
+        }
     }
 
     handle_zoom_and_scroll(app, ui, &resp);
@@ -165,8 +182,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         draw_selection(app, &painter, r);
         draw_drag_feedback(app, &painter, r, ui);
     }
-    draw_machine_head(app, &painter, r);
+    crate::hud::problems_on_bed(app, &painter, r);
+    draw_machine_head(app, ui, &painter, r);
     draw_notice(app, &painter, r);
+    crate::hud::status_pills(app, ui, r);
+    crate::hud::issues_chip(app, ui, r);
+    crate::hud::hover_card(app, ui, r);
 
     // Right-click menu: move the laser, place the job, mark the material.
     if placing {
@@ -482,46 +503,138 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
     let prof = app.settings.profile();
     let (w, h) = (prof.bed_width_mm, prof.bed_height_mm);
     let v = &app.view;
+    let look = theme::canvas_look();
     let bed = Rect::from_two_pos(
         v.to_screen(r, Point::new(0.0, 0.0)),
         v.to_screen(r, Point::new(w, h)),
     );
-    p.rect_filled(bed.expand(1.0), 2.0, Color32::from_black_alpha(90));
-    p.rect_filled(bed, 0.0, theme::bed());
+    // A soft shadow lifts the bed off the background.
+    p.add(
+        egui::epaint::Shadow {
+            offset: [0, 6],
+            blur: 28,
+            spread: 2,
+            color: Color32::from_black_alpha(if theme::is_dark() { 140 } else { 45 }),
+        }
+        .as_shape(bed, 3),
+    );
+    p.rect_filled(bed, 2.0, theme::bed());
+    let bp = p.with_clip_rect(bed.intersect(p.clip_rect()));
 
-    let (minor, major) = grid_step(v.zoom);
+    if look.bed == theme::BedStyle::Wood {
+        // Wavy grain, fixed to the bed so it moves with it.
+        let grain = Color32::from_rgba_unmultiplied(140, 98, 50, 34);
+        let mut y = 3.0;
+        let mut k = 0u32;
+        while y < h {
+            let seed = (k.wrapping_mul(2_654_435_761) >> 16) as f64 / 65_536.0;
+            let pts: Vec<Pos2> = (0..=48)
+                .map(|i| {
+                    let x = w * i as f64 / 48.0;
+                    let wob = (x / w * 7.0 + seed * 9.0).sin() * 1.6
+                        + (x / w * 23.0 + seed * 3.0).sin() * 0.5;
+                    v.to_screen(r, Point::new(x, y + wob))
+                })
+                .collect();
+            bp.add(Shape::line(pts, Stroke::new(1.0, grain)));
+            y += 4.0 + seed * 7.0;
+            k += 1;
+        }
+    }
+
+    let (mut minor, mut major) = grid_step(v.zoom);
+    if look.grid_mm > 0.0 {
+        minor = look.grid_mm;
+        major = if minor >= 10.0 {
+            minor * 5.0
+        } else {
+            minor * 10.0
+        };
+    }
     let lines = |step: f64, color: Color32| {
+        if step * (v.zoom as f64) < 4.0 {
+            return; // too dense to be useful
+        }
         let mut x = 0.0;
         while x <= w + 1e-9 {
             let a = v.to_screen(r, Point::new(x, 0.0));
             let b = v.to_screen(r, Point::new(x, h));
-            p.line_segment([a, b], Stroke::new(1.0, color));
+            bp.line_segment([a, b], Stroke::new(1.0, color));
             x += step;
         }
         let mut y = 0.0;
         while y <= h + 1e-9 {
             let a = v.to_screen(r, Point::new(0.0, y));
             let b = v.to_screen(r, Point::new(w, y));
-            p.line_segment([a, b], Stroke::new(1.0, color));
+            bp.line_segment([a, b], Stroke::new(1.0, color));
             y += step;
         }
     };
-    lines(minor, theme::grid_minor());
-    lines(major, theme::grid_major());
+    if look.grid {
+        lines(minor, theme::grid_minor());
+        lines(major, theme::grid_major());
+    }
     p.rect_stroke(
         bed,
-        0.0,
+        2.0,
         Stroke::new(1.0, theme::bed_border()),
         StrokeKind::Outside,
     );
 
-    // Axis labels along the bottom and left edges, outside the bed.
+    // Rulers along the bottom and left edges, outside the bed.
     let font = FontId::proportional(10.5);
-    let mut x = 0.0;
+    let tick = theme::muted().gamma_multiply(0.7);
+    if look.rulers {
+        let mut step = minor;
+        while step * (v.zoom as f64) < 5.0 {
+            step *= 2.0;
+        }
+        let mut x = 0.0;
+        let mut i = 0usize;
+        while x <= w + 1e-9 {
+            let s = v.to_screen(r, Point::new(x, 0.0));
+            let long = (x / major).fract().abs() < 1e-6 || (x / major).fract() > 1.0 - 1e-6;
+            let len = if long {
+                7.0
+            } else if i % 5 == 0 {
+                4.5
+            } else {
+                2.5
+            };
+            p.line_segment(
+                [s + vec2(0.0, 1.0), s + vec2(0.0, 1.0 + len)],
+                Stroke::new(1.0, tick),
+            );
+            x += step;
+            i += 1;
+        }
+        let mut y = 0.0;
+        i = 0;
+        while y <= h + 1e-9 {
+            let s = v.to_screen(r, Point::new(0.0, y));
+            let long = (y / major).fract().abs() < 1e-6 || (y / major).fract() > 1.0 - 1e-6;
+            let len = if long {
+                7.0
+            } else if i % 5 == 0 {
+                4.5
+            } else {
+                2.5
+            };
+            p.line_segment(
+                [s - vec2(1.0, 0.0), s - vec2(1.0 + len, 0.0)],
+                Stroke::new(1.0, tick),
+            );
+            y += step;
+            i += 1;
+        }
+    }
+    let gap = if look.rulers { 10.0 } else { 6.0 };
+    // 0 is labelled by the origin marker.
+    let mut x = if look.origin_marker { major } else { 0.0 };
     while x <= w + 1e-9 {
         let s = v.to_screen(r, Point::new(x, 0.0));
         p.text(
-            s + vec2(0.0, 6.0),
+            s + vec2(0.0, gap),
             Align2::CENTER_TOP,
             format!("{x:.0}"),
             font.clone(),
@@ -533,7 +646,7 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
     while y <= h + 1e-9 {
         let s = v.to_screen(r, Point::new(0.0, y));
         p.text(
-            s - vec2(6.0, 0.0),
+            s - vec2(gap, 0.0),
             Align2::RIGHT_CENTER,
             format!("{y:.0}"),
             font.clone(),
@@ -541,9 +654,53 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
         );
         y += major;
     }
-    // Origin marker.
+    // Bed size, top right.
+    p.text(
+        bed.right_top() + vec2(0.0, -6.0),
+        Align2::RIGHT_BOTTOM,
+        format!("{} · {w:.0} × {h:.0} mm", prof.name),
+        font.clone(),
+        theme::muted(),
+    );
+
+    // Where 0,0 is, and which way X and Y go.
     let o = v.to_screen(r, Point::ORIGIN);
-    p.circle_filled(o, 3.5, theme::accent());
+    if look.origin_marker {
+        let len = 34.0;
+        let arrow = |dir: Vec2, color: Color32, label: &str| {
+            let tip = o + dir * len;
+            let s = Stroke::new(2.0, color);
+            p.line_segment([o, tip], s);
+            let n = vec2(-dir.y, dir.x);
+            p.add(Shape::convex_polygon(
+                vec![tip + dir * 6.0, tip + n * 4.0, tip - n * 4.0],
+                color,
+                Stroke::NONE,
+            ));
+            p.text(
+                tip + dir * 12.0,
+                Align2::CENTER_CENTER,
+                label,
+                FontId::proportional(11.0),
+                color,
+            );
+        };
+        arrow(vec2(1.0, 0.0), theme::danger(), "X");
+        arrow(vec2(0.0, -1.0), theme::ok(), "Y");
+        if theme::glow_on() {
+            theme::glow(p, o, 14.0, theme::accent().gamma_multiply(0.5));
+        }
+        p.circle(o, 4.5, theme::accent(), Stroke::new(1.5, theme::bed()));
+        p.text(
+            o + vec2(-6.0, 6.0),
+            Align2::RIGHT_TOP,
+            "0,0",
+            FontId::proportional(10.5),
+            theme::accent(),
+        );
+    } else {
+        p.circle_filled(o, 3.5, theme::accent());
+    }
 }
 
 /// Screen-space polylines for a path, flattened to sub-pixel accuracy.
@@ -678,7 +835,7 @@ fn draw_shapes(app: &App, p: &Painter, r: Rect) {
         let Some(layer) = app.doc.layer(s.layer) else {
             continue;
         };
-        let mut color = theme::color32(layer.color);
+        let mut color = theme::on_bed(theme::color32(layer.color));
         if !layer.enabled {
             color = color.gamma_multiply(0.3);
         }
@@ -736,13 +893,43 @@ fn draw_selection(app: &App, p: &Painter, r: Rect) {
             StrokeKind::Middle,
         );
     }
-    // Size label under the selection.
+    // Dimension lines: width below, height to the right.
+    let col = theme::selection();
+    let s = Stroke::new(1.0, col.gamma_multiply(0.8));
+    let font = FontId::proportional(11.0);
+    let tag = |at: Pos2, align: Align2, text: String| {
+        let g = p.layout_no_wrap(text, font.clone(), theme::readable_on(col));
+        let tr = align.anchor_size(at, g.size() + vec2(10.0, 4.0));
+        p.rect_filled(tr, 4.0, col);
+        p.galley(tr.min + vec2(5.0, 2.0), g, theme::readable_on(col));
+    };
+    let y = rect.bottom() + 14.0;
+    p.line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], s);
+    for x in [rect.left(), rect.right()] {
+        p.line_segment([pos2(x, y - 4.0), pos2(x, y + 4.0)], s);
+    }
+    tag(
+        pos2(rect.center().x, y),
+        Align2::CENTER_CENTER,
+        format!("{:.1} mm", b.width()),
+    );
+    let x = rect.right() + 14.0;
+    p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], s);
+    for y in [rect.top(), rect.bottom()] {
+        p.line_segment([pos2(x - 4.0, y), pos2(x + 4.0, y)], s);
+    }
+    tag(
+        pos2(x, rect.center().y),
+        Align2::CENTER_CENTER,
+        format!("{:.1} mm", b.height()),
+    );
+    // Position of the bottom-left corner.
     p.text(
-        rect.center_bottom() + vec2(0.0, 8.0),
-        Align2::CENTER_TOP,
-        format!("{:.1} × {:.1} mm", b.width(), b.height()),
-        FontId::proportional(11.0),
-        theme::selection(),
+        rect.left_top() + vec2(0.0, -6.0),
+        Align2::LEFT_BOTTOM,
+        format!("X {:.1}  Y {:.1}", b.x0, b.y0),
+        FontId::proportional(10.5),
+        col,
     );
 }
 
@@ -865,6 +1052,9 @@ fn draw_preview(app: &mut App, ctx: &egui::Context, p: &Painter, r: Rect) {
     let mut pos = ops.first().map_or(Point::ORIGIN, |o| o.to());
     let mut cut_run: Vec<Pos2> = Vec::new();
     let mut run_color = Color32::BLACK;
+    let look = theme::canvas_look();
+    // Where each layer starts, in the order they run.
+    let mut starts: Vec<(Pos2, Color32)> = Vec::new();
     let flush = |run: &mut Vec<Pos2>, color: Color32| {
         if run.len() > 1 {
             p.add(Shape::line(std::mem::take(run), Stroke::new(1.4, color)));
@@ -882,7 +1072,7 @@ fn draw_preview(app: &mut App, ctx: &egui::Context, p: &Painter, r: Rect) {
                 flush(&mut cut_run, run_color);
                 let a = view.to_screen(r, pos + off);
                 let b = view.to_screen(r, to + off);
-                if a.distance(b) > 1.0 {
+                if look.show_travel && a.distance(b) > 1.0 {
                     p.line_segment(
                         [a, b],
                         Stroke::new(0.8, theme::travel().gamma_multiply(0.55)),
@@ -905,7 +1095,10 @@ fn draw_preview(app: &mut App, ctx: &egui::Context, p: &Painter, r: Rect) {
                     pos = to;
                     continue;
                 }
-                let c = theme::color32(color);
+                let c = theme::on_bed(theme::color32(color));
+                if look.order_numbers && !starts.iter().any(|(_, sc)| *sc == c) {
+                    starts.push((view.to_screen(r, pos + off), c));
+                }
                 if c != run_color {
                     flush(&mut cut_run, run_color);
                     run_color = c;
@@ -919,14 +1112,65 @@ fn draw_preview(app: &mut App, ctx: &egui::Context, p: &Painter, r: Rect) {
         pos = op.to();
     }
     flush(&mut cut_run, run_color);
+    // What's still to come, faint, so the whole job stays visible.
+    if n < ops.len() {
+        let mut pos = if n == 0 { ops[0].to() } else { ops[n - 1].to() };
+        let mut ghost: Vec<Pos2> = Vec::new();
+        let mut gc = Color32::BLACK;
+        let gflush = |run: &mut Vec<Pos2>, color: Color32| {
+            if run.len() > 1 {
+                p.add(Shape::line(
+                    std::mem::take(run),
+                    Stroke::new(1.0, color.gamma_multiply(0.28)),
+                ));
+            }
+            run.clear();
+        };
+        for (i, op) in ops.iter().enumerate().skip(n) {
+            match *op {
+                Op::Cut {
+                    to, color, power, ..
+                } if power > 0.0 && !in_raster(i) => {
+                    let c = theme::on_bed(theme::color32(color));
+                    if c != gc {
+                        gflush(&mut ghost, gc);
+                        gc = c;
+                    }
+                    if ghost.is_empty() {
+                        ghost.push(view.to_screen(r, pos + off));
+                    }
+                    ghost.push(view.to_screen(r, to + off));
+                }
+                _ => gflush(&mut ghost, gc),
+            }
+            pos = op.to();
+        }
+        gflush(&mut ghost, gc);
+    }
+    // Numbered markers: which layer runs first, second…
+    for (i, (at, c)) in starts.iter().enumerate() {
+        let at = *at + vec2(-14.0, -12.0);
+        p.circle_filled(at, 8.5, *c);
+        p.circle_stroke(at, 8.5, Stroke::new(1.5, theme::panel()));
+        p.text(
+            at,
+            Align2::CENTER_CENTER,
+            (i + 1).to_string(),
+            FontId::proportional(10.5),
+            theme::readable_on(*c),
+        );
+    }
     if n > 0 && n < ops.len() {
         let head = view.to_screen(r, pos + off);
-        p.circle_filled(head, 4.0, theme::accent());
-        p.circle_stroke(head, 7.0, Stroke::new(1.0, theme::accent()));
+        if theme::glow_on() {
+            theme::glow(p, head, 26.0, theme::accent().gamma_multiply(0.6));
+        }
+        p.circle_filled(head, 3.0, Color32::from_rgb(255, 236, 214));
+        p.circle_stroke(head, 7.0, Stroke::new(1.2, theme::accent()));
     }
 }
 
-fn draw_machine_head(app: &App, p: &Painter, r: Rect) {
+fn draw_machine_head(app: &App, ui: &Ui, p: &Painter, r: Rect) {
     if !app.is_connected() {
         return;
     }
@@ -934,18 +1178,58 @@ fn draw_machine_head(app: &App, p: &Painter, r: Rect) {
         return;
     };
     let c = app.view.to_screen(r, Point::new(x, y));
-    let s = Stroke::new(1.5, theme::ok());
-    p.circle_stroke(c, 6.0, s);
-    p.line_segment([c - vec2(11.0, 0.0), c + vec2(11.0, 0.0)], s);
-    p.line_segment([c - vec2(0.0, 11.0), c + vec2(0.0, 11.0)], s);
+    let firing = app.job_running && !app.paused;
+    let color = if firing { theme::danger() } else { theme::ok() };
+    let pulse = if theme::animations_on() {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(33));
+        0.5 + 0.5 * (ui.input(|i| i.time) as f32 * 6.0).sin()
+    } else {
+        0.6
+    };
+    if theme::glow_on() {
+        let k = if firing { 0.55 + 0.35 * pulse } else { 0.25 };
+        theme::glow(
+            p,
+            c,
+            if firing { 34.0 } else { 20.0 },
+            color.gamma_multiply(k),
+        );
+    }
+    if firing {
+        p.circle_filled(c, 3.0, Color32::from_rgb(255, 236, 214));
+    }
+    // Head outline and crosshair with a gap in the middle.
+    let s = Stroke::new(1.5, color);
+    p.circle_stroke(c, 7.0, s);
+    for d in [
+        vec2(1.0, 0.0),
+        vec2(-1.0, 0.0),
+        vec2(0.0, 1.0),
+        vec2(0.0, -1.0),
+    ] {
+        p.line_segment([c + d * 10.0, c + d * 16.0], s);
+    }
+    // Where it is, in a small label.
+    let label = format!("{x:.1}, {y:.1}");
+    let g = p.layout_no_wrap(label, FontId::monospace(10.5), theme::text());
+    let lr = Rect::from_min_size(c + vec2(14.0, 10.0), g.size() + vec2(10.0, 4.0));
+    p.rect_filled(lr, 4.0, theme::panel().gamma_multiply(0.9));
+    p.rect_stroke(
+        lr,
+        4.0,
+        Stroke::new(1.0, color.gamma_multiply(0.6)),
+        StrokeKind::Inside,
+    );
+    p.galley(lr.min + vec2(5.0, 2.0), g, theme::text());
 }
 
 fn draw_notice(app: &App, p: &Painter, r: Rect) {
-    let Some((msg, kind, _)) = &app.notice else {
+    let Some((msg, kind, at)) = &app.notice else {
         return;
     };
-    let color = match kind {
-        crate::app::NoticeKind::Info => theme::surface_hi(),
+    let accent = match kind {
+        crate::app::NoticeKind::Info => theme::accent(),
         crate::app::NoticeKind::Error => theme::danger(),
     };
     let galley = p.layout(
@@ -954,16 +1238,44 @@ fn draw_notice(app: &App, p: &Painter, r: Rect) {
         theme::text(),
         420.0,
     );
-    let size = galley.size() + vec2(28.0, 18.0);
+    let size = galley.size() + vec2(48.0, 20.0);
+    // Slide up as it appears.
+    let k = if theme::animations_on() {
+        (at.elapsed().as_secs_f32() / 0.2).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let rise = (1.0 - k) * 12.0;
     let rect = Rect::from_min_size(
-        pos2(r.center().x - size.x / 2.0, r.bottom() - size.y - 18.0),
+        pos2(
+            r.center().x - size.x / 2.0,
+            r.bottom() - size.y - 22.0 + rise,
+        ),
         size,
     );
-    p.rect_filled(
-        rect.translate(vec2(0.0, 2.0)),
-        8.0,
-        Color32::from_black_alpha(80),
+    let rad = theme::card_radius();
+    p.add(
+        egui::epaint::Shadow {
+            offset: [0, 6],
+            blur: 20,
+            spread: 0,
+            color: Color32::from_black_alpha(90),
+        }
+        .as_shape(rect, rad),
     );
-    p.rect_filled(rect, 8.0, color);
-    p.galley(rect.min + vec2(14.0, 9.0), galley, theme::text());
+    p.rect_filled(rect, rad, theme::panel());
+    p.rect_stroke(
+        rect,
+        rad,
+        Stroke::new(1.0, accent.gamma_multiply(0.6)),
+        StrokeKind::Inside,
+    );
+    let bar = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(3.0, rect.height() - 16.0));
+    p.rect_filled(bar, 1.5, accent);
+    if matches!(kind, crate::app::NoticeKind::Error) {
+        crate::hud::warn_icon(p, pos2(rect.left() + 24.0, rect.center().y), 14.0, accent);
+    } else {
+        p.circle_filled(pos2(rect.left() + 24.0, rect.center().y), 4.0, accent);
+    }
+    p.galley(rect.min + vec2(36.0, 10.0), galley, theme::text());
 }

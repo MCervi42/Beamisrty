@@ -268,7 +268,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
     for m in &mats {
         let selected = chosen.as_deref() == Some(&m.id);
         let frame = if selected {
-            theme::card().stroke(egui::Stroke::new(1.5, theme::accent()))
+            theme::card_active()
         } else {
             theme::card()
         };

@@ -149,12 +149,22 @@ fn shoot(name: &str, setup: impl FnOnce(&mut App)) {
         .wgpu()
         .build_eframe(|cc| {
             let mut app = App::new(cc);
+            app.splash = None;
             sample(&mut app);
             app
         });
     harness.run_steps(2);
     setup(harness.state_mut());
-    harness.run_steps(4);
+    harness.run_steps(2);
+    // Let the background planner finish so previews show the toolpath.
+    for _ in 0..100 {
+        if !harness.state().planning() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        harness.run_steps(1);
+    }
+    harness.run_steps(3);
     let img = harness.render().expect("render");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/screenshots");
     std::fs::create_dir_all(&dir).unwrap();
@@ -164,6 +174,12 @@ fn shoot(name: &str, setup: impl FnOnce(&mut App)) {
 #[test]
 #[ignore]
 fn screenshots() {
+    shoot("0-splash-engraving", |app| {
+        app.splash = Some(crate::splash::Splash::frozen(0.7));
+    });
+    shoot("0b-splash-ready", |app| {
+        app.splash = Some(crate::splash::Splash::frozen(2.2));
+    });
     shoot("1-machine", |app| app.phase = Phase::Machine);
     shoot("1b-klipper-review", |app| {
         app.phase = Phase::Machine;
@@ -207,6 +223,32 @@ fn screenshots() {
         app.tool = Tool::Select;
         app.selection.truncate(1);
     });
+    shoot("3c-design-problems", |app| {
+        app.phase = Phase::Design;
+        let green = app
+            .doc
+            .shapes()
+            .find(|(_, s)| app.doc.layer(s.layer).map(|l| l.color) == Some(PALETTE[3]))
+            .map(|(id, _)| id)
+            .unwrap();
+        app.doc.transform(&[green], Affine::translate((80.0, 0.0)));
+        app.selection = vec![green];
+        app.touched();
+        app.issues_open = true;
+    });
+    shoot("3d-design-blueprint", |app| {
+        app.phase = Phase::Design;
+        app.settings.appearance.theme = crate::theme::ThemePreset::Carbon;
+        app.settings.appearance.accent = crate::theme::Accent::Teal;
+        app.settings.appearance.canvas.bed = crate::theme::BedStyle::Blueprint;
+        app.selection.clear();
+    });
+    shoot("3e-design-wood", |app| {
+        app.phase = Phase::Design;
+        app.settings.appearance.theme = crate::theme::ThemePreset::Paper;
+        app.settings.appearance.canvas.bed = crate::theme::BedStyle::Wood;
+        app.selection.clear();
+    });
     shoot("4-prepare", |app| {
         app.selection.clear();
         app.phase = Phase::Prepare;
@@ -232,6 +274,16 @@ fn screenshots() {
     shoot("5-run", |app| {
         app.phase = Phase::Run;
         app.preview_progress = 0.6;
+    });
+    shoot("5b-run-live", |app| {
+        app.phase = Phase::Run;
+        app.link = Link::Connected("Klipper ready on voron".into());
+        app.job_running = true;
+        app.status.state = "printing".into();
+        app.status.homed = Some("xyz".into());
+        app.status.progress = Some(0.45);
+        app.status.position = Some([120.0, 215.0, 0.0]);
+        app.job_started = Some(std::time::Instant::now());
     });
     shoot("6-device", |app| {
         app.phase = Phase::Device;
@@ -270,10 +322,17 @@ fn screenshots() {
     });
     shoot("7-settings-light", |app| {
         app.phase = Phase::Design;
-        app.settings.appearance.mode = crate::theme::ThemeMode::Light;
+        app.settings.appearance.theme = crate::theme::ThemePreset::Daylight;
         app.settings.appearance.accent = crate::theme::Accent::Blue;
         app.settings_open = true;
         app.settings_tab = crate::settings::Tab::Machine;
+    });
+    shoot("7b-appearance", |app| {
+        app.phase = Phase::Design;
+        app.settings.appearance.theme = crate::theme::ThemePreset::Midnight;
+        app.settings.appearance.canvas.bed = crate::theme::BedStyle::Blueprint;
+        app.settings_open = true;
+        app.settings_tab = crate::settings::Tab::Appearance;
     });
     shoot("8-pcb", |app| {
         app.phase = Phase::Design;

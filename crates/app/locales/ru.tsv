@@ -604,3 +604,92 @@ printer.cfg will include openlaser-mode.cfg (added at its end), which switches b
 {} has no {} settings	У «{}» нет настроек для {}
 {} min ago	{} мин назад
 Newest first. The oldest one is your config from before OpenLaser changed anything.	Сначала новые. Самая старая — ваша конфигурация до любых изменений OpenLaser.
+
+# Look, boot screen, canvas hints and problems
+1 open shape on a Fill layer	1 незамкнутая фигура на слое заливки
+1 problem	1 проблема
+1 shape is outside the work area	1 фигура за пределами рабочей области
+1 shape is smaller than 0.2 mm	1 фигура меньше 0,2 мм
+Animations	Анимация
+Any colour you like	Любой цвет на ваш вкус
+Auto	Авто
+Blue	Синий
+Blueprint	Чертёж
+Boot screen	Заставка
+Carbon	Карбон
+Choose one in the Material step or at the top of the layer panel to fill in settings.	Выберите его на шаге «Материал» или вверху панели слоёв, чтобы заполнить настройки.
+Comfortable	Обычная
+Compact	Компактная
+Compact fits more on small screens; Spacious is easier on touch screens.	Компактная вмещает больше на маленьком экране; просторная удобнее на сенсорном.
+Corner rounding	Скругление углов
+Custom	Свой
+Daylight	Дневная
+Density	Плотность
+Each copy burns again: usually a duplicate by mistake. Delete the extra ones.	Каждая копия прожигается заново: обычно это случайный дубликат. Удалите лишние.
+Fills at this power and speed can scorch or catch fire. Check the settings, and stay at the machine.	Заливка на такой мощности и скорости может обуглить или поджечь материал. Проверьте настройки и не отходите от станка.
+Fills need closed outlines; these won't be filled. Close them, or put them on a Line layer.	Для заливки нужны замкнутые контуры; эти не будут залиты. Замкните их или перенесите на слой линий.
+Font {} isn't installed	Шрифт {} не установлен
+Free laser design and control	Свободная программа для лазерного дизайна и управления
+Glow	Свечение
+Graphite	Графит
+Green	Зелёный
+Grid	Сетка
+High contrast	Высокий контраст
+Hints	Подсказки
+Interface	Интерфейс
+LASER MODE	РЕЖИМ ЛАЗЕРА
+LASER ON	ЛАЗЕР ВКЛЮЧЁН
+Laser orange	Лазерный оранжевый
+Laser pulse, progress and other motion	Пульсация лазера, прогресс и другие движения
+Layer and settings when pointing at a shape	Слой и настройки при наведении на фигуру
+Layer is off: won't burn	Слой выключен: не будет прожигаться
+Layer {} is off: {} shapes won't burn	Слой {} выключен: фигур не будет прожжено: {}
+Layer {}: full power at low speed on a fill	Слой {}: полная мощность на малой скорости при заливке
+Loading fonts	Загрузка шрифтов
+Looking for the machine	Поиск станка
+MACHINE: {}	СТАНОК: {}
+Material settings changed but not saved	Настройки материала изменены, но не сохранены
+Midnight	Полночь
+Millimetre scale along the bed edges	Миллиметровая шкала по краям стола
+NOT CONNECTED	НЕ ПОДКЛЮЧЁН
+NOT HOMED	НЕ В НУЛЕ
+No material chosen	Материал не выбран
+Number the order layers run in	Нумеровать порядок выполнения слоёв
+Origin	Начало координат
+PAUSED	ПАУЗА
+PREVIEW	ПРЕДПРОСМОТР
+PRINTER MODE	РЕЖИМ ПРИНТЕРА
+Paper	Бумага
+Pink	Розовый
+Preview	Предпросмотр
+Problems that could spoil the job. Click for details.	Проблемы, которые могут испортить работу. Нажмите, чтобы узнать подробнее.
+Purple	Фиолетовый
+Reading materials	Чтение материалов
+Ready	Готово
+Ready to burn	Готово к прожигу
+Red	Красный
+Rulers	Линейки
+Save them in the material bar if you want to keep them for next time.	Сохраните их в панели материала, если хотите использовать в следующий раз.
+Select and show	Выделить и показать
+Show moves with the laser off	Показывать перемещения с выключенным лазером
+Show the boot screen when OpenLaser starts	Показывать заставку при запуске OpenLaser
+Soft glow on the laser, running jobs and main buttons	Мягкое свечение лазера, идущих работ и главных кнопок
+Spacious	Просторная
+Teal	Бирюзовый
+The laser can't reach them. Move them onto the bed (red hatching shows where).	Лазер до них не достанет. Переместите их на стол (красная штриховка показывает, где).
+The text keeps its current shape, but editing it will switch to another font.	Текст сохранит текущую форму, но при редактировании сменится шрифт.
+Too small to show up; often stray points from an import.	Слишком мала, чтобы быть заметной; часто это случайные точки после импорта.
+Turn on "Send to machine" in the layer's settings if that's not intended.	Включите «Отправлять на станок» в настройках слоя, если это не задумано.
+Warming up the laser	Прогрев лазера
+Warning badges on shapes with problems	Значки предупреждений на фигурах с проблемами
+Wood	Дерево
+Work table	Рабочий стол
+X and Y arrows at the machine's 0,0	Стрелки X и Y в точке 0,0 станка
+Yellow	Жёлтый
+click to skip	нажмите, чтобы пропустить
+{} notes	Заметок: {}
+{} open shapes on Fill layers	Незамкнутых фигур на слоях заливки: {}
+{} problems	Проблем: {}
+{} shapes are outside the work area	Фигур за пределами рабочей области: {}
+{} shapes are smaller than 0.2 mm	Фигур меньше 0,2 мм: {}
+{} shapes lie exactly on top of each other	Фигур, лежащих точно друг на друге: {}

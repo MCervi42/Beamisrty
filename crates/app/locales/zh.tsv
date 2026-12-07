@@ -604,3 +604,92 @@ printer.cfg will include openlaser-mode.cfg (added at its end), which switches b
 {} has no {} settings	“{}”没有{}设置
 {} min ago	{} 分钟前
 Newest first. The oldest one is your config from before OpenLaser changed anything.	最新的在前。最早的一个是 OpenLaser 修改任何内容之前的配置。
+
+# Look, boot screen, canvas hints and problems
+1 open shape on a Fill layer	填充图层上有 1 个未闭合图形
+1 problem	1 个问题
+1 shape is outside the work area	1 个图形超出工作区域
+1 shape is smaller than 0.2 mm	1 个图形小于 0.2 毫米
+Animations	动画
+Any colour you like	任意颜色
+Auto	自动
+Blue	蓝色
+Blueprint	蓝图
+Boot screen	启动画面
+Carbon	碳黑
+Choose one in the Material step or at the top of the layer panel to fill in settings.	在“材料”步骤或图层面板顶部选择材料以填入参数。
+Comfortable	舒适
+Compact	紧凑
+Compact fits more on small screens; Spacious is easier on touch screens.	紧凑适合小屏幕；宽松更适合触摸屏。
+Corner rounding	圆角
+Custom	自定义
+Daylight	日光
+Density	密度
+Each copy burns again: usually a duplicate by mistake. Delete the extra ones.	每个副本都会再烧一次：通常是误复制。请删除多余的。
+Fills at this power and speed can scorch or catch fire. Check the settings, and stay at the machine.	以此功率和速度填充可能烧焦或起火。请检查参数，并守在机器旁。
+Fills need closed outlines; these won't be filled. Close them, or put them on a Line layer.	填充需要闭合轮廓，这些不会被填充。请闭合它们，或移到线条图层。
+Font {} isn't installed	未安装字体 {}
+Free laser design and control	免费的激光设计与控制软件
+Glow	光晕
+Graphite	石墨
+Green	绿色
+Grid	网格
+High contrast	高对比度
+Hints	提示
+Interface	界面
+LASER MODE	激光模式
+LASER ON	激光开启
+Laser orange	激光橙
+Laser pulse, progress and other motion	激光脉动、进度等动效
+Layer and settings when pointing at a shape	指向图形时显示图层和参数
+Layer is off: won't burn	图层已关闭：不会雕刻
+Layer {} is off: {} shapes won't burn	图层 {} 已关闭：{} 个图形不会雕刻
+Layer {}: full power at low speed on a fill	图层 {}：填充时满功率低速
+Loading fonts	正在加载字体
+Looking for the machine	正在查找机器
+MACHINE: {}	机器：{}
+Material settings changed but not saved	材料参数已更改但未保存
+Midnight	午夜
+Millimetre scale along the bed edges	工作台边缘的毫米刻度
+NOT CONNECTED	未连接
+NOT HOMED	未回零
+No material chosen	未选择材料
+Number the order layers run in	标注图层执行顺序
+Origin	原点
+PAUSED	已暂停
+PREVIEW	预览
+PRINTER MODE	打印机模式
+Paper	纸张
+Pink	粉色
+Preview	预览
+Problems that could spoil the job. Click for details.	可能毁掉作业的问题。点击查看详情。
+Purple	紫色
+Reading materials	正在读取材料
+Ready	就绪
+Ready to burn	可以雕刻
+Red	红色
+Rulers	标尺
+Save them in the material bar if you want to keep them for next time.	如需下次使用，请在材料栏中保存。
+Select and show	选中并显示
+Show moves with the laser off	显示激光关闭时的移动
+Show the boot screen when OpenLaser starts	OpenLaser 启动时显示启动画面
+Soft glow on the laser, running jobs and main buttons	激光、运行中作业和主按钮的柔和光晕
+Spacious	宽松
+Teal	青色
+The laser can't reach them. Move them onto the bed (red hatching shows where).	激光无法到达。请将它们移到工作台上（红色斜线标出位置）。
+The text keeps its current shape, but editing it will switch to another font.	文字保持当前形状，但编辑时会换成其他字体。
+Too small to show up; often stray points from an import.	太小而看不出来；通常是导入时的杂点。
+Turn on "Send to machine" in the layer's settings if that's not intended.	如非有意，请在图层设置中开启“发送到机器”。
+Warming up the laser	正在预热激光
+Warning badges on shapes with problems	在有问题的图形上显示警告标记
+Wood	木材
+Work table	工作台
+X and Y arrows at the machine's 0,0	在机器 0,0 处显示 X 和 Y 箭头
+Yellow	黄色
+click to skip	点击跳过
+{} notes	{} 条提示
+{} open shapes on Fill layers	填充图层上有 {} 个未闭合图形
+{} problems	{} 个问题
+{} shapes are outside the work area	{} 个图形超出工作区域
+{} shapes are smaller than 0.2 mm	{} 个图形小于 0.2 毫米
+{} shapes lie exactly on top of each other	{} 个图形完全重叠

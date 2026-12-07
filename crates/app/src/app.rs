@@ -229,6 +229,11 @@ pub struct App {
     planned: Option<Planned>,
     /// A toolpath being built in the background: (document revision, result).
     plan_task: Option<(u64, std::sync::mpsc::Receiver<Planned>)>,
+    pub issues_cache: Option<(crate::issues::CacheKey, Vec<crate::issues::Issue>)>,
+    /// The issues list on the canvas is open.
+    pub issues_open: bool,
+    /// The boot screen, while it shows.
+    pub splash: Option<crate::splash::Splash>,
     pub phase: Phase,
     pub checklist: Vec<bool>,
     /// Document revision that was last framed on the machine.
@@ -299,6 +304,9 @@ impl App {
         let machine = MachineHandle::spawn(move || ctx.request_repaint());
         let mut app = Self::with_parts(settings, machine);
         app.updater = crate::update::Updater::new(&cc.egui_ctx);
+        if app.settings.appearance.splash && !cfg!(test) {
+            app.splash = Some(crate::splash::Splash::new());
+        }
         // Tests build the app too; they must not go online.
         if app.settings.check_updates && !cfg!(test) {
             app.updater.check(app.settings.update_prereleases);
@@ -323,6 +331,9 @@ impl App {
             preview_progress: 1.0,
             planned: None,
             plan_task: None,
+            issues_cache: None,
+            issues_open: false,
+            splash: None,
             phase: if settings.start_in_design && settings.has_machine() {
                 Phase::Design
             } else {
@@ -1514,6 +1525,11 @@ impl eframe::App for App {
         crate::tools::window(self, &ctx);
         crate::controls::head_confirm_dialog(self, &ctx);
         crate::materials_ui::editor_window(self, &ctx);
+        if let Some(splash) = &mut self.splash {
+            if !crate::splash::show(splash, &ctx) {
+                self.splash = None;
+            }
+        }
 
         // Drop files anywhere to import them.
         let dropped: Vec<std::path::PathBuf> = ctx.input(|i| {
