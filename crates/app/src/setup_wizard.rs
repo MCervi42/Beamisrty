@@ -1,0 +1,1009 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Machine setup assistant.
+//!
+//! GRBL: connection, then machine size and power.
+//! Klipper: connection › read the printer › laser hardware › review the
+//! generated config › install with backup › verify (or roll back).
+
+use std::sync::mpsc::{channel, Receiver};
+use std::time::Duration;
+
+use egui::{vec2, Color32, DragValue, RichText, Ui};
+use openlaser_core::{Connection, Firmware, KlipperSetup, MachineProfile};
+use openlaser_drivers::setup::{Installed, KlipperState, PrinterConfig, Setup};
+use openlaser_klipper::{self as kl, Level, PauseHooks, PrinterFacts};
+
+use crate::app::{App, Phase};
+use crate::{theme, workflow};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Connection,
+    Machine,
+    Analyse,
+    Laser,
+    Review,
+    Install,
+    Done,
+}
+
+impl Step {
+    fn label(self) -> &'static str {
+        match self {
+            Step::Connection => "Connection",
+            Step::Machine => "Machine",
+            Step::Analyse => "Printer",
+            Step::Laser => "Laser wiring",
+            Step::Review => "Review",
+            Step::Install => "Install",
+            Step::Done => "Done",
+        }
+    }
+}
+
+type InstallResult = Result<(Installed, KlipperState, Vec<(String, bool)>), String>;
+
+enum TaskResult {
+    Read(Result<PrinterConfig, String>),
+    Installed(InstallResult),
+    RolledBack(Result<KlipperState, String>),
+}
+
+pub struct Wizard {
+    /// Index in the saved profiles, or `None` for a new machine.
+    pub index: Option<usize>,
+    pub draft: MachineProfile,
+    pub step: Step,
+    ctx: egui::Context,
+    task: Option<(String, Receiver<TaskResult>)>,
+    pub printer: Option<PrinterConfig>,
+    pub facts: Option<PrinterFacts>,
+    add_include: bool,
+    installed: Option<Installed>,
+    state: Option<KlipperState>,
+    checks: Option<Vec<(String, bool)>>,
+    error: Option<String>,
+}
+
+impl Wizard {
+    pub fn new_machine(kind: Firmware, ctx: egui::Context) -> Self {
+        let mut draft = MachineProfile {
+            firmware: kind,
+            ..Default::default()
+        };
+        if kind == Firmware::Klipper {
+            draft.name = "My Klipper printer".into();
+            draft.connection = Connection::Moonraker { url: String::new() };
+            draft.klipper = Some(KlipperSetup::default());
+            draft.z.present = true;
+        } else {
+            draft.name = "My laser".into();
+        }
+        Self::make(None, draft, ctx)
+    }
+
+    pub fn edit(index: usize, profile: MachineProfile, ctx: egui::Context) -> Self {
+        let mut draft = profile;
+        if draft.firmware == Firmware::Klipper && draft.klipper.is_none() {
+            draft.klipper = Some(KlipperSetup::default());
+        }
+        Self::make(Some(index), draft, ctx)
+    }
+
+    fn make(index: Option<usize>, draft: MachineProfile, ctx: egui::Context) -> Self {
+        Self {
+            index,
+            draft,
+            step: Step::Connection,
+            ctx,
+            task: None,
+            printer: None,
+            facts: None,
+            add_include: true,
+            installed: None,
+            state: None,
+            checks: None,
+            error: None,
+        }
+    }
+
+    fn steps(&self) -> &'static [Step] {
+        match self.draft.firmware {
+            Firmware::Grbl => &[Step::Connection, Step::Machine, Step::Done],
+            Firmware::Klipper => &[
+                Step::Connection,
+                Step::Analyse,
+                Step::Laser,
+                Step::Review,
+                Step::Install,
+                Step::Done,
+            ],
+        }
+    }
+
+    fn url(&self) -> String {
+        match &self.draft.connection {
+            Connection::Moonraker { url } => url.clone(),
+            Connection::Serial { .. } => String::new(),
+        }
+    }
+
+    fn spawn(&mut self, label: &str, job: impl FnOnce() -> TaskResult + Send + 'static) {
+        let (tx, rx) = channel();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(job());
+            ctx.request_repaint();
+        });
+        self.error = None;
+        self.task = Some((label.to_string(), rx));
+    }
+
+    fn poll(&mut self) {
+        let Some((_, rx)) = &self.task else { return };
+        let Ok(result) = rx.try_recv() else { return };
+        self.task = None;
+        match result {
+            TaskResult::Read(Ok(cfg)) => {
+                let facts = kl::analyse(&cfg.settings, Some(&cfg.toolhead));
+                if let Some((w, h)) = facts.bed_size() {
+                    self.draft.bed_width_mm = w;
+                    self.draft.bed_height_mm = h;
+                }
+                self.add_include = !kl::has_include(&cfg.printer_cfg);
+                self.facts = Some(facts);
+                self.printer = Some(cfg);
+                self.step = Step::Analyse;
+            }
+            TaskResult::Installed(Ok((installed, state, checks))) => {
+                self.installed = Some(installed);
+                self.state = Some(state);
+                self.checks = Some(checks);
+            }
+            TaskResult::RolledBack(Ok(state)) => {
+                self.installed = None;
+                self.checks = None;
+                self.error = Some(format!(
+                    "Your previous configuration was restored. Klipper is {}.",
+                    state.state
+                ));
+                self.state = None;
+            }
+            TaskResult::Read(Err(e))
+            | TaskResult::Installed(Err(e))
+            | TaskResult::RolledBack(Err(e)) => {
+                self.error = Some(e);
+            }
+        }
+    }
+
+    fn generated(&self) -> Option<String> {
+        let facts = self.facts.as_ref()?;
+        let setup = self.draft.klipper.as_ref()?;
+        Some(kl::generate(
+            setup,
+            &self.draft.z,
+            facts,
+            env!("CARGO_PKG_VERSION"),
+        ))
+    }
+
+    fn issues(&self) -> Vec<kl::Issue> {
+        match (&self.draft.klipper, &self.facts) {
+            (Some(s), Some(f)) => kl::validate(s, &self.draft.z, f),
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// Saves the draft into the settings and makes it the active machine.
+fn save(app: &mut App) {
+    let Some(w) = app.wizard.as_ref() else { return };
+    let draft = w.draft.clone();
+    match w.index {
+        Some(i) if i < app.settings.profiles.len() => {
+            app.settings.profiles[i] = draft;
+            app.settings.active_profile = i;
+        }
+        _ => {
+            app.settings.profiles.push(draft);
+            app.settings.active_profile = app.settings.profiles.len() - 1;
+        }
+    }
+}
+
+pub fn show(app: &mut App, ui: &mut Ui) {
+    let Some(w) = app.wizard.as_mut() else { return };
+    w.poll();
+    let steps = w.steps();
+    let current = steps.iter().position(|&s| s == w.step).unwrap_or(0);
+    let editing = w.index.is_some();
+    let fw = w.draft.firmware;
+    let step = w.step;
+
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(if editing {
+                    "Edit machine"
+                } else {
+                    "Add a machine"
+                })
+                .strong()
+                .size(16.0),
+            );
+            ui.label(RichText::new(fw.label()).color(theme::muted()));
+        });
+        // Step indicator.
+        ui.horizontal_wrapped(|ui| {
+            for (i, s) in steps.iter().enumerate() {
+                let color = if i < current {
+                    theme::ok()
+                } else if i == current {
+                    theme::accent()
+                } else {
+                    theme::muted()
+                };
+                ui.label(
+                    RichText::new(format!("{}. {}", i + 1, s.label()))
+                        .color(color)
+                        .size(12.0),
+                );
+                if i + 1 < steps.len() {
+                    ui.label(RichText::new("›").color(theme::muted()));
+                }
+            }
+        });
+        ui.separator();
+        ui.add_space(4.0);
+
+        match step {
+            Step::Connection => connection_step(app, ui),
+            Step::Machine => machine_step(app, ui),
+            Step::Analyse => analyse_step(app, ui),
+            Step::Laser => laser_step(app, ui),
+            Step::Review => review_step(app, ui),
+            Step::Install => install_step(app, ui),
+            Step::Done => done_step(app, ui),
+        }
+
+        if let Some(w) = app.wizard.as_ref() {
+            if let Some((label, _)) = &w.task {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(label);
+                });
+            }
+            if let Some(e) = &w.error {
+                ui.add_space(6.0);
+                ui.label(RichText::new(e).color(theme::danger()));
+            }
+        }
+        ui.add_space(8.0);
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui.button("Cancel").clicked() {
+                app.wizard = None;
+            }
+        });
+    });
+}
+
+fn field(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> egui::Response) -> egui::Response {
+    let lbl = ui.label(label);
+    let r = add(ui).labelled_by(lbl.id);
+    ui.end_row();
+    r
+}
+
+fn connection_step(app: &mut App, ui: &mut Ui) {
+    let ports = app.serial_ports.clone();
+    let mut refresh = false;
+    let Some(w) = app.wizard.as_mut() else { return };
+    let mut next = false;
+    egui::Grid::new("wiz-conn").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
+        field(ui, "Name", |ui| ui.text_edit_singleline(&mut w.draft.name));
+        match &mut w.draft.connection {
+            Connection::Serial { port, baud } => {
+                let lbl = ui.label("USB port");
+                ui.horizontal(|ui| {
+                    egui::ComboBox::from_id_salt("wiz-port")
+                        .width(220.0)
+                        .selected_text(if port.is_empty() { "Choose…" } else { port.as_str() })
+                        .show_ui(ui, |ui| {
+                            if ports.is_empty() {
+                                ui.label(RichText::new("No serial ports found. Is the laser plugged in?").color(theme::muted()));
+                            }
+                            for p in &ports {
+                                ui.selectable_value(port, p.clone(), p);
+                            }
+                        })
+                        .response
+                        .labelled_by(lbl.id);
+                    if ui.small_button("Refresh").clicked() {
+                        refresh = true;
+                    }
+                });
+                ui.end_row();
+                let lbl = ui.label("Baud rate");
+                egui::ComboBox::from_id_salt("wiz-baud")
+                    .selected_text(baud.to_string())
+                    .show_ui(ui, |ui| {
+                        for b in [115_200, 250_000, 230_400, 57_600] {
+                            ui.selectable_value(baud, b, b.to_string());
+                        }
+                    })
+                    .response
+                    .labelled_by(lbl.id);
+                ui.end_row();
+            }
+            Connection::Moonraker { url } => {
+                field(ui, "Printer address", |ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(url)
+                            .hint_text("voron.local or 192.168.1.50:7125")
+                            .desired_width(260.0),
+                    )
+                });
+            }
+        }
+        field(ui, "Laser output power", |ui| {
+            ui.add(DragValue::new(&mut w.draft.laser_watts).range(0.5..=200.0).speed(0.5).suffix(" W"))
+                .on_hover_text("Optical output, not electrical input. A '40 W' diode module is usually 5 to 10 W optical.")
+        });
+    });
+    ui.add_space(6.0);
+    match w.draft.firmware {
+        Firmware::Grbl => {
+            if ui.add(theme::primary_button("Next")).clicked() {
+                next = true;
+            }
+            if next {
+                w.step = Step::Machine;
+            }
+        }
+        Firmware::Klipper => {
+            ui.label(
+                RichText::new(
+                    "OpenLaser reads the printer's configuration to find free pins, tools, and how \
+                     pause and cancel work. Nothing is changed until you approve it.",
+                )
+                .color(theme::muted()),
+            );
+            let url = w.url();
+            let busy = w.task.is_some();
+            if ui
+                .add_enabled(
+                    !url.trim().is_empty() && !busy,
+                    theme::primary_button("Read printer"),
+                )
+                .clicked()
+            {
+                w.spawn("Reading the printer's configuration…", move || {
+                    TaskResult::Read(
+                        Setup::new(&url)
+                            .and_then(|s| s.read())
+                            .map_err(|e| e.to_string()),
+                    )
+                });
+            }
+        }
+    }
+    let mut save_now = false;
+    if let Some(w) = app.wizard.as_ref() {
+        if w.index.is_some() && ui.button("Save name and connection only").clicked() {
+            save_now = true;
+        }
+    }
+    if save_now {
+        save(app);
+        app.wizard = None;
+    }
+    if refresh {
+        app.serial_ports = openlaser_drivers::list_serial_ports();
+    }
+}
+
+fn machine_step(app: &mut App, ui: &mut Ui) {
+    let Some(w) = app.wizard.as_mut() else { return };
+    egui::Grid::new("wiz-machine")
+        .num_columns(2)
+        .spacing(vec2(12.0, 8.0))
+        .show(ui, |ui| {
+            field(ui, "Work area width", |ui| {
+                ui.add(
+                    DragValue::new(&mut w.draft.bed_width_mm)
+                        .range(10.0..=3000.0)
+                        .suffix(" mm"),
+                )
+            });
+            field(ui, "Work area height", |ui| {
+                ui.add(
+                    DragValue::new(&mut w.draft.bed_height_mm)
+                        .range(10.0..=3000.0)
+                        .suffix(" mm"),
+                )
+            });
+            field(ui, "Max power S value", |ui| {
+                ui.add(DragValue::new(&mut w.draft.s_max).range(1.0..=100_000.0))
+                    .on_hover_text(
+                        "GRBL's $30 setting, usually 1000. Send $$ in the console to check.",
+                    )
+            });
+            field(ui, "Travel speed", |ui| {
+                ui.add(
+                    DragValue::new(&mut w.draft.travel_speed_mm_min)
+                        .range(10.0..=60_000.0)
+                        .speed(10.0)
+                        .suffix(" mm/min"),
+                )
+            });
+        });
+    ui.checkbox(
+        &mut w.draft.z.present,
+        "Has a motorised Z axis (OpenLaser moves it to focus)",
+    );
+    if w.draft.z.present {
+        ui.horizontal(|ui| {
+            let l = ui.label("Focus height");
+            ui.add(
+                DragValue::new(&mut w.draft.z.focus_height_mm)
+                    .range(0.0..=300.0)
+                    .speed(0.1)
+                    .suffix(" mm"),
+            )
+            .labelled_by(l.id);
+        });
+    }
+    let air = openlaser_core::DeviceControl::GrblCoolant { mist: false };
+    let mut has_air = w.draft.devices.iter().any(|d| d.control == air);
+    if ui
+        .checkbox(&mut has_air, "Air assist pump on the coolant output (M8)")
+        .changed()
+    {
+        if has_air {
+            w.draft.devices.push(openlaser_core::Device {
+                name: "Air assist".into(),
+                kind: openlaser_core::DeviceKind::AirAssist,
+                control: air,
+                during_job: true,
+                job_level: 1.0,
+            });
+        } else {
+            w.draft.devices.retain(|d| d.control != air);
+        }
+    }
+    ui.label(
+        RichText::new("Make sure laser mode is on: send $32=1 once from the console.")
+            .color(theme::muted())
+            .size(12.0),
+    );
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        if ui.button("Back").clicked() {
+            w.step = Step::Connection;
+        }
+        if ui.add(theme::primary_button("Save machine")).clicked() {
+            w.step = Step::Done;
+        }
+    });
+}
+
+fn analyse_step(app: &mut App, ui: &mut Ui) {
+    let Some(w) = app.wizard.as_mut() else { return };
+    let Some(f) = w.facts.clone() else {
+        w.step = Step::Connection;
+        return;
+    };
+    ui.label(RichText::new("Here's what OpenLaser found:").strong());
+    ui.add_space(4.0);
+    let yes_no = |b: bool| if b { "yes" } else { "no" };
+    egui::Grid::new("facts")
+        .num_columns(2)
+        .spacing(vec2(16.0, 4.0))
+        .striped(true)
+        .show(ui, |ui| {
+            let row = |ui: &mut Ui, k: &str, v: String| {
+                ui.label(RichText::new(k).color(theme::muted()));
+                ui.label(v);
+                ui.end_row();
+            };
+            row(
+                ui,
+                "Kinematics",
+                f.kinematics.clone().unwrap_or_else(|| "unknown".into()),
+            );
+            row(
+                ui,
+                "Work area",
+                f.bed_size()
+                    .map_or("unknown".into(), |(w, h)| format!("{w:.0} × {h:.0} mm")),
+            );
+            row(
+                ui,
+                "Z travel",
+                f.z_max.map_or("unknown".into(), |z| format!("{z:.0} mm")),
+            );
+            row(ui, "Controller boards", f.mcus.join(", "));
+            row(
+                ui,
+                "Toolchanger",
+                if f.has_toolchanger {
+                    let tools: Vec<String> = f.tools.iter().map(|t| format!("T{t}")).collect();
+                    format!("yes ({})", tools.join(", "))
+                } else {
+                    "no".into()
+                },
+            );
+            row(ui, "Probe", yes_no(f.has_probe).into());
+            row(
+                ui,
+                "Fans usable as exhaust",
+                if f.generic_fans.is_empty() {
+                    "none".into()
+                } else {
+                    f.generic_fans.join(", ")
+                },
+            );
+            row(
+                ui,
+                "Pause and cancel",
+                match &f.pause_hooks {
+                    PauseHooks::Wrappers => "standard: OpenLaser adds safe versions".into(),
+                    PauseHooks::ClientMacros {
+                        user_defined: false,
+                        ..
+                    } => "Mainsail/Fluidd macros: OpenLaser hooks in automatically".into(),
+                    PauseHooks::ClientMacros {
+                        configured: true, ..
+                    } => "Mainsail/Fluidd macros: already hooked in".into(),
+                    PauseHooks::ClientMacros { .. } => {
+                        "Mainsail/Fluidd macros: needs two lines from you".into()
+                    }
+                    PauseHooks::Manual { .. } => "custom macros: needs one line in each".into(),
+                },
+            );
+            row(
+                ui,
+                "OpenLaser already installed",
+                yes_no(f.already_installed).into(),
+            );
+        });
+    egui::CollapsingHeader::new(format!("Pins already in use ({})", f.used_pins.len()))
+        .default_open(false)
+        .show(ui, |ui| {
+            for u in &f.used_pins {
+                ui.label(
+                    RichText::new(format!("{:<18} [{}]", u.pin, u.section))
+                        .monospace()
+                        .size(11.5),
+                );
+            }
+        });
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        if ui.button("Back").clicked() {
+            w.step = Step::Connection;
+        }
+        if ui
+            .add(theme::primary_button("Next: laser wiring"))
+            .clicked()
+        {
+            w.step = Step::Laser;
+        }
+    });
+}
+
+fn laser_step(app: &mut App, ui: &mut Ui) {
+    let Some(w) = app.wizard.as_mut() else { return };
+    let facts = w.facts.clone();
+    let Some(k) = w.draft.klipper.as_mut() else {
+        return;
+    };
+    let z = &mut w.draft.z;
+    ui.label(
+        RichText::new(
+            "Tell OpenLaser how the laser is wired. Pins are named as in your printer.cfg.",
+        )
+        .color(theme::muted()),
+    );
+    ui.add_space(4.0);
+    egui::Grid::new("wiz-laser")
+        .num_columns(2)
+        .spacing(vec2(12.0, 8.0))
+        .show(ui, |ui| {
+            field(ui, "Laser PWM pin", |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut k.laser_pin)
+                        .hint_text("e.g. PB7 or toolhead:gpio5")
+                        .desired_width(220.0),
+                )
+                .on_hover_text("The MCU pin wired to the laser's PWM or TTL input.")
+            });
+            field(ui, "Hardware PWM", |ui| {
+                ui.checkbox(&mut k.hardware_pwm, "Pin supports hardware PWM")
+            });
+            field(ui, "PWM frequency", |ui| {
+                ui.add(
+                    DragValue::new(&mut k.pwm_hz)
+                        .range(1.0..=20_000.0)
+                        .speed(10.0)
+                        .suffix(" Hz"),
+                )
+                .on_hover_text(
+                    "Check your laser module's manual. Many diode modules accept 1 to 5 kHz.",
+                )
+            });
+            if let Some(f) = &facts {
+                if f.has_toolchanger || !f.tools.is_empty() {
+                    let lbl = ui.label("Laser tool");
+                    let text = k
+                        .laser_tool
+                        .map_or("Not a tool".to_string(), |t| format!("T{t}"));
+                    egui::ComboBox::from_id_salt("wiz-tool")
+                        .selected_text(text)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut k.laser_tool, None, "Not a tool");
+                            for t in &f.tools {
+                                ui.selectable_value(&mut k.laser_tool, Some(*t), format!("T{t}"));
+                            }
+                        })
+                        .response
+                        .labelled_by(lbl.id);
+                    ui.end_row();
+                }
+            }
+            field(ui, "Automatic focus", |ui| {
+                ui.checkbox(
+                    &mut z.auto_focus,
+                    "Move Z to focus at the start of each job",
+                )
+            });
+            if z.auto_focus {
+                field(ui, "Focus height", |ui| {
+                    ui.add(
+                        DragValue::new(&mut z.focus_height_mm)
+                            .range(0.0..=500.0)
+                            .speed(0.1)
+                            .suffix(" mm"),
+                    )
+                    .on_hover_text(
+                        "The Z position where the laser is sharpest on the bare bed. Not sure? Leave \
+                         it: in Prepare, jog to focus and press \"Focus is here\".",
+                    )
+                });
+            }
+            field(ui, "Lift after job", |ui| {
+                ui.add(
+                    DragValue::new(&mut z.end_lift_mm)
+                        .range(0.0..=100.0)
+                        .suffix(" mm"),
+                )
+            });
+            field(ui, "Air assist pin", |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut k.air_assist_pin)
+                        .hint_text("optional")
+                        .desired_width(220.0),
+                )
+            });
+            if let Some(f) = &facts {
+                if !f.generic_fans.is_empty() {
+                    let lbl = ui.label("Exhaust fan");
+                    let text = if k.exhaust_fan.is_empty() {
+                        "None".to_string()
+                    } else {
+                        k.exhaust_fan.clone()
+                    };
+                    egui::ComboBox::from_id_salt("wiz-fan")
+                        .selected_text(text)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut k.exhaust_fan, String::new(), "None");
+                            for fan in &f.generic_fans {
+                                ui.selectable_value(&mut k.exhaust_fan, fan.clone(), fan);
+                            }
+                        })
+                        .response
+                        .labelled_by(lbl.id);
+                    ui.end_row();
+                }
+            }
+            field(ui, "Door switch pin", |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut k.door_pin)
+                        .hint_text("optional, e.g. ^PG11")
+                        .desired_width(220.0),
+                )
+                .on_hover_text("Opening the enclosure door turns the laser off and pauses the job.")
+            });
+        });
+    if let Some(f) = &facts {
+        if !f.outputs.is_empty() {
+            ui.add_space(8.0);
+            ui.label(RichText::new("Fans, lights and switches found on the printer").strong());
+            ui.label(
+                RichText::new(
+                    "Tick the ones you want buttons for. Ones marked Auto switch on during jobs.",
+                )
+                .color(theme::muted())
+                .size(12.0),
+            );
+            for o in &f.outputs {
+                let dev = o.to_device();
+                let mut have = w.draft.devices.iter().any(|d| d.control == dev.control);
+                let label = format!("{}  ({}, {})", dev.name, dev.kind.label(), o.section);
+                if ui.checkbox(&mut have, label).changed() {
+                    if have {
+                        w.draft.devices.push(dev);
+                    } else {
+                        w.draft.devices.retain(|d| d.control != o.control);
+                    }
+                }
+            }
+        }
+    }
+    show_issues(ui, &w.issues(), false);
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        if ui.button("Back").clicked() {
+            w.step = Step::Analyse;
+        }
+        if ui.add(theme::primary_button("Next: review")).clicked() {
+            w.step = Step::Review;
+        }
+    });
+}
+
+fn show_issues(ui: &mut Ui, issues: &[kl::Issue], all: bool) {
+    for i in issues {
+        if !all && i.level == Level::Info {
+            continue;
+        }
+        let (tag, color) = match i.level {
+            Level::Error => ("Fix", theme::danger()),
+            Level::Warning => ("Note", theme::warn()),
+            Level::Info => ("Info", theme::muted()),
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(tag).strong().color(color));
+            ui.label(RichText::new(&i.message).color(color));
+        });
+    }
+}
+
+fn review_step(app: &mut App, ui: &mut Ui) {
+    let Some(w) = app.wizard.as_mut() else { return };
+    let issues = w.issues();
+    let blocked = issues.iter().any(|i| i.level == Level::Error);
+    let Some(cfg) = w.generated() else {
+        w.step = Step::Connection;
+        return;
+    };
+    show_issues(ui, &issues, true);
+    if let Some(steps) = w.facts.as_ref().and_then(kl::manual_steps) {
+        ui.add_space(6.0);
+        ui.label(RichText::new("One manual step").strong());
+        code_block(ui, &steps, 80.0);
+    }
+    ui.add_space(6.0);
+    ui.label(RichText::new(format!("{} that will be written:", kl::CONFIG_FILE)).strong());
+    code_block(ui, &cfg, 260.0);
+    ui.add_space(6.0);
+    let already = w
+        .printer
+        .as_ref()
+        .is_some_and(|p| kl::has_include(&p.printer_cfg));
+    if already {
+        ui.label(
+            RichText::new("printer.cfg already includes openlaser.cfg.").color(theme::muted()),
+        );
+    } else {
+        ui.checkbox(
+            &mut w.add_include,
+            "Add [include openlaser.cfg] to printer.cfg",
+        );
+    }
+    ui.label(
+        RichText::new(
+            "Installing backs up printer.cfg first, then restarts Klipper. If Klipper reports an \
+             error, you can restore the backup with one click.",
+        )
+        .color(theme::muted())
+        .size(12.0),
+    );
+    ui.add_space(6.0);
+    let mut save_file = false;
+    ui.horizontal(|ui| {
+        if ui.button("Back").clicked() {
+            w.step = Step::Laser;
+        }
+        let busy = w.task.is_some();
+        if ui
+            .add_enabled(
+                !blocked && !busy,
+                theme::primary_button("Install on printer"),
+            )
+            .on_disabled_hover_text("Fix the items marked Fix first")
+            .clicked()
+        {
+            let url = w.url();
+            let add = w.add_include && !already;
+            let current = w.printer.clone().expect("read before review");
+            let text = cfg.clone();
+            w.step = Step::Install;
+            w.installed = None;
+            w.state = None;
+            w.checks = None;
+            w.spawn(
+                "Backing up, installing and restarting Klipper…",
+                move || {
+                    let run = || -> Result<_, openlaser_drivers::DriverError> {
+                        let s = Setup::new(&url)?;
+                        let installed = s.install(&text, add, &current)?;
+                        let state = s.restart_and_wait(Duration::from_secs(45))?;
+                        let checks = if state.ready { s.verify()? } else { Vec::new() };
+                        Ok((installed, state, checks))
+                    };
+                    TaskResult::Installed(run().map_err(|e| e.to_string()))
+                },
+            );
+        }
+        if ui
+            .button("Save file instead…")
+            .on_hover_text("Install it yourself")
+            .clicked()
+        {
+            save_file = true;
+        }
+        if ui.button("Copy").clicked() {
+            ui.ctx().copy_text(cfg.clone());
+        }
+    });
+    if save_file {
+        if let Some(path) = rfd::FileDialog::new()
+            .set_file_name(kl::CONFIG_FILE)
+            .save_file()
+        {
+            let _ = std::fs::write(path, &cfg);
+        }
+    }
+}
+
+fn code_block(ui: &mut Ui, text: &str, height: f32) {
+    egui::Frame::new()
+        .fill(theme::bg())
+        .corner_radius(6)
+        .inner_margin(8)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            egui::ScrollArea::vertical()
+                .id_salt(height as i32)
+                .min_scrolled_height(height)
+                .max_height(height)
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(RichText::new(text).monospace().size(11.5))
+                            .selectable(true),
+                    );
+                });
+        });
+}
+
+fn install_step(app: &mut App, ui: &mut Ui) {
+    let Some(w) = app.wizard.as_mut() else { return };
+    if w.task.is_some() {
+        ui.label("Please wait. Klipper restarts, which takes a few seconds.");
+        return;
+    }
+    match (&w.state, &w.checks) {
+        (Some(state), Some(checks)) if state.ready => {
+            ui.label(
+                RichText::new("Klipper restarted and is ready.")
+                    .color(theme::ok())
+                    .strong(),
+            );
+            for (name, ok) in checks {
+                let (mark, color) = if *ok {
+                    ("OK", theme::ok())
+                } else {
+                    ("Missing", theme::danger())
+                };
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(mark).strong().color(color));
+                    ui.label(name);
+                });
+            }
+            let all_ok = checks.iter().all(|(_, ok)| *ok);
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(all_ok, theme::primary_button("Finish"))
+                    .clicked()
+                {
+                    w.step = Step::Done;
+                }
+                rollback_button(w, ui);
+            });
+        }
+        (Some(state), _) => {
+            ui.label(
+                RichText::new(format!("Klipper is {} after the restart:", state.state))
+                    .color(theme::danger())
+                    .strong(),
+            );
+            if !state.message.is_empty() {
+                code_block(ui, &state.message, 120.0);
+            }
+            ui.label(
+                "Check the pin names, then try again, or restore your previous configuration.",
+            );
+            ui.horizontal(|ui| {
+                if ui.button("Back to wiring").clicked() {
+                    w.step = Step::Laser;
+                }
+                rollback_button(w, ui);
+            });
+        }
+        _ => {
+            ui.horizontal(|ui| {
+                if ui.button("Back to review").clicked() {
+                    w.step = Step::Review;
+                }
+                if w.installed.is_some() {
+                    rollback_button(w, ui);
+                }
+            });
+        }
+    }
+}
+
+fn rollback_button(w: &mut Wizard, ui: &mut Ui) {
+    let Some(installed) = w.installed.clone() else {
+        return;
+    };
+    if ui
+        .add(
+            egui::Button::new(RichText::new("Undo: restore backup").color(Color32::WHITE))
+                .fill(theme::danger()),
+        )
+        .clicked()
+    {
+        let url = w.url();
+        w.spawn("Restoring your previous configuration…", move || {
+            TaskResult::RolledBack(
+                Setup::new(&url)
+                    .and_then(|s| s.rollback(&installed))
+                    .map_err(|e| e.to_string()),
+            )
+        });
+    }
+}
+
+fn done_step(app: &mut App, ui: &mut Ui) {
+    let Some(w) = app.wizard.as_ref() else { return };
+    ui.label(
+        RichText::new(format!("{} is ready.", w.draft.name))
+            .strong()
+            .color(theme::ok()),
+    );
+    if w.draft.firmware == Firmware::Klipper {
+        ui.label(
+            RichText::new(
+                "Tip: find the focus height with a ramp test before your first real job, \
+                 then update it here.",
+            )
+            .color(theme::muted()),
+        );
+    }
+    ui.add_space(6.0);
+    if ui
+        .add(theme::primary_button("Use this machine and continue ›"))
+        .clicked()
+    {
+        save(app);
+        app.wizard = None;
+        workflow::go(app, Phase::Material);
+    }
+}

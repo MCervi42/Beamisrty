@@ -1,0 +1,156 @@
+# OpenLaser
+
+Free, open-source laser design and control software for GRBL lasers and
+Klipper machines, including toolchanger printers with a laser tool.
+Written in Rust. Licensed GPL-3.0-or-later. It will always be free.
+
+![OpenLaser prepare step](docs/screenshot.png)
+
+More screens in [`docs/screens/`](docs/screens/).
+
+> **Status: early development.** The basics work: design, layers, preview,
+> G-code export and machine control. Test carefully, at low power, and never
+> leave a running laser.
+
+## What it does today
+
+- **Guided workflow:** five steps across the top (Machine, Material, Design,
+  Prepare, Run), each with a status. Click any step at any time.
+- **Klipper setup assistant:** reads the printer's configuration through
+  Moonraker (pins in use, toolchanger tools, fans, pause macros), asks how the
+  laser is wired, checks the answers, writes `openlaser.cfg`, and installs it
+  with a backup and one-click undo.
+- **Material library:** 11 materials with starting settings for Cut, Score and
+  Engrave, scaled to your laser's power and the material's thickness.
+- **Design canvas:** pan and zoom, select, move, scale, rotate, flip,
+  duplicate, delete, undo/redo. Draw rectangles and ellipses. Import SVG, DXF
+  and images (PNG, JPEG, BMP, GIF) from the menu or by dropping files on the
+  window.
+- **Image engraving:** dither, grayscale or threshold, invert, minimum power
+  and overscan, engraved back and forth at the layer's line interval.
+- **Layers:** Line (cut/score) or Fill (engrave), with speed, power, passes,
+  fill interval, output on/off and run order.
+- **Prepare:** status lights (LINK, HOMED, BOUNDS, OUTPUT, FRAMED, CHECK),
+  jog and home, automatic focus on Klipper, frame, and a pre-start checklist
+  that unlocks Start.
+- **Run:** progress, elapsed and remaining time, pause/resume that keeps the
+  laser off while paused, and a big Stop button. Esc also stops.
+- **Machines:** GRBL over USB and Klipper through Moonraker. Save several
+  machines and switch between them.
+- **Device page** (like the Device tab in slicers): state, temperatures,
+  homing, the printer's own macros, devices, console, firmware restart,
+  emergency stop, and a link to Mainsail/Fluidd.
+- **Devices:** fans, lights, air assist, exhaust and switches from board
+  outputs (Klipper fans, pins and LEDs; GRBL M7/M8; custom G-code), with
+  buttons, dimming, and "on during every job".
+- **Z axis and focus:** focus Z = focus height + material thickness, moved to
+  automatically. "Focus is here" calibrates the focus height for you.
+- **Macros:** G-code buttons with variables (`{thickness}`, `{focus_z}`…),
+  optionally run at every job start or end.
+- **PCB mode:** Gerber copper, outline and Excellon drills to laser layers for
+  paint-resist removal: isolation band or full clear, dot-size allowance,
+  bottom-side mirroring, drill pilot marks. Try `examples/pcb/`.
+- **Tools menu:** material test grid (speed × power, each square on its own
+  layer, labelled), PCB dot-size test, focus test for machines with Z, and a
+  raster speed test to see how fast your machine (or Klipper) can stream.
+- **Appearance:** dark, light or system theme, six accent colours, interface size.
+- **G-code export** and `.olp` project files.
+
+## Download
+
+Ready-made builds are on the [Releases page](https://github.com/MCervi42/OpenLaser/releases):
+
+- **macOS** (Apple silicon and Intel, macOS 11 or later): open the `.dmg` and
+  drag OpenLaser to Applications. The app isn't notarized by Apple yet, so the
+  first time, right-click it and choose **Open** (or allow it under System
+  Settings › Privacy & Security).
+- **Windows** (64-bit): run the `.exe`, no installer needed. If SmartScreen
+  warns about an unknown publisher, choose **More info › Run anyway**.
+
+Making a release: push a version tag (`git tag v0.1.0 && git push --tags`).
+GitHub Actions builds both files and publishes the release. Tags with a dash
+(`v0.2.0-beta.1`) become pre-releases.
+
+## Build and run
+
+Install Rust from [rustup.rs](https://rustup.rs). On macOS you also need the
+Xcode Command Line Tools (`xcode-select --install`).
+
+```sh
+cargo run -p openlaser --release     # the desktop app
+cargo test --workspace               # all tests
+```
+
+The first build takes a few minutes. Later builds are much faster.
+
+Linux also needs: `sudo apt install libudev-dev libxkbcommon-dev libgtk-3-dev`.
+
+### Command line
+
+```sh
+cargo run -p openlaser-cli -- info examples/test-card.svg
+cargo run -p openlaser-cli -- convert examples/test-card.svg -o card.gcode --firmware grbl --power 15
+cargo run -p openlaser-cli -- convert photo.png -o photo.gcode          # images and .dxf work too
+cargo run -p openlaser-cli -- test-grid -o grid.olp                     # open it in the app
+cargo run -p openlaser-cli -- raster-test -o raster.gcode --firmware klipper
+cargo run -p openlaser-cli -- focus-test -o focus.gcode --focus-z 20
+```
+
+## Keyboard shortcuts
+
+| Keys | Action |
+| --- | --- |
+| V / R / E | Select / Rectangle / Ellipse tool |
+| P | Toggle toolpath preview |
+| F | Zoom to fit |
+| Arrows (Shift for 10 mm) | Nudge the selection 1 mm |
+| ⌘Z / ⇧⌘Z | Undo / redo |
+| ⌘D | Duplicate |
+| Delete | Delete the selection |
+| ⌘I / ⌘E | Import (SVG, DXF, image) / export G-code |
+| ⌘O / ⌘S | Open / save project |
+
+Mouse: wheel zooms, trackpad scrolls pan, pinch zooms, middle or right drag
+pans (or hold Space and drag). Drag right to select shapes fully inside the
+box; drag left to select anything it touches. Drag a corner handle to scale.
+
+## Machine setup
+
+**Wear laser safety glasses rated for your laser's wavelength.** For a first
+run, use low power (5–10 %), raise the laser well above focus, and stay at the
+machine.
+
+- **GRBL:** enable laser mode (`$32=1`). Set **Max power S value** in Machine
+  settings to match `$30` (usually 1000).
+- **Klipper:** in OpenLaser, go to Machine and choose "Add a Klipper printer".
+  The assistant reads the printer, asks how the laser is wired, and installs
+  `openlaser.cfg` (with a backup of `printer.cfg`). The generated config and
+  the install have been tested against a simulated printer only so far: watch
+  the first restart, and use Undo if Klipper reports an error.
+
+## Project layout
+
+| Crate | Job |
+| --- | --- |
+| `crates/core` | Geometry, document, layers, images, undo history, machine profiles, `.olp` format, stroke font, test patterns |
+| `crates/import` | SVG, DXF and image import |
+| `crates/plan` | Firmware-neutral toolpaths: line, fill, image raster, ordering, framing, time estimate |
+| `crates/gcode` | G-code for GRBL and Klipper |
+| `crates/drivers` | GRBL serial streaming and Moonraker, on a background thread; Klipper install/rollback |
+| `crates/klipper` | Klipper setup assistant: analyse a printer config, validate, generate `openlaser.cfg` |
+| `crates/pcb` | PCB mode: Gerber and Excellon reading, pixel mask, distance transform, outline tracing |
+| `crates/app` | The desktop app (egui + wgpu) |
+| `crates/cli` | Command-line tool |
+
+Units in the core are millimetres with Y pointing up. All logic lives in the
+core crates; the app only draws and sends commands.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Testing on your machine, material
+presets and docs are as welcome as code.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE). Dependencies are checked for
+compatible licences by `cargo deny` (see `deny.toml`).

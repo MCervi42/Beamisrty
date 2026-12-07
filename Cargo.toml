@@ -1,0 +1,43 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/YOUR-USER/openlaser"
+rust-version = "1.85"
+
+[workspace.dependencies]
+openlaser-core = { path = "crates/core" }
+openlaser-import = { path = "crates/import" }
+openlaser-plan = { path = "crates/plan" }
+openlaser-gcode = { path = "crates/gcode" }
+openlaser-drivers = { path = "crates/drivers" }
+openlaser-klipper = { path = "crates/klipper" }
+openlaser-pcb = { path = "crates/pcb" }
+kurbo = { version = "0.13", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+slotmap = { version = "1", features = ["serde"] }
+thiserror = "2"
+usvg = "0.50"
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "persistence", "default_fonts", "wayland", "x11", "accesskit"] }
+egui = "0.38"
+rfd = "0.18"
+serialport = { version = "4.10", default-features = false }
+ureq = { version = "3", features = ["json"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif"] }
+log = "0.4"
+env_logger = "0.11"
+
+[profile.dev.package."*"]
+# Optimise dependencies even in debug builds, so the canvas stays smooth.
+opt-level = 2
+
+# PCB masks are millions of pixels: keep this crate fast in debug builds.
+[profile.dev.package.openlaser-pcb]
+opt-level = 3

@@ -1,0 +1,661 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Geometry, document model, undo history and machine profiles.
+//!
+//! Units: millimetres, Y axis pointing up (machine coordinates).
+//! Importers convert from their own units exactly once.
+
+use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
+use serde::{Deserialize, Serialize};
+use slotmap::{new_key_type, SlotMap};
+
+pub mod devices;
+pub mod font;
+pub mod image;
+mod machine;
+pub mod materials;
+pub mod testgen;
+pub use devices::{Device, DeviceControl, DeviceKind, MacroTrigger, UserMacro, ZAxis};
+pub use image::{ImageData, ImageMode, ImageSettings};
+pub use machine::{Connection, Firmware, KlipperSetup, MachineProfile};
+pub use materials::{MaterialChoice, Operation};
+
+new_key_type! {
+    /// Stable ID of a layer. The UI refers to layers by ID only.
+    pub struct LayerId;
+    /// Stable ID of a shape.
+    pub struct ShapeId;
+}
+
+/// Current version of the `.olp` project file format.
+pub const FILE_FORMAT_VERSION: u32 = 1;
+/// File extension for OpenLaser projects.
+pub const PROJECT_EXTENSION: &str = "olp";
+
+/// Layer colours offered in the palette. Each colour is one layer.
+pub const PALETTE: [[u8; 3]; 16] = [
+    [20, 20, 20],
+    [36, 99, 235],
+    [220, 38, 38],
+    [22, 163, 74],
+    [202, 138, 4],
+    [147, 51, 234],
+    [8, 145, 178],
+    [219, 39, 119],
+    [234, 88, 12],
+    [101, 163, 13],
+    [79, 70, 229],
+    [13, 148, 136],
+    [190, 18, 60],
+    [120, 113, 108],
+    [161, 98, 7],
+    [71, 85, 105],
+];
+
+/// How a layer is processed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerMode {
+    /// Follow the outline of each shape (cutting or scoring).
+    Line,
+    /// Engrave the inside of closed shapes with back-and-forth lines.
+    Fill,
+}
+
+impl LayerMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            LayerMode::Line => "Line",
+            LayerMode::Fill => "Fill",
+        }
+    }
+}
+
+/// Speed, power and passes for one layer.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CutSettings {
+    /// Feed rate while the laser is on, in mm/min.
+    pub speed_mm_min: f64,
+    /// Laser power, 0.0 to 100.0 percent of the machine's maximum.
+    pub power_pct: f64,
+    /// Number of times the layer is run.
+    pub passes: u32,
+    /// Distance between fill lines, in mm (Fill mode only).
+    #[serde(default = "default_interval")]
+    pub interval_mm: f64,
+}
+
+fn default_interval() -> f64 {
+    0.1
+}
+
+impl Default for CutSettings {
+    fn default() -> Self {
+        // Deliberately gentle defaults: a low-power score, not a cut.
+        Self {
+            speed_mm_min: 1000.0,
+            power_pct: 20.0,
+            passes: 1,
+            interval_mm: default_interval(),
+        }
+    }
+}
+
+impl CutSettings {
+    /// Clamps values into safe, valid ranges.
+    pub fn sanitized(self) -> Self {
+        Self {
+            speed_mm_min: self.speed_mm_min.max(1.0),
+            power_pct: self.power_pct.clamp(0.0, 100.0),
+            passes: self.passes.clamp(1, 100),
+            interval_mm: self.interval_mm.clamp(0.01, 10.0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Layer {
+    pub name: String,
+    /// Display colour (RGB). Shapes are assigned to layers by colour.
+    pub color: [u8; 3],
+    pub mode: LayerMode,
+    pub settings: CutSettings,
+    /// Disabled layers stay in the document but are not sent to the machine.
+    pub enabled: bool,
+    /// How images on this layer are engraved.
+    #[serde(default)]
+    pub image: ImageSettings,
+}
+
+impl Layer {
+    pub fn new(color: [u8; 3]) -> Self {
+        Self {
+            name: format!("C{:02}", palette_index(color).map_or(0, |i| i + 1)),
+            color,
+            mode: LayerMode::Line,
+            settings: CutSettings::default(),
+            enabled: true,
+            image: ImageSettings::default(),
+        }
+    }
+}
+
+/// Index of a colour in [`PALETTE`], if it is one.
+pub fn palette_index(color: [u8; 3]) -> Option<usize> {
+    PALETTE.iter().position(|&c| c == color)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Shape {
+    pub layer: LayerId,
+    /// Outline in millimetres, Y up. For images: the placement rectangle.
+    pub path: BezPath,
+    /// Pixels, when this shape is a bitmap image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<ImageData>,
+}
+
+impl Shape {
+    /// Where an image is drawn: the bounding box of its outline. Images
+    /// stay upright; rotating one turns its frame, not the pixels.
+    pub fn image_rect(&self) -> Option<Rect> {
+        self.image.as_ref().map(|_| self.path.bounding_box())
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum DocError {
+    #[error("unknown layer")]
+    UnknownLayer,
+    #[error("file format version {0} is newer than this build supports ({FILE_FORMAT_VERSION})")]
+    TooNew(u32),
+    #[error("invalid project file: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+/// The design being edited: layers, in run order, and shapes.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Document {
+    pub version: u32,
+    /// The material the job is for, if chosen.
+    #[serde(default)]
+    pub material: Option<MaterialChoice>,
+    layers: SlotMap<LayerId, Layer>,
+    /// Run order of layers, first to last.
+    layer_order: Vec<LayerId>,
+    shapes: SlotMap<ShapeId, Shape>,
+}
+
+impl Document {
+    pub fn new() -> Self {
+        Self {
+            version: FILE_FORMAT_VERSION,
+            ..Default::default()
+        }
+    }
+
+    // ---- layers -------------------------------------------------------
+
+    /// Adds a layer at the end of the run order.
+    pub fn add_layer(&mut self, layer: Layer) -> LayerId {
+        let id = self.layers.insert(layer);
+        self.layer_order.push(id);
+        id
+    }
+
+    /// The layer for a colour, created with default settings if missing.
+    pub fn layer_for_color(&mut self, color: [u8; 3]) -> LayerId {
+        if let Some((id, _)) = self.layers.iter().find(|(_, l)| l.color == color) {
+            return id;
+        }
+        self.add_layer(Layer::new(color))
+    }
+
+    pub fn layer(&self, id: LayerId) -> Option<&Layer> {
+        self.layers.get(id)
+    }
+
+    pub fn layer_mut(&mut self, id: LayerId) -> Option<&mut Layer> {
+        self.layers.get_mut(id)
+    }
+
+    /// All layers in run order, including empty ones.
+    pub fn layers(&self) -> impl Iterator<Item = (LayerId, &Layer)> + '_ {
+        self.layer_order.iter().map(|&id| (id, &self.layers[id]))
+    }
+
+    /// Layers that hold at least one shape, in run order.
+    pub fn used_layers(&self) -> Vec<(LayerId, &Layer)> {
+        self.layers()
+            .filter(|(id, _)| self.shapes.values().any(|s| s.layer == *id))
+            .collect()
+    }
+
+    /// Moves a layer one step earlier (`up = true`) or later in the run order.
+    pub fn move_layer(&mut self, id: LayerId, up: bool) {
+        let Some(i) = self.layer_order.iter().position(|&l| l == id) else {
+            return;
+        };
+        let j = if up { i.checked_sub(1) } else { Some(i + 1) };
+        if let Some(j) = j.filter(|&j| j < self.layer_order.len()) {
+            self.layer_order.swap(i, j);
+        }
+    }
+
+    // ---- shapes -------------------------------------------------------
+
+    pub fn add_shape(&mut self, layer: LayerId, path: BezPath) -> Result<ShapeId, DocError> {
+        if !self.layers.contains_key(layer) {
+            return Err(DocError::UnknownLayer);
+        }
+        Ok(self.shapes.insert(Shape {
+            layer,
+            path,
+            image: None,
+        }))
+    }
+
+    /// Adds a bitmap image placed in `rect` (mm).
+    pub fn add_image(
+        &mut self,
+        layer: LayerId,
+        rect: Rect,
+        image: ImageData,
+    ) -> Result<ShapeId, DocError> {
+        if !self.layers.contains_key(layer) {
+            return Err(DocError::UnknownLayer);
+        }
+        Ok(self.shapes.insert(Shape {
+            layer,
+            path: primitives::rect(rect),
+            image: Some(image),
+        }))
+    }
+
+    /// Adds everything from `other`, keeping its layer settings. A layer with
+    /// the same colour and name is reused. Returns the new shape IDs.
+    pub fn append(&mut self, other: &Document) -> Vec<ShapeId> {
+        let mut map = std::collections::HashMap::new();
+        for (id, l) in other.layers() {
+            let existing = self
+                .layers()
+                .find(|(_, mine)| mine.color == l.color && mine.name == l.name)
+                .map(|(mid, _)| mid);
+            let mine = existing.unwrap_or_else(|| self.add_layer(l.clone()));
+            map.insert(id, mine);
+        }
+        other
+            .shapes()
+            .filter_map(|(_, s)| {
+                let layer = *map.get(&s.layer)?;
+                Some(self.shapes.insert(Shape {
+                    layer,
+                    path: s.path.clone(),
+                    image: s.image.clone(),
+                }))
+            })
+            .collect()
+    }
+
+    /// Whether any shape on the layer is an image.
+    pub fn layer_has_images(&self, layer: LayerId) -> bool {
+        self.shapes
+            .values()
+            .any(|s| s.layer == layer && s.image.is_some())
+    }
+
+    pub fn shape(&self, id: ShapeId) -> Option<&Shape> {
+        self.shapes.get(id)
+    }
+
+    pub fn remove_shape(&mut self, id: ShapeId) -> Option<Shape> {
+        self.shapes.remove(id)
+    }
+
+    pub fn shapes(&self) -> impl Iterator<Item = (ShapeId, &Shape)> + '_ {
+        self.shapes.iter()
+    }
+
+    pub fn shape_ids(&self) -> Vec<ShapeId> {
+        self.shapes.keys().collect()
+    }
+
+    pub fn shapes_on(&self, layer: LayerId) -> impl Iterator<Item = &Shape> + '_ {
+        self.shapes.values().filter(move |s| s.layer == layer)
+    }
+
+    pub fn shape_count(&self) -> usize {
+        self.shapes.len()
+    }
+
+    /// Moves shapes to another layer.
+    pub fn set_layer(&mut self, ids: &[ShapeId], layer: LayerId) {
+        if !self.layers.contains_key(layer) {
+            return;
+        }
+        for &id in ids {
+            if let Some(s) = self.shapes.get_mut(id) {
+                s.layer = layer;
+            }
+        }
+    }
+
+    /// Applies a transform to the given shapes.
+    pub fn transform(&mut self, ids: &[ShapeId], t: Affine) {
+        for &id in ids {
+            if let Some(s) = self.shapes.get_mut(id) {
+                s.path.apply_affine(t);
+            }
+        }
+    }
+
+    /// Copies shapes, offset by (dx, dy). Returns the new IDs.
+    pub fn duplicate(&mut self, ids: &[ShapeId], dx: f64, dy: f64) -> Vec<ShapeId> {
+        let t = Affine::translate((dx, dy));
+        let copies: Vec<Shape> = ids
+            .iter()
+            .filter_map(|&id| self.shapes.get(id).cloned())
+            .collect();
+        copies
+            .into_iter()
+            .map(|mut s| {
+                s.path.apply_affine(t);
+                self.shapes.insert(s)
+            })
+            .collect()
+    }
+
+    /// Bounding box of all shapes, or `None` for an empty document.
+    pub fn bounds(&self) -> Option<Rect> {
+        self.bounds_of(&self.shape_ids())
+    }
+
+    /// Bounding box of the given shapes.
+    pub fn bounds_of(&self, ids: &[ShapeId]) -> Option<Rect> {
+        ids.iter()
+            .filter_map(|&id| self.shapes.get(id))
+            .map(|s| s.path.bounding_box())
+            .reduce(|a, b| a.union(b))
+    }
+
+    /// Bounding box of the shapes that will be sent to the machine.
+    pub fn output_bounds(&self) -> Option<Rect> {
+        self.shapes
+            .values()
+            .filter(|s| self.layers.get(s.layer).is_some_and(|l| l.enabled))
+            .map(|s| s.path.bounding_box())
+            .reduce(|a, b| a.union(b))
+    }
+
+    /// Moves every shape by (dx, dy) millimetres.
+    pub fn translate_all(&mut self, dx: f64, dy: f64) {
+        let ids = self.shape_ids();
+        self.transform(&ids, Affine::translate((dx, dy)));
+    }
+
+    // ---- files --------------------------------------------------------
+
+    /// Serializes to the `.olp` JSON format.
+    pub fn to_json(&self) -> Result<String, DocError> {
+        Ok(serde_json::to_string_pretty(self)?)
+    }
+
+    pub fn from_json(text: &str) -> Result<Self, DocError> {
+        let doc: Document = serde_json::from_str(text)?;
+        if doc.version > FILE_FORMAT_VERSION {
+            return Err(DocError::TooNew(doc.version));
+        }
+        Ok(doc)
+    }
+}
+
+/// Basic shapes.
+pub mod primitives {
+    use kurbo::{BezPath, Ellipse, Rect, Shape};
+
+    pub fn rect(r: Rect) -> BezPath {
+        r.abs().to_path(0.01)
+    }
+
+    pub fn ellipse(r: Rect) -> BezPath {
+        Ellipse::from_rect(r.abs()).to_path(1e-4)
+    }
+}
+
+/// Snapshot-based undo/redo.
+///
+/// Call [`History::checkpoint`] *before* each change. Designs are small,
+/// so whole-document snapshots are simple and fast enough for now.
+#[derive(Debug, Default)]
+pub struct History {
+    undo: Vec<Document>,
+    redo: Vec<Document>,
+}
+
+impl History {
+    const LIMIT: usize = 200;
+
+    pub fn checkpoint(&mut self, doc: &Document) {
+        self.undo.push(doc.clone());
+        if self.undo.len() > Self::LIMIT {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
+    pub fn undo(&mut self, doc: &mut Document) -> bool {
+        match self.undo.pop() {
+            Some(prev) => {
+                self.redo.push(std::mem::replace(doc, prev));
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn redo(&mut self, doc: &mut Document) -> bool {
+        match self.redo.pop() {
+            Some(next) => {
+                self.undo.push(std::mem::replace(doc, next));
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+    }
+}
+
+/// Distance from `p` to the outline of `path`, and whether `p` is inside it
+/// (even-odd rule). Used for picking shapes with the mouse.
+pub fn hit_test(path: &BezPath, p: Point, tolerance: f64) -> (f64, bool) {
+    let mut best = f64::INFINITY;
+    let mut crossings = 0;
+    let mut start = Point::ORIGIN;
+    let mut last = Point::ORIGIN;
+    let seg = |a: Point, b: Point, best: &mut f64, crossings: &mut i32| {
+        *best = best.min(dist_to_segment(p, a, b));
+        if (a.y > p.y) != (b.y > p.y) {
+            let x = a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x);
+            if x > p.x {
+                *crossings += 1;
+            }
+        }
+    };
+    kurbo::flatten(path.iter(), tolerance, |el| match el {
+        kurbo::PathEl::MoveTo(q) => {
+            if last != start {
+                seg(last, start, &mut best, &mut crossings);
+            }
+            start = q;
+            last = q;
+        }
+        kurbo::PathEl::LineTo(q) => {
+            seg(last, q, &mut best, &mut crossings);
+            last = q;
+        }
+        kurbo::PathEl::ClosePath => {
+            seg(last, start, &mut best, &mut crossings);
+            last = start;
+        }
+        _ => {}
+    });
+    (best, crossings % 2 == 1)
+}
+
+fn dist_to_segment(p: Point, a: Point, b: Point) -> f64 {
+    let ab = b - a;
+    let len2 = ab.hypot2();
+    if len2 == 0.0 {
+        return p.distance(a);
+    }
+    let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
+    p.distance(a + ab * t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn square(size: f64) -> BezPath {
+        primitives::rect(Rect::new(0.0, 0.0, size, size))
+    }
+
+    #[test]
+    fn layers_keep_run_order_and_can_move() {
+        let mut doc = Document::new();
+        let a = doc.add_layer(Layer::new(PALETTE[0]));
+        let b = doc.add_layer(Layer::new(PALETTE[1]));
+        assert_eq!(
+            doc.layers().map(|(id, _)| id).collect::<Vec<_>>(),
+            vec![a, b]
+        );
+        doc.move_layer(b, true);
+        assert_eq!(
+            doc.layers().map(|(id, _)| id).collect::<Vec<_>>(),
+            vec![b, a]
+        );
+        doc.move_layer(b, true); // already first: no change
+        assert_eq!(doc.layers().next().unwrap().0, b);
+    }
+
+    #[test]
+    fn layer_for_color_reuses_layers() {
+        let mut doc = Document::new();
+        let a = doc.layer_for_color(PALETTE[2]);
+        let b = doc.layer_for_color(PALETTE[2]);
+        assert_eq!(a, b);
+        assert_eq!(doc.layer(a).unwrap().name, "C03");
+    }
+
+    #[test]
+    fn bounds_cover_all_shapes() {
+        let mut doc = Document::new();
+        let l = doc.layer_for_color(PALETTE[0]);
+        doc.add_shape(l, square(10.0)).unwrap();
+        let far = doc.add_shape(l, square(5.0)).unwrap();
+        doc.transform(&[far], Affine::translate((20.0, 30.0)));
+        assert_eq!(doc.bounds(), Some(Rect::new(0.0, 0.0, 25.0, 35.0)));
+    }
+
+    #[test]
+    fn disabled_layers_are_left_out_of_output_bounds() {
+        let mut doc = Document::new();
+        let a = doc.layer_for_color(PALETTE[0]);
+        let b = doc.layer_for_color(PALETTE[1]);
+        doc.add_shape(a, square(10.0)).unwrap();
+        let s = doc.add_shape(b, square(10.0)).unwrap();
+        doc.transform(&[s], Affine::translate((100.0, 0.0)));
+        doc.layer_mut(b).unwrap().enabled = false;
+        assert_eq!(doc.output_bounds(), Some(Rect::new(0.0, 0.0, 10.0, 10.0)));
+    }
+
+    #[test]
+    fn undo_and_redo() {
+        let mut doc = Document::new();
+        let mut h = History::default();
+        let l = doc.layer_for_color(PALETTE[0]);
+        h.checkpoint(&doc);
+        doc.add_shape(l, square(10.0)).unwrap();
+        assert_eq!(doc.shape_count(), 1);
+        assert!(h.undo(&mut doc));
+        assert_eq!(doc.shape_count(), 0);
+        assert!(h.redo(&mut doc));
+        assert_eq!(doc.shape_count(), 1);
+        assert!(!h.redo(&mut doc));
+    }
+
+    #[test]
+    fn duplicate_offsets_copies() {
+        let mut doc = Document::new();
+        let l = doc.layer_for_color(PALETTE[0]);
+        let s = doc.add_shape(l, square(10.0)).unwrap();
+        let copies = doc.duplicate(&[s], 5.0, 5.0);
+        assert_eq!(doc.shape_count(), 2);
+        assert_eq!(
+            doc.bounds_of(&copies),
+            Some(Rect::new(5.0, 5.0, 15.0, 15.0))
+        );
+    }
+
+    #[test]
+    fn hit_test_outline_and_inside() {
+        let p = square(10.0);
+        let (d, inside) = hit_test(&p, Point::new(5.0, 5.0), 0.01);
+        assert!(inside);
+        assert!((d - 5.0).abs() < 1e-9);
+        let (d, inside) = hit_test(&p, Point::new(10.2, 5.0), 0.01);
+        assert!(!inside);
+        assert!((d - 0.2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn images_survive_save_and_load() {
+        let mut doc = Document::new();
+        let l = doc.layer_for_color(PALETTE[0]);
+        let img = ImageData::new(3, 2, vec![0, 50, 100, 150, 200, 250]);
+        let id = doc
+            .add_image(l, Rect::new(0.0, 0.0, 30.0, 20.0), img.clone())
+            .unwrap();
+        doc.transform(&[id], Affine::translate((5.0, 5.0)));
+        let back = Document::from_json(&doc.to_json().unwrap()).unwrap();
+        let s = back.shapes().next().unwrap().1;
+        assert_eq!(s.image.as_ref(), Some(&img));
+        assert_eq!(s.image_rect(), Some(Rect::new(5.0, 5.0, 35.0, 25.0)));
+    }
+
+    #[test]
+    fn json_round_trip() {
+        let mut doc = Document::new();
+        let l = doc.layer_for_color(PALETTE[0]);
+        doc.add_shape(l, square(10.0)).unwrap();
+        let back = Document::from_json(&doc.to_json().unwrap()).unwrap();
+        assert_eq!(back.shape_count(), 1);
+        assert_eq!(back.bounds(), doc.bounds());
+    }
+
+    #[test]
+    fn settings_are_clamped() {
+        let s = CutSettings {
+            speed_mm_min: -5.0,
+            power_pct: 150.0,
+            passes: 0,
+            interval_mm: 0.0,
+        }
+        .sanitized();
+        assert_eq!(s.power_pct, 100.0);
+        assert_eq!(s.passes, 1);
+        assert!(s.speed_mm_min > 0.0);
+        assert!(s.interval_mm > 0.0);
+    }
+}

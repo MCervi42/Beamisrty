@@ -1,0 +1,823 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The design canvas: the bed, the shapes, and mouse interaction.
+
+use egui::{
+    pos2, vec2, Align2, Color32, CursorIcon, FontId, Painter, PointerButton, Pos2, Rect, Sense,
+    Shape, Stroke, StrokeKind, Ui, Vec2,
+};
+use kurbo::{Affine, BezPath, PathEl, Point};
+use openlaser_core::{hit_test, primitives, ShapeId};
+use openlaser_plan::Op;
+
+use crate::app::{App, Tool};
+use crate::theme;
+
+/// Pan and zoom. Screen position of a point in mm:
+/// x = left + pan.x + x_mm * zoom, y = bottom - pan.y - y_mm * zoom (Y up).
+#[derive(Debug, Clone, Copy)]
+pub struct View {
+    pub pan: Vec2,
+    /// Screen points per millimetre.
+    pub zoom: f32,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            pan: vec2(40.0, 40.0),
+            zoom: 1.5,
+        }
+    }
+}
+
+impl View {
+    pub fn to_screen(self, r: Rect, p: Point) -> Pos2 {
+        pos2(
+            r.left() + self.pan.x + p.x as f32 * self.zoom,
+            r.bottom() - self.pan.y - p.y as f32 * self.zoom,
+        )
+    }
+
+    pub fn to_world(self, r: Rect, s: Pos2) -> Point {
+        Point::new(
+            ((s.x - r.left() - self.pan.x) / self.zoom) as f64,
+            ((r.bottom() - self.pan.y - s.y) / self.zoom) as f64,
+        )
+    }
+
+    /// Zooms by `factor`, keeping the point under `anchor` still.
+    pub fn zoom_at(&mut self, r: Rect, anchor: Pos2, factor: f32) {
+        let before = self.to_world(r, anchor);
+        self.zoom = (self.zoom * factor).clamp(0.05, 400.0);
+        let after = self.to_screen(r, before);
+        self.pan.x += anchor.x - after.x;
+        self.pan.y -= anchor.y - after.y;
+    }
+
+    /// Shows the whole of `target` (mm) in the canvas with a margin.
+    pub fn fit(&mut self, r: Rect, target: kurbo::Rect) {
+        let margin = 48.0;
+        let w = (target.width() as f32).max(1.0);
+        let h = (target.height() as f32).max(1.0);
+        self.zoom = ((r.width() - 2.0 * margin) / w)
+            .min((r.height() - 2.0 * margin) / h)
+            .clamp(0.05, 400.0);
+        let c = target.center();
+        self.pan.x = r.width() / 2.0 - c.x as f32 * self.zoom;
+        self.pan.y = r.height() / 2.0 - c.y as f32 * self.zoom;
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+enum Drag {
+    #[default]
+    None,
+    Pan,
+    Move {
+        last: Point,
+    },
+    /// Uniform scale about `anchor` (the corner opposite the handle).
+    Scale {
+        anchor: Point,
+        start: Point,
+        applied: f64,
+    },
+    Marquee {
+        start: Point,
+    },
+    Create {
+        start: Point,
+    },
+}
+
+/// GPU textures for image shapes, keyed by the pixel buffer's address, so
+/// moved or duplicated images share one texture.
+#[derive(Default)]
+pub struct Textures(std::collections::HashMap<usize, egui::TextureHandle>);
+
+impl std::fmt::Debug for Textures {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} textures", self.0.len())
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct CanvasState {
+    textures: Textures,
+    drag: Drag,
+    pub fit_requested: bool,
+    initialized: bool,
+    pub cursor_mm: Option<Point>,
+    hovered: Option<ShapeId>,
+}
+
+const HANDLE: f32 = 7.0;
+const PICK_PX: f32 = 6.0;
+
+pub fn show(app: &mut App, ui: &mut Ui) {
+    let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
+    let r = resp.rect;
+    painter.rect_filled(r, 0.0, theme::bg());
+
+    if !app.canvas.initialized || app.canvas.fit_requested {
+        app.view.fit(r, app.fit_target());
+        app.canvas.initialized = true;
+        app.canvas.fit_requested = false;
+    }
+
+    handle_zoom_and_scroll(app, ui, &resp);
+    let hover = resp.hover_pos();
+    app.canvas.cursor_mm = hover.map(|h| app.view.to_world(r, h));
+
+    if !app.preview {
+        handle_pointer(app, ui, &resp);
+    } else if resp.dragged_by(PointerButton::Primary)
+        || resp.dragged_by(PointerButton::Middle)
+        || resp.dragged_by(PointerButton::Secondary)
+    {
+        let d = resp.drag_delta();
+        app.view.pan += vec2(d.x, -d.y);
+    }
+
+    draw_bed(app, &painter, r);
+    if app.preview {
+        draw_preview(app, &painter, r);
+    } else {
+        draw_images(app, ui.ctx(), &painter, r);
+        draw_shapes(app, &painter, r);
+        draw_selection(app, &painter, r);
+        draw_drag_feedback(app, &painter, r, ui);
+    }
+    draw_machine_head(app, &painter, r);
+    draw_notice(app, &painter, r);
+}
+
+fn handle_zoom_and_scroll(app: &mut App, ui: &Ui, resp: &egui::Response) {
+    let Some(hover) = resp.hover_pos() else {
+        return;
+    };
+    let r = resp.rect;
+    let (pinch, wheel_lines, trackpad) = ui.input(|i| {
+        let mut lines = 0.0;
+        let mut pan = Vec2::ZERO;
+        for e in &i.events {
+            if let egui::Event::MouseWheel {
+                unit,
+                delta,
+                source,
+                modifiers,
+                ..
+            } = e
+            {
+                if modifiers.command || modifiers.ctrl {
+                    continue; // egui turns these into zoom_delta
+                }
+                match (source, unit) {
+                    (egui::MouseWheelSource::Trackpad, _) | (_, egui::MouseWheelUnit::Point) => {
+                        pan += *delta
+                    }
+                    _ => lines += delta.y,
+                }
+            }
+        }
+        (i.zoom_delta(), lines, pan)
+    });
+    // Mouse wheel zooms, trackpad scroll pans, pinch zooms.
+    let factor = pinch * (wheel_lines * 0.12).exp();
+    if (factor - 1.0).abs() > 1e-4 {
+        app.view.zoom_at(r, hover, factor);
+    }
+    if trackpad != Vec2::ZERO {
+        app.view.pan += vec2(trackpad.x, -trackpad.y);
+    }
+}
+
+fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
+    let r = resp.rect;
+    let (shift, space, press_origin) = ui.input(|i| {
+        (
+            i.modifiers.shift,
+            i.key_down(egui::Key::Space),
+            i.pointer.press_origin(),
+        )
+    });
+
+    // Hover feedback.
+    app.canvas.hovered = match (app.tool, resp.hover_pos()) {
+        (Tool::Select, Some(h)) => pick(app, app.view.to_world(r, h)),
+        _ => None,
+    };
+
+    // Panning: middle or right drag, or space + drag.
+    if resp.dragged_by(PointerButton::Middle)
+        || resp.dragged_by(PointerButton::Secondary)
+        || (space && resp.dragged_by(PointerButton::Primary))
+    {
+        let d = resp.drag_delta();
+        app.view.pan += vec2(d.x, -d.y);
+        app.canvas.drag = Drag::Pan;
+        ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+        return;
+    }
+
+    if resp.drag_started_by(PointerButton::Primary) {
+        let origin = press_origin.unwrap_or_default();
+        let w = app.view.to_world(r, origin);
+        app.canvas.drag = match app.tool {
+            Tool::Rect | Tool::Ellipse => Drag::Create { start: w },
+            Tool::Select => start_select_drag(app, r, origin, w, shift),
+        };
+        if matches!(app.canvas.drag, Drag::Move { .. } | Drag::Scale { .. }) {
+            app.checkpoint();
+        }
+    }
+
+    if resp.dragged_by(PointerButton::Primary) {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            let w = app.view.to_world(r, pos);
+            match &mut app.canvas.drag {
+                Drag::Move { last } => {
+                    let d = w - *last;
+                    *last = w;
+                    let sel = app.selection.clone();
+                    app.doc.transform(&sel, Affine::translate(d));
+                    app.rev += 1;
+                }
+                Drag::Scale {
+                    anchor,
+                    start,
+                    applied,
+                } => {
+                    let f = (w.distance(*anchor) / start.distance(*anchor).max(1e-9)).max(0.01);
+                    let step = f / *applied;
+                    *applied = f;
+                    let a = anchor.to_vec2();
+                    let t = Affine::translate(a) * Affine::scale(step) * Affine::translate(-a);
+                    let sel = app.selection.clone();
+                    app.doc.transform(&sel, t);
+                    app.rev += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    if resp.drag_stopped() {
+        let end = resp
+            .interact_pointer_pos()
+            .or(resp.hover_pos())
+            .map(|p| app.view.to_world(r, p));
+        match (app.canvas.drag, end) {
+            (Drag::Marquee { start }, Some(end)) => finish_marquee(app, start, end, shift),
+            (Drag::Create { start }, Some(end)) => finish_create(app, start, end, shift),
+            (Drag::Move { .. } | Drag::Scale { .. }, _) => app.touched(),
+            _ => {}
+        }
+        app.canvas.drag = Drag::None;
+    }
+
+    if resp.clicked_by(PointerButton::Primary) && app.tool == Tool::Select {
+        let w = app
+            .view
+            .to_world(r, resp.interact_pointer_pos().unwrap_or_default());
+        match pick(app, w) {
+            Some(id) if shift => {
+                if let Some(i) = app.selection.iter().position(|&s| s == id) {
+                    app.selection.remove(i);
+                } else {
+                    app.selection.push(id);
+                }
+            }
+            Some(id) => app.selection = vec![id],
+            None if !shift => app.selection.clear(),
+            None => {}
+        }
+        if let Some(&id) = app.selection.last() {
+            app.selected_layer = app.doc.shape(id).map(|s| s.layer);
+        }
+    }
+
+    // Cursor feedback.
+    let cursor = match app.tool {
+        Tool::Rect | Tool::Ellipse => CursorIcon::Crosshair,
+        Tool::Select => match resp.hover_pos() {
+            Some(h) if handle_at(app, r, h).is_some() => CursorIcon::ResizeNwSe,
+            Some(_) if app.canvas.hovered.is_some() => CursorIcon::Move,
+            _ => CursorIcon::Default,
+        },
+    };
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(cursor);
+    }
+}
+
+fn start_select_drag(app: &mut App, r: Rect, origin: Pos2, w: Point, shift: bool) -> Drag {
+    if let Some(anchor) = handle_at(app, r, origin) {
+        return Drag::Scale {
+            anchor,
+            start: w,
+            applied: 1.0,
+        };
+    }
+    if let Some(id) = pick(app, w) {
+        if !app.selection.contains(&id) {
+            if shift {
+                app.selection.push(id);
+            } else {
+                app.selection = vec![id];
+            }
+        }
+        return Drag::Move { last: w };
+    }
+    if let Some(b) = app.selection_bounds() {
+        if b.contains(w) {
+            return Drag::Move { last: w };
+        }
+    }
+    Drag::Marquee { start: w }
+}
+
+/// If `pos` is on a selection corner handle, returns the opposite corner.
+fn handle_at(app: &App, r: Rect, pos: Pos2) -> Option<Point> {
+    let b = app.selection_bounds()?;
+    let corners = [
+        (Point::new(b.x0, b.y0), Point::new(b.x1, b.y1)),
+        (Point::new(b.x1, b.y0), Point::new(b.x0, b.y1)),
+        (Point::new(b.x1, b.y1), Point::new(b.x0, b.y0)),
+        (Point::new(b.x0, b.y1), Point::new(b.x1, b.y0)),
+    ];
+    corners
+        .into_iter()
+        .find(|(c, _)| app.view.to_screen(r, *c).distance(pos) <= HANDLE + 3.0)
+        .map(|(_, opposite)| opposite)
+}
+
+/// The shape under `w`: an outline within a few pixels wins, otherwise the
+/// smallest closed shape containing the point.
+fn pick(app: &App, w: Point) -> Option<ShapeId> {
+    let tol = (PICK_PX / app.view.zoom) as f64;
+    let mut inside: Option<(ShapeId, f64)> = None;
+    for (id, s) in app.doc.shapes() {
+        let bb = kurbo::Shape::bounding_box(&s.path).inflate(tol, tol);
+        if !bb.contains(w) {
+            continue;
+        }
+        let (d, is_inside) = hit_test(&s.path, w, tol * 0.25);
+        if d <= tol {
+            return Some(id);
+        }
+        if is_inside {
+            let area = bb.area();
+            if inside.is_none_or(|(_, a)| area < a) {
+                inside = Some((id, area));
+            }
+        }
+    }
+    inside.map(|(id, _)| id)
+}
+
+fn finish_marquee(app: &mut App, start: Point, end: Point, shift: bool) {
+    let rect = kurbo::Rect::from_points(start, end);
+    // Dragging right selects shapes fully inside; dragging left selects any it touches.
+    let crossing = end.x < start.x;
+    let hits: Vec<ShapeId> = app
+        .doc
+        .shapes()
+        .filter(|(_, s)| {
+            let b = kurbo::Shape::bounding_box(&s.path);
+            if crossing {
+                b.intersect(rect).area() > 0.0 || rect.contains(b.center())
+            } else {
+                rect.contains(b.origin()) && rect.contains(Point::new(b.x1, b.y1))
+            }
+        })
+        .map(|(id, _)| id)
+        .collect();
+    if !shift {
+        app.selection.clear();
+    }
+    for id in hits {
+        if !app.selection.contains(&id) {
+            app.selection.push(id);
+        }
+    }
+}
+
+fn finish_create(app: &mut App, start: Point, end: Point, shift: bool) {
+    let mut end = end;
+    if shift {
+        let d = (end.x - start.x).abs().max((end.y - start.y).abs());
+        end = Point::new(
+            start.x + d * (end.x - start.x).signum(),
+            start.y + d * (end.y - start.y).signum(),
+        );
+    }
+    let rect = kurbo::Rect::from_points(start, end);
+    if rect.width() < 0.5 || rect.height() < 0.5 {
+        return;
+    }
+    let path = match app.tool {
+        Tool::Ellipse => primitives::ellipse(rect),
+        _ => primitives::rect(rect),
+    };
+    app.add_shape(path);
+}
+
+// ---- drawing ------------------------------------------------------------
+
+/// Grid spacing that keeps lines at least ~8 px apart.
+fn grid_step(zoom: f32) -> (f64, f64) {
+    for (minor, major) in [
+        (1.0, 10.0),
+        (5.0, 50.0),
+        (10.0, 50.0),
+        (10.0, 100.0),
+        (50.0, 500.0),
+    ] {
+        if minor as f32 * zoom >= 8.0 {
+            return (minor, major);
+        }
+    }
+    (100.0, 1000.0)
+}
+
+fn draw_bed(app: &App, p: &Painter, r: Rect) {
+    let prof = app.settings.profile();
+    let (w, h) = (prof.bed_width_mm, prof.bed_height_mm);
+    let v = &app.view;
+    let bed = Rect::from_two_pos(
+        v.to_screen(r, Point::new(0.0, 0.0)),
+        v.to_screen(r, Point::new(w, h)),
+    );
+    p.rect_filled(bed.expand(1.0), 2.0, Color32::from_black_alpha(90));
+    p.rect_filled(bed, 0.0, theme::bed());
+
+    let (minor, major) = grid_step(v.zoom);
+    let lines = |step: f64, color: Color32| {
+        let mut x = 0.0;
+        while x <= w + 1e-9 {
+            let a = v.to_screen(r, Point::new(x, 0.0));
+            let b = v.to_screen(r, Point::new(x, h));
+            p.line_segment([a, b], Stroke::new(1.0, color));
+            x += step;
+        }
+        let mut y = 0.0;
+        while y <= h + 1e-9 {
+            let a = v.to_screen(r, Point::new(0.0, y));
+            let b = v.to_screen(r, Point::new(w, y));
+            p.line_segment([a, b], Stroke::new(1.0, color));
+            y += step;
+        }
+    };
+    lines(minor, theme::grid_minor());
+    lines(major, theme::grid_major());
+    p.rect_stroke(
+        bed,
+        0.0,
+        Stroke::new(1.0, theme::bed_border()),
+        StrokeKind::Outside,
+    );
+
+    // Axis labels along the bottom and left edges, outside the bed.
+    let font = FontId::proportional(10.5);
+    let mut x = 0.0;
+    while x <= w + 1e-9 {
+        let s = v.to_screen(r, Point::new(x, 0.0));
+        p.text(
+            s + vec2(0.0, 6.0),
+            Align2::CENTER_TOP,
+            format!("{x:.0}"),
+            font.clone(),
+            theme::muted(),
+        );
+        x += major;
+    }
+    let mut y = major;
+    while y <= h + 1e-9 {
+        let s = v.to_screen(r, Point::new(0.0, y));
+        p.text(
+            s - vec2(6.0, 0.0),
+            Align2::RIGHT_CENTER,
+            format!("{y:.0}"),
+            font.clone(),
+            theme::muted(),
+        );
+        y += major;
+    }
+    // Origin marker.
+    let o = v.to_screen(r, Point::ORIGIN);
+    p.circle_filled(o, 3.5, theme::accent());
+}
+
+/// Screen-space polylines for a path, flattened to sub-pixel accuracy.
+fn screen_polylines(v: &View, r: Rect, path: &BezPath) -> Vec<(Vec<Pos2>, bool)> {
+    let tol = (0.35 / v.zoom) as f64;
+    let mut out: Vec<(Vec<Pos2>, bool)> = Vec::new();
+    let mut cur: Vec<Pos2> = Vec::new();
+    kurbo::flatten(path.iter(), tol.max(1e-4), |el| match el {
+        PathEl::MoveTo(q) => {
+            if cur.len() > 1 {
+                out.push((std::mem::take(&mut cur), false));
+            }
+            cur.clear();
+            cur.push(v.to_screen(r, q));
+        }
+        PathEl::LineTo(q) => cur.push(v.to_screen(r, q)),
+        PathEl::ClosePath if cur.len() > 1 => {
+            out.push((std::mem::take(&mut cur), true));
+        }
+        _ => {}
+    });
+    if cur.len() > 1 {
+        out.push((cur, false));
+    }
+    out
+}
+
+fn draw_path(p: &Painter, v: &View, r: Rect, path: &BezPath, stroke: Stroke) {
+    for (pts, closed) in screen_polylines(v, r, path) {
+        if closed {
+            p.add(Shape::closed_line(pts, stroke));
+        } else {
+            p.add(Shape::line(pts, stroke));
+        }
+    }
+}
+
+fn draw_images(app: &mut App, ctx: &egui::Context, p: &Painter, r: Rect) {
+    let mut live = std::collections::HashSet::new();
+    for (_, s) in app.doc.shapes() {
+        let (Some(img), Some(rect)) = (&s.image, s.image_rect()) else {
+            continue;
+        };
+        let key = std::sync::Arc::as_ptr(&img.gray) as usize;
+        live.insert(key);
+        let tex = app.canvas.textures.0.entry(key).or_insert_with(|| {
+            let pixels =
+                egui::ColorImage::from_gray([img.width as usize, img.height as usize], &img.gray);
+            ctx.load_texture(format!("image-{key}"), pixels, egui::TextureOptions::LINEAR)
+        });
+        let screen = Rect::from_two_pos(
+            app.view.to_screen(r, Point::new(rect.x0, rect.y1)),
+            app.view.to_screen(r, Point::new(rect.x1, rect.y0)),
+        );
+        let enabled = app.doc.layer(s.layer).is_none_or(|l| l.enabled);
+        let invert = app.doc.layer(s.layer).is_some_and(|l| l.image.invert);
+        let tint = if enabled {
+            Color32::WHITE
+        } else {
+            Color32::from_white_alpha(80)
+        };
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        p.image(tex.id(), screen, uv, tint);
+        if invert {
+            // Show what will burn: light areas, as a dark overlay hint.
+            p.rect_stroke(
+                screen,
+                0.0,
+                Stroke::new(1.0, theme::warn()),
+                StrokeKind::Inside,
+            );
+        }
+    }
+    app.canvas.textures.0.retain(|k, _| live.contains(k));
+}
+
+fn draw_shapes(app: &App, p: &Painter, r: Rect) {
+    for (id, s) in app.doc.shapes() {
+        let Some(layer) = app.doc.layer(s.layer) else {
+            continue;
+        };
+        let mut color = theme::color32(layer.color);
+        if !layer.enabled {
+            color = color.gamma_multiply(0.3);
+        }
+        let selected = app.selection.contains(&id);
+        let hovered = app.canvas.hovered == Some(id);
+        let width = if selected || hovered { 2.0 } else { 1.25 };
+        draw_path(p, &app.view, r, &s.path, Stroke::new(width, color));
+        if selected {
+            // A thin bright overlay shows selection without hiding the layer colour.
+            let pts = screen_polylines(&app.view, r, &s.path);
+            for (pts, closed) in pts {
+                let mut pts = pts;
+                if closed {
+                    pts.push(pts[0]);
+                }
+                p.extend(Shape::dashed_line(
+                    &pts,
+                    Stroke::new(1.0, theme::selection()),
+                    4.0,
+                    4.0,
+                ));
+            }
+        }
+    }
+}
+
+fn draw_selection(app: &App, p: &Painter, r: Rect) {
+    let Some(b) = app.selection_bounds() else {
+        return;
+    };
+    let v = &app.view;
+    let rect = Rect::from_two_pos(
+        v.to_screen(r, Point::new(b.x0, b.y0)),
+        v.to_screen(r, Point::new(b.x1, b.y1)),
+    )
+    .expand(2.0);
+    p.rect_stroke(
+        rect,
+        0.0,
+        Stroke::new(1.0, theme::selection()),
+        StrokeKind::Middle,
+    );
+    for c in [
+        rect.left_top(),
+        rect.right_top(),
+        rect.left_bottom(),
+        rect.right_bottom(),
+    ] {
+        let h = Rect::from_center_size(c, Vec2::splat(HANDLE));
+        p.rect_filled(h, 1.5, Color32::WHITE);
+        p.rect_stroke(
+            h,
+            1.5,
+            Stroke::new(1.2, theme::selection()),
+            StrokeKind::Middle,
+        );
+    }
+    // Size label under the selection.
+    p.text(
+        rect.center_bottom() + vec2(0.0, 8.0),
+        Align2::CENTER_TOP,
+        format!("{:.1} × {:.1} mm", b.width(), b.height()),
+        FontId::proportional(11.0),
+        theme::selection(),
+    );
+}
+
+fn draw_drag_feedback(app: &App, p: &Painter, r: Rect, ui: &Ui) {
+    let Some(pos) = ui.input(|i| i.pointer.latest_pos()) else {
+        return;
+    };
+    let v = &app.view;
+    let cur = v.to_world(r, pos);
+    match app.canvas.drag {
+        Drag::Marquee { start } => {
+            let rect = Rect::from_two_pos(v.to_screen(r, start), pos);
+            let crossing = cur.x < start.x;
+            p.rect_filled(rect, 0.0, theme::selection().gamma_multiply(0.08));
+            if crossing {
+                let pts = [
+                    rect.left_top(),
+                    rect.right_top(),
+                    rect.right_bottom(),
+                    rect.left_bottom(),
+                    rect.left_top(),
+                ];
+                p.extend(Shape::dashed_line(
+                    &pts,
+                    Stroke::new(1.0, theme::selection()),
+                    5.0,
+                    3.0,
+                ));
+            } else {
+                p.rect_stroke(
+                    rect,
+                    0.0,
+                    Stroke::new(1.0, theme::selection()),
+                    StrokeKind::Middle,
+                );
+            }
+        }
+        Drag::Create { start } => {
+            let rect = kurbo::Rect::from_points(start, cur);
+            let path = match app.tool {
+                Tool::Ellipse => primitives::ellipse(rect),
+                _ => primitives::rect(rect),
+            };
+            draw_path(
+                p,
+                v,
+                r,
+                &path,
+                Stroke::new(1.5, theme::color32(app.current_color)),
+            );
+            p.text(
+                pos + vec2(12.0, 12.0),
+                Align2::LEFT_TOP,
+                format!("{:.1} × {:.1} mm", rect.width(), rect.height()),
+                FontId::proportional(11.0),
+                theme::grid_label(),
+            );
+        }
+        _ => {}
+    }
+}
+
+fn draw_preview(app: &mut App, p: &Painter, r: Rect) {
+    let progress = app.preview_progress;
+    let view = app.view;
+    let planned = app.planned();
+    let ops = &planned.toolpath.ops;
+    let n = ((ops.len() as f32) * progress).round() as usize;
+    let mut pos = Point::ORIGIN;
+    let mut cut_run: Vec<Pos2> = Vec::new();
+    let mut run_color = Color32::BLACK;
+    let flush = |run: &mut Vec<Pos2>, color: Color32| {
+        if run.len() > 1 {
+            p.add(Shape::line(std::mem::take(run), Stroke::new(1.4, color)));
+        }
+        run.clear();
+    };
+    for op in ops.iter().take(n) {
+        match *op {
+            Op::Travel { to } => {
+                flush(&mut cut_run, run_color);
+                let a = view.to_screen(r, pos);
+                let b = view.to_screen(r, to);
+                if a.distance(b) > 1.0 {
+                    p.line_segment(
+                        [a, b],
+                        Stroke::new(0.8, theme::travel().gamma_multiply(0.55)),
+                    );
+                }
+            }
+            Op::Cut {
+                to, color, power, ..
+            } => {
+                if power <= 0.0 {
+                    // Laser off (raster gaps and overscan): break the line,
+                    // unless the gap is too small to see.
+                    let a = view.to_screen(r, pos);
+                    let b = view.to_screen(r, to);
+                    if a.distance(b) >= 1.0 {
+                        flush(&mut cut_run, run_color);
+                    } else if !cut_run.is_empty() {
+                        cut_run.push(b);
+                    }
+                    pos = to;
+                    continue;
+                }
+                let c = theme::color32(color);
+                if c != run_color {
+                    flush(&mut cut_run, run_color);
+                    run_color = c;
+                }
+                if cut_run.is_empty() {
+                    cut_run.push(view.to_screen(r, pos));
+                }
+                cut_run.push(view.to_screen(r, to));
+            }
+        }
+        pos = op.to();
+    }
+    flush(&mut cut_run, run_color);
+    if n > 0 && n < ops.len() {
+        let head = view.to_screen(r, pos);
+        p.circle_filled(head, 4.0, theme::accent());
+        p.circle_stroke(head, 7.0, Stroke::new(1.0, theme::accent()));
+    }
+}
+
+fn draw_machine_head(app: &App, p: &Painter, r: Rect) {
+    if !app.is_connected() {
+        return;
+    }
+    let Some([x, y, _]) = app.status.position else {
+        return;
+    };
+    let c = app.view.to_screen(r, Point::new(x, y));
+    let s = Stroke::new(1.5, theme::ok());
+    p.circle_stroke(c, 6.0, s);
+    p.line_segment([c - vec2(11.0, 0.0), c + vec2(11.0, 0.0)], s);
+    p.line_segment([c - vec2(0.0, 11.0), c + vec2(0.0, 11.0)], s);
+}
+
+fn draw_notice(app: &App, p: &Painter, r: Rect) {
+    let Some((msg, kind, _)) = &app.notice else {
+        return;
+    };
+    let color = match kind {
+        crate::app::NoticeKind::Info => theme::surface_hi(),
+        crate::app::NoticeKind::Error => theme::danger(),
+    };
+    let galley = p.layout(
+        msg.clone(),
+        FontId::proportional(13.0),
+        theme::text(),
+        420.0,
+    );
+    let size = galley.size() + vec2(28.0, 18.0);
+    let rect = Rect::from_min_size(
+        pos2(r.center().x - size.x / 2.0, r.bottom() - size.y - 18.0),
+        size,
+    );
+    p.rect_filled(
+        rect.translate(vec2(0.0, 2.0)),
+        8.0,
+        Color32::from_black_alpha(80),
+    );
+    p.rect_filled(rect, 8.0, color);
+    p.galley(rect.min + vec2(14.0, 9.0), galley, theme::text());
+}

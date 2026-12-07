@@ -1,0 +1,374 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Machine controls shared by the Prepare and Run steps.
+
+use egui::{vec2, CornerRadius, DragValue, Key, Margin, RichText, Ui};
+use openlaser_core::{Connection, Firmware};
+use openlaser_drivers::Command;
+
+use crate::app::{App, Link, Phase};
+use crate::icons::{self, Icon};
+use crate::theme;
+
+/// The active machine, with Connect/Disconnect.
+pub fn connection_card(app: &mut App, ui: &mut Ui) {
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let p = app.settings.profile().clone();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&p.name).strong());
+            ui.label(
+                RichText::new(p.firmware.label())
+                    .color(theme::muted())
+                    .size(11.5),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button("Change").clicked() {
+                    app.phase = Phase::Machine;
+                }
+            });
+        });
+        let target = match &p.connection {
+            Connection::Serial { port, .. } if port.is_empty() => "No port chosen".to_string(),
+            Connection::Serial { port, .. } => port.clone(),
+            Connection::Moonraker { url } if url.is_empty() => "No address set".to_string(),
+            Connection::Moonraker { url } => url.clone(),
+        };
+        ui.label(RichText::new(target).color(theme::muted()).size(12.0));
+        ui.add_space(4.0);
+        match app.link.clone() {
+            Link::Connected(d) => {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(d).color(theme::ok()));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Disconnect").clicked() {
+                            app.disconnect();
+                        }
+                    });
+                });
+            }
+            Link::Connecting => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Connecting…");
+                });
+            }
+            Link::Disconnected => {
+                if ui.add(theme::primary_button("Connect")).clicked() {
+                    app.connect();
+                }
+            }
+        }
+    });
+}
+
+/// Jog pad, home and position read-out.
+pub fn position_card(app: &mut App, ui: &mut Ui) {
+    let connected = app.is_connected();
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.add_enabled_ui(connected && !app.job_running, |ui| {
+            ui.horizontal(|ui| {
+                egui::Grid::new("jog")
+                    .spacing(vec2(4.0, 4.0))
+                    .show(ui, |ui| {
+                        let jog_btn = |ui: &mut Ui, icon: Icon, tip: &str| {
+                            icons::button(ui, icon, false, 34.0, tip).clicked()
+                        };
+                        for (row, cells) in [
+                            [(135, -1.0, 1.0), (90, 0.0, 1.0), (45, 1.0, 1.0)],
+                            [(180, -1.0, 0.0), (-1, 0.0, 0.0), (0, 1.0, 0.0)],
+                            [(225, -1.0, -1.0), (270, 0.0, -1.0), (315, 1.0, -1.0)],
+                        ]
+                        .iter()
+                        .enumerate()
+                        {
+                            for &(deg, dx, dy) in cells {
+                                if deg < 0 {
+                                    if jog_btn(ui, Icon::Home, "Home X and Y") {
+                                        app.machine.send(Command::Home);
+                                    }
+                                } else if jog_btn(ui, Icon::Arrow(deg), jog_tip(dx, dy)) {
+                                    app.jog(dx, dy);
+                                }
+                            }
+                            let _ = row;
+                            ui.end_row();
+                        }
+                    });
+                ui.add_space(8.0);
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("Step (mm)").color(theme::muted()).size(11.5));
+                    ui.horizontal_wrapped(|ui| {
+                        for s in [0.1, 1.0, 10.0, 50.0] {
+                            ui.selectable_value(&mut app.settings.jog_step_mm, s, format!("{s}"));
+                        }
+                    });
+                    let lbl = ui.label(RichText::new("Speed").color(theme::muted()).size(11.5));
+                    ui.add(
+                        DragValue::new(&mut app.settings.jog_feed_mm_min)
+                            .range(10.0..=20_000.0)
+                            .speed(10.0)
+                            .suffix(" mm/min"),
+                    )
+                    .labelled_by(lbl.id);
+                });
+            });
+        });
+        if let Some([x, y, z]) = app.status.position {
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(format!("X {x:.2}   Y {y:.2}   Z {z:.2}"))
+                    .monospace()
+                    .color(theme::muted()),
+            );
+        }
+        if connected
+            && app.settings.profile().firmware == Firmware::Grbl
+            && ui
+                .small_button("Unlock ($X)")
+                .on_hover_text("Clear a GRBL alarm")
+                .clicked()
+        {
+            app.machine.send(Command::Unlock);
+        }
+    });
+}
+
+fn jog_tip(dx: f64, dy: f64) -> &'static str {
+    match (dx as i32, dy as i32) {
+        (-1, 1) => "Jog up-left",
+        (0, 1) => "Jog +Y",
+        (1, 1) => "Jog up-right",
+        (-1, 0) => "Jog -X",
+        (1, 0) => "Jog +X",
+        (-1, -1) => "Jog down-left",
+        (0, -1) => "Jog -Y",
+        _ => "Jog down-right",
+    }
+}
+
+/// Machine messages and a command line.
+pub fn console(app: &mut App, ui: &mut Ui) {
+    let connected = app.is_connected();
+    egui::CollapsingHeader::new(RichText::new("Console").strong())
+        .default_open(false)
+        .show(ui, |ui| {
+            egui::Frame::new()
+                .fill(theme::bg())
+                .corner_radius(CornerRadius::same(6))
+                .inner_margin(Margin::same(8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    egui::ScrollArea::vertical()
+                        .max_height(180.0)
+                        .stick_to_bottom(true)
+                        .show(ui, |ui| {
+                            for line in &app.console {
+                                ui.label(RichText::new(line).monospace().size(11.5));
+                            }
+                        });
+                });
+            ui.horizontal(|ui| {
+                let resp = ui.add(
+                    egui::TextEdit::singleline(&mut app.console_input)
+                        .hint_text("G-code or command")
+                        .desired_width(ui.available_width() - 60.0),
+                );
+                let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                let send = ui
+                    .add_enabled(connected, egui::Button::new("Send"))
+                    .clicked();
+                if (send || enter) && connected && !app.console_input.trim().is_empty() {
+                    let line = std::mem::take(&mut app.console_input);
+                    app.machine.send(Command::Send(line));
+                    resp.request_focus();
+                }
+            });
+        });
+}
+
+/// Material thickness, focus height and Z movement.
+pub fn z_card(app: &mut App, ui: &mut Ui) {
+    let connected = app.is_connected();
+    let z = app.settings.profile().z.clone();
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let mut t = app.thickness();
+        ui.horizontal(|ui| {
+            let lbl = ui.label("Material thickness");
+            if ui
+                .add(DragValue::new(&mut t).range(0.0..=100.0).speed(0.05).max_decimals(2).suffix(" mm"))
+                .labelled_by(lbl.id)
+                .changed()
+            {
+                app.set_thickness(t);
+            }
+        });
+        if !z.present {
+            ui.label(
+                RichText::new(format!(
+                    "No motorised Z: raise the laser by hand so it focuses on the top of the {t} mm material."
+                ))
+                .color(theme::muted())
+                .size(12.0),
+            );
+            return;
+        }
+        ui.label(
+            RichText::new(format!(
+                "Focus at Z {:.2} mm  =  focus height {:.2} + material {t}",
+                z.focus_z(t),
+                z.focus_height_mm
+            ))
+            .strong(),
+        );
+        ui.label(
+            RichText::new(if z.auto_focus {
+                "Z moves there automatically when the job starts."
+            } else {
+                "Automatic focus is off: move to focus before starting."
+            })
+            .color(theme::muted())
+            .size(12.0),
+        );
+        ui.add_space(4.0);
+        ui.add_enabled_ui(connected && !app.job_running, |ui| {
+            ui.horizontal(|ui| {
+                if icons::button(ui, Icon::Arrow(90), false, 30.0, "Z up").clicked() {
+                    app.jog_z(app.settings.z_step_mm);
+                }
+                if icons::button(ui, Icon::Arrow(270), false, 30.0, "Z down").clicked() {
+                    app.jog_z(-app.settings.z_step_mm);
+                }
+                for s in [0.1, 1.0, 5.0, 10.0] {
+                    ui.selectable_value(&mut app.settings.z_step_mm, s, format!("{s}"));
+                }
+            });
+            ui.horizontal(|ui| {
+                if ui.button("Move to focus").clicked() {
+                    app.move_to_focus();
+                }
+                if ui
+                    .button("Focus is here")
+                    .on_hover_text(
+                        "Jog Z until the dot is sharpest on the material, then press this: \
+                         OpenLaser works out the focus height for you.",
+                    )
+                    .clicked()
+                {
+                    app.set_focus_here();
+                }
+            });
+        });
+    });
+}
+
+/// Buttons and sliders for fans, lights, air and switches.
+pub fn devices_card(app: &mut App, ui: &mut Ui) {
+    let devices = app.settings.profile().devices.clone();
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        if devices.is_empty() {
+            ui.label(
+                RichText::new("No devices yet: add fans, lights or air assist in Settings.")
+                    .color(theme::muted()),
+            );
+        }
+        let connected = app.is_connected();
+        ui.add_enabled_ui(connected, |ui| {
+            for (i, d) in devices.iter().enumerate() {
+                let level = app.device_levels.get(&i).copied().unwrap_or(0.0);
+                let on = level > 0.0;
+                let mut lbl_id = None;
+                ui.horizontal(|ui| {
+                    let lbl = ui.label(RichText::new(&d.name).strong());
+                    lbl_id = Some(lbl.id);
+                    ui.label(
+                        RichText::new(d.kind.label())
+                            .color(theme::muted())
+                            .size(11.5),
+                    );
+                    if d.during_job {
+                        ui.label(RichText::new("auto").color(theme::accent()).size(10.5))
+                            .on_hover_text("Switches on for every job");
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let mut want = on;
+                        if ui
+                            .toggle_value(&mut want, if on { "On" } else { "Off" })
+                            .labelled_by(lbl.id)
+                            .clicked()
+                        {
+                            app.set_device(i, if want { 1.0 } else { 0.0 });
+                        }
+                    });
+                });
+                if d.dimmable() {
+                    let mut pct = level * 100.0;
+                    ui.spacing_mut().slider_width = (ui.available_width() - 60.0).max(80.0);
+                    let r = ui.add(
+                        egui::Slider::new(&mut pct, 0.0..=100.0)
+                            .suffix(" %")
+                            .max_decimals(0),
+                    );
+                    let r = match lbl_id {
+                        Some(id) => r.labelled_by(id),
+                        None => r,
+                    };
+                    if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                        app.set_device(i, pct / 100.0);
+                    } else if r.changed() {
+                        app.device_levels.insert(i, pct / 100.0);
+                    }
+                }
+                ui.add_space(4.0);
+            }
+        });
+        if ui.small_button("Edit devices…").clicked() {
+            app.settings_tab = crate::settings::Tab::Machine;
+            app.settings_open = true;
+        }
+    });
+}
+
+/// User macros, and the printer's own Klipper macros.
+pub fn macros_card(app: &mut App, ui: &mut Ui) {
+    let macros = app.settings.profile().macros.clone();
+    let printer = app.printer_macros.clone();
+    let connected = app.is_connected();
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        if macros.is_empty() && printer.is_empty() {
+            ui.label(
+                RichText::new("No macros yet: add your own in Settings.").color(theme::muted()),
+            );
+        }
+        ui.add_enabled_ui(connected && !app.job_running, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (i, m) in macros.iter().enumerate() {
+                    let tip = format!("{}\n\n{}", m.trigger.label(), m.gcode);
+                    if ui.button(&m.name).on_hover_text(tip).clicked() {
+                        app.run_user_macro(i, false);
+                    }
+                }
+            });
+            if !printer.is_empty() {
+                egui::CollapsingHeader::new(format!("Printer macros ({})", printer.len()))
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            for m in &printer {
+                                if ui.small_button(m).clicked() {
+                                    app.run_now(m.clone());
+                                }
+                            }
+                        });
+                    });
+            }
+        });
+        if ui.small_button("Edit macros…").clicked() {
+            app.settings_tab = crate::settings::Tab::Macros;
+            app.settings_open = true;
+        }
+    });
+}

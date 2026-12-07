@@ -1,0 +1,15 @@
+[package]
+name = "openlaser-core"
+description = "Geometry and document model for OpenLaser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+kurbo.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+slotmap.workspace = true
+thiserror.workspace = true

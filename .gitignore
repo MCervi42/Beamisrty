@@ -1,0 +1,5 @@
+/target
+**/node_modules
+*.gcode
+*.nc
+.DS_Store

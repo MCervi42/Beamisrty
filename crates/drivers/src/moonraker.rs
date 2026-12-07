@@ -1,0 +1,381 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Klipper through Moonraker's HTTP API.
+//!
+//! Jobs are uploaded as a file and started on the printer, so a Wi-Fi drop
+//! does not interrupt a running job. Status is polled twice a second.
+
+use crate::{DriverError, Event, Machine, MachineStatus, Result};
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
+
+const POLL_INTERVAL: Duration = Duration::from_millis(500);
+
+pub struct Moonraker {
+    base: String,
+    agent: ureq::Agent,
+    last_poll: Instant,
+    last_state: String,
+    job_running: bool,
+    /// Heaters and sensors to report, by Klipper object name.
+    sensors: Vec<String>,
+    /// Macros to announce once after connecting.
+    pending_macros: Option<Vec<String>>,
+}
+
+impl Moonraker {
+    /// Connects and returns a description like "Klipper ready on voron".
+    pub fn connect(url: &str) -> Result<(Self, String)> {
+        let base = normalize_url(url)?;
+        let agent = http_agent(Duration::from_secs(5));
+        let mut m = Self {
+            base,
+            agent,
+            last_poll: Instant::now() - POLL_INTERVAL,
+            last_state: String::new(),
+            job_running: false,
+            sensors: Vec::new(),
+            pending_macros: None,
+        };
+        let info = m.get("/printer/info")?;
+        if let Ok(list) = m.get("/printer/objects/list") {
+            let objects: Vec<String> = list["result"]["objects"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|o| o.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let (sensors, macros) = classify_objects(&objects);
+            m.sensors = sensors;
+            m.pending_macros = Some(macros);
+        }
+        let r = &info["result"];
+        let state = r["state"].as_str().unwrap_or("unknown");
+        let host = r["hostname"].as_str().unwrap_or("printer");
+        if state != "ready" {
+            let msg = r["state_message"].as_str().unwrap_or("");
+            m.last_state = state.to_string();
+            return Ok((m, format!("Klipper on {host} is {state}: {msg}")));
+        }
+        Ok((m, format!("Klipper ready on {host}")))
+    }
+
+    fn get(&mut self, path: &str) -> Result<Value> {
+        let url = format!("{}{}", self.base, path);
+        Ok(self.agent.get(&url).call()?.body_mut().read_json()?)
+    }
+
+    fn post(&mut self, path: &str, body: Value) -> Result<Value> {
+        let url = format!("{}{}", self.base, path);
+        Ok(self
+            .agent
+            .post(&url)
+            .send_json(body)?
+            .body_mut()
+            .read_json()?)
+    }
+
+    fn script(&mut self, script: &str) -> Result<()> {
+        self.post("/printer/gcode/script", json!({ "script": script }))?;
+        Ok(())
+    }
+
+    fn upload(&mut self, name: &str, gcode: &str) -> Result<()> {
+        upload(&self.agent, &self.base, "gcodes", name, gcode.as_bytes())
+    }
+}
+
+impl Machine for Moonraker {
+    fn poll(&mut self, events: &mut Vec<Event>) -> Result<()> {
+        if self.last_poll.elapsed() < POLL_INTERVAL {
+            return Ok(());
+        }
+        self.last_poll = Instant::now();
+        if let Some(macros) = self.pending_macros.take() {
+            events.push(Event::Macros(macros));
+        }
+        let mut query = String::from("/printer/objects/query?print_stats&toolhead&virtual_sdcard");
+        for s in &self.sensors {
+            query.push('&');
+            query.push_str(&s.replace(' ', "%20"));
+        }
+        let v = self.get(&query)?;
+        let st = &v["result"]["status"];
+        let state = st["print_stats"]["state"]
+            .as_str()
+            .unwrap_or("unknown")
+            .to_string();
+        let position = st["toolhead"]["position"].as_array().and_then(|a| {
+            let n: Vec<f64> = a.iter().filter_map(Value::as_f64).collect();
+            (n.len() >= 3).then(|| [n[0], n[1], n[2]])
+        });
+        let printing = state == "printing" || state == "paused";
+        let progress = printing
+            .then(|| st["virtual_sdcard"]["progress"].as_f64())
+            .flatten();
+        if self.job_running && !printing {
+            self.job_running = false;
+            if state == "complete" {
+                events.push(Event::JobFinished);
+            } else {
+                events.push(Event::Log(format!("Job ended: {state}")));
+            }
+        }
+        if state != self.last_state {
+            events.push(Event::Log(format!("Printer state: {state}")));
+            self.last_state = state.clone();
+        }
+        let homed = st["toolhead"]["homed_axes"].as_str().map(str::to_string);
+        let temps = self
+            .sensors
+            .iter()
+            .filter_map(|name| {
+                let o = &st[name.as_str()];
+                Some(crate::Temperature {
+                    name: name.clone(),
+                    actual: o["temperature"].as_f64()?,
+                    target: o["target"].as_f64(),
+                })
+            })
+            .collect();
+        events.push(Event::Status(MachineStatus {
+            state,
+            position,
+            progress,
+            homed,
+            temps,
+        }));
+        Ok(())
+    }
+
+    fn home(&mut self) -> Result<()> {
+        // X and Y only: homing Z with a laser tool mounted can be unsafe.
+        self.script("G28 X Y")
+    }
+
+    fn unlock(&mut self) -> Result<()> {
+        self.post("/printer/firmware_restart", json!({}))?;
+        Ok(())
+    }
+
+    fn jog(&mut self, dx: f64, dy: f64, feed: f64) -> Result<()> {
+        self.script(&format!("M5\nG91\nG0 X{dx:.3} Y{dy:.3} F{feed:.0}\nG90"))
+    }
+
+    fn run_job(&mut self, name: &str, gcode: &str) -> Result<()> {
+        let file = format!("{}.gcode", sanitize(name));
+        self.upload(&file, gcode)?;
+        self.post("/printer/print/start", json!({ "filename": file }))?;
+        self.job_running = true;
+        Ok(())
+    }
+
+    fn pause(&mut self) -> Result<()> {
+        // OPENLASER_PAUSE turns the laser off first. Without the OpenLaser
+        // config, fall back to M5 and Moonraker's own pause.
+        if self.script("OPENLASER_PAUSE").is_err() {
+            let _ = self.script("M5");
+            self.post("/printer/print/pause", json!({}))?;
+        }
+        Ok(())
+    }
+
+    fn resume(&mut self) -> Result<()> {
+        // OPENLASER_RESUME restores the laser power after the toolhead is back.
+        if self.script("OPENLASER_RESUME").is_err() {
+            self.post("/printer/print/resume", json!({}))?;
+        }
+        Ok(())
+    }
+
+    fn stop(&mut self) -> Result<()> {
+        // Laser off first, then cancel (CANCEL_PRINT should also call M5).
+        let off = self.script("M5");
+        if self.job_running || self.last_state == "printing" || self.last_state == "paused" {
+            self.post("/printer/print/cancel", json!({}))?;
+        }
+        off
+    }
+
+    fn send(&mut self, line: &str) -> Result<()> {
+        self.script(line)
+    }
+
+    fn emergency_stop(&mut self) -> Result<()> {
+        self.post("/printer/emergency_stop", json!({}))?;
+        Ok(())
+    }
+
+    fn firmware_restart(&mut self) -> Result<()> {
+        self.post("/printer/firmware_restart", json!({}))?;
+        Ok(())
+    }
+
+    fn run_lines(&mut self, gcode: &str) -> Result<()> {
+        // One script call, so Klipper runs the moves back to back.
+        let script: Vec<&str> = gcode
+            .lines()
+            .map(|l| l.split(';').next().unwrap_or("").trim())
+            .filter(|l| !l.is_empty())
+            .collect();
+        self.script(&script.join("\n"))
+    }
+}
+
+/// An HTTP client with an overall timeout per request.
+pub(crate) fn http_agent(timeout: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(timeout))
+        .build()
+        .into()
+}
+
+/// Uploads a file to a Moonraker root (`gcodes` or `config`).
+pub(crate) fn upload(
+    agent: &ureq::Agent,
+    base: &str,
+    root: &str,
+    name: &str,
+    data: &[u8],
+) -> Result<()> {
+    let boundary = format!("----openlaser{}", fastrand_u64());
+    let mut body = Vec::new();
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"root\"\r\n\r\n{root}\r\n\
+             --{boundary}\r\nContent-Disposition: form-data; name=\"file\"; \
+             filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(data);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    agent
+        .post(format!("{base}/server/files/upload"))
+        .header(
+            "Content-Type",
+            &format!("multipart/form-data; boundary={boundary}"),
+        )
+        .send(&body[..])?;
+    Ok(())
+}
+
+/// Splits Klipper's object list into temperature objects and user macros.
+/// Macros starting with `_` are internal by convention and left out.
+pub fn classify_objects(objects: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut sensors = Vec::new();
+    let mut macros = Vec::new();
+    for o in objects {
+        let lower = o.to_lowercase();
+        if lower.starts_with("extruder")
+            || lower == "heater_bed"
+            || lower.starts_with("heater_generic ")
+            || lower.starts_with("temperature_sensor ")
+        {
+            sensors.push(o.clone());
+        } else if let Some(m) = o.strip_prefix("gcode_macro ") {
+            let m = m.trim();
+            let internal = m.starts_with('_')
+                || matches!(m.to_uppercase().as_str(), "M3" | "M4" | "M5")
+                || m.to_uppercase().starts_with("OPENLASER");
+            if !internal {
+                macros.push(m.to_string());
+            }
+        }
+    }
+    sensors.truncate(12);
+    macros.sort();
+    (sensors, macros)
+}
+
+pub(crate) fn normalize_url(url: &str) -> Result<String> {
+    let url = url.trim().trim_end_matches('/');
+    if url.is_empty() {
+        return Err(DriverError::Other("enter the printer address first".into()));
+    }
+    Ok(
+        if url.starts_with("http://") || url.starts_with("https://") {
+            url.to_string()
+        } else {
+            format!("http://{url}")
+        },
+    )
+}
+
+fn sanitize(name: &str) -> String {
+    let s: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if s.is_empty() {
+        "openlaser_job".into()
+    } else {
+        s
+    }
+}
+
+/// A cheap unique-enough number for the multipart boundary.
+fn fastrand_u64() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(42)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn urls_get_a_scheme() {
+        assert_eq!(
+            normalize_url("voron.local:7125/").unwrap(),
+            "http://voron.local:7125"
+        );
+        assert_eq!(normalize_url("https://x").unwrap(), "https://x");
+        assert!(normalize_url("  ").is_err());
+    }
+
+    #[test]
+    fn objects_are_classified() {
+        let objs: Vec<String> = [
+            "extruder",
+            "extruder1",
+            "heater_bed",
+            "temperature_sensor chamber",
+            "gcode_macro PRINT_START",
+            "gcode_macro _helper",
+            "gcode_macro M3",
+            "gcode_macro OPENLASER_START",
+            "fan",
+            "toolhead",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let (s, m) = classify_objects(&objs);
+        assert_eq!(
+            s,
+            vec![
+                "extruder",
+                "extruder1",
+                "heater_bed",
+                "temperature_sensor chamber"
+            ]
+        );
+        assert_eq!(m, vec!["PRINT_START"]);
+    }
+
+    #[test]
+    fn file_names_are_safe() {
+        assert_eq!(sanitize("my sign v2!"), "my_sign_v2_");
+        assert_eq!(sanitize(""), "openlaser_job");
+    }
+}

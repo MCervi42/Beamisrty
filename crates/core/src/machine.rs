@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Machine profiles: what the machine is and how to reach it.
+
+use serde::{Deserialize, Serialize};
+
+use crate::devices::{expand_macro, Device, MacroTrigger, MacroVars, UserMacro, ZAxis};
+
+/// Which firmware dialect to write G-code for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Firmware {
+    /// GRBL 1.1+ in laser mode (`$32=1`).
+    Grbl,
+    /// Klipper with `klipper/openlaser.cfg` installed.
+    Klipper,
+}
+
+impl Firmware {
+    pub fn label(self) -> &'static str {
+        match self {
+            Firmware::Grbl => "GRBL",
+            Firmware::Klipper => "Klipper",
+        }
+    }
+}
+
+/// How to reach the machine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Connection {
+    /// USB serial port, e.g. `/dev/cu.usbserial-1410` on macOS or `COM3` on Windows.
+    Serial { port: String, baud: u32 },
+    /// Moonraker HTTP API, e.g. `http://voron.local:7125`.
+    Moonraker { url: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MachineProfile {
+    pub name: String,
+    pub firmware: Firmware,
+    pub connection: Connection,
+    /// Work area width in mm.
+    pub bed_width_mm: f64,
+    /// Work area height in mm.
+    pub bed_height_mm: f64,
+    /// S value that means 100 % power (GRBL `$30`; 1000 for the Klipper macros).
+    pub s_max: f64,
+    /// Speed for moves with the laser off, in mm/min.
+    pub travel_speed_mm_min: f64,
+    /// Optical output of the laser in watts (not electrical input).
+    pub laser_watts: f64,
+    /// Answers from the Klipper setup assistant, kept so the config can be
+    /// regenerated after an update.
+    pub klipper: Option<KlipperSetup>,
+    /// The Z axis, if the machine has one OpenLaser may move.
+    pub z: ZAxis,
+    /// Fans, lights and other outputs the user wants buttons for.
+    pub devices: Vec<Device>,
+    /// User macros.
+    pub macros: Vec<UserMacro>,
+}
+
+impl MachineProfile {
+    /// Values for macro variables with this machine and a material thickness.
+    pub fn macro_vars(&self, thickness_mm: f64) -> MacroVars {
+        MacroVars {
+            thickness: thickness_mm,
+            focus_z: self.z.focus_z(thickness_mm),
+            focus_height: self.z.focus_height_mm,
+            bed_w: self.bed_width_mm,
+            bed_h: self.bed_height_mm,
+            travel: self.travel_speed_mm_min,
+        }
+    }
+
+    /// G-code that runs automatically at the start (`start = true`) or end of a job:
+    /// devices marked "during job" and macros with a matching trigger.
+    pub fn job_hooks(&self, start: bool, thickness_mm: f64) -> Vec<String> {
+        let vars = self.macro_vars(thickness_mm);
+        let mut out: Vec<String> = self
+            .devices
+            .iter()
+            .filter(|d| d.during_job)
+            .map(|d| d.command(if start { d.job_level.max(0.01) } else { 0.0 }))
+            .collect();
+        let want = if start {
+            MacroTrigger::JobStart
+        } else {
+            MacroTrigger::JobEnd
+        };
+        for m in self.macros.iter().filter(|m| m.trigger == want) {
+            out.extend(
+                expand_macro(&m.gcode, &vars)
+                    .lines()
+                    .map(|l| l.trim().to_string())
+                    .filter(|l| !l.is_empty()),
+            );
+        }
+        out
+    }
+}
+
+/// How the laser is wired to a Klipper printer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KlipperSetup {
+    /// MCU pin driving the laser's PWM/TTL input, e.g. `PB7` or `toolhead:gpio5`.
+    pub laser_pin: String,
+    /// Use the MCU's hardware PWM for this pin (check the board's pinout).
+    pub hardware_pwm: bool,
+    /// PWM frequency in Hz.
+    pub pwm_hz: f64,
+    /// Optional on/off pin for an air-assist pump. Empty for none.
+    pub air_assist_pin: String,
+    /// Optional `fan_generic` name used as exhaust fan. Empty for none.
+    pub exhaust_fan: String,
+    /// Optional enclosure door switch pin; opening it stops the laser. Empty for none.
+    pub door_pin: String,
+    /// On a toolchanger: the tool number of the laser.
+    pub laser_tool: Option<u32>,
+}
+
+impl Default for KlipperSetup {
+    fn default() -> Self {
+        Self {
+            laser_pin: String::new(),
+            hardware_pwm: false,
+            pwm_hz: 100.0,
+            air_assist_pin: String::new(),
+            exhaust_fan: String::new(),
+            door_pin: String::new(),
+            laser_tool: None,
+        }
+    }
+}
+
+impl Default for MachineProfile {
+    fn default() -> Self {
+        Self {
+            name: "My laser".into(),
+            firmware: Firmware::Grbl,
+            connection: Connection::Serial {
+                port: String::new(),
+                baud: 115_200,
+            },
+            bed_width_mm: 400.0,
+            bed_height_mm: 400.0,
+            s_max: 1000.0,
+            travel_speed_mm_min: 6000.0,
+            laser_watts: 10.0,
+            klipper: None,
+            z: ZAxis::default(),
+            devices: Vec::new(),
+            macros: Vec::new(),
+        }
+    }
+}

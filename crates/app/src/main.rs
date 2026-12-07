@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! OpenLaser desktop app.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // no console window on Windows
+
+mod app;
+mod canvas;
+mod controls;
+mod device_page;
+mod icons;
+mod pages;
+mod panels;
+mod pcb_dialog;
+mod settings;
+mod setup_wizard;
+mod theme;
+mod tools;
+mod workflow;
+
+#[cfg(test)]
+mod screenshot_tests;
+
+/// The window and Dock/taskbar icon.
+fn icon() -> egui::IconData {
+    let png = include_bytes!("../assets/icon-256.png");
+    match image::load_from_memory(png) {
+        Ok(img) => {
+            let rgba = img.into_rgba8();
+            let (width, height) = rgba.dimensions();
+            egui::IconData {
+                rgba: rgba.into_raw(),
+                width,
+                height,
+            }
+        }
+        Err(_) => egui::IconData::default(),
+    }
+}
+
+fn main() -> eframe::Result {
+    env_logger::init();
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("OpenLaser")
+            .with_inner_size([1440.0, 900.0])
+            .with_min_inner_size([960.0, 600.0])
+            .with_icon(icon()),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "OpenLaser",
+        options,
+        Box::new(|cc| Ok(Box::new(app::App::new(cc)))),
+    )
+}

@@ -1,0 +1,459 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Renders the app headlessly and saves screenshots to `target/screenshots/`.
+//!
+//! Needs a GPU or a software Vulkan driver, so it is ignored by default:
+//! `cargo test -p openlaser -- --ignored`
+
+use crate::app::{App, Link, Phase, Tool};
+use crate::setup_wizard::{Step, Wizard};
+use egui_kittest::Harness;
+use kurbo::{Affine, Rect};
+use openlaser_core::{
+    materials, primitives, Connection, Device, DeviceControl, DeviceKind, Firmware, KlipperSetup,
+    LayerMode, MachineProfile, MacroTrigger, UserMacro, ZAxis, PALETTE,
+};
+use openlaser_drivers::setup::PrinterConfig;
+use serde_json::json;
+
+fn machines(app: &mut App) {
+    app.settings.profiles = vec![
+        MachineProfile {
+            name: "Voron toolchanger".into(),
+            firmware: Firmware::Klipper,
+            connection: Connection::Moonraker {
+                url: "voron.local".into(),
+            },
+            bed_width_mm: 350.0,
+            bed_height_mm: 350.0,
+            laser_watts: 10.0,
+            klipper: Some(KlipperSetup {
+                laser_pin: "PD15".into(),
+                laser_tool: Some(1),
+                ..Default::default()
+            }),
+            z: ZAxis {
+                present: true,
+                focus_height_mm: 22.5,
+                ..Default::default()
+            },
+            devices: vec![
+                Device {
+                    name: "Exhaust".into(),
+                    kind: DeviceKind::Exhaust,
+                    control: DeviceControl::KlipperFan {
+                        name: "exhaust".into(),
+                    },
+                    during_job: true,
+                    job_level: 1.0,
+                },
+                Device {
+                    name: "Chamber light".into(),
+                    kind: DeviceKind::Light,
+                    control: DeviceControl::KlipperPin {
+                        name: "caselight".into(),
+                        pwm: true,
+                    },
+                    during_job: false,
+                    job_level: 1.0,
+                },
+            ],
+            macros: vec![UserMacro {
+                name: "Park".into(),
+                gcode: "G0 X{bed_w} Y{bed_h}".into(),
+                trigger: MacroTrigger::Manual,
+                confirm: false,
+            }],
+            ..Default::default()
+        },
+        MachineProfile {
+            name: "Desk engraver".into(),
+            firmware: Firmware::Grbl,
+            connection: Connection::Serial {
+                port: "/dev/cu.usbserial-1410".into(),
+                baud: 115_200,
+            },
+            bed_width_mm: 400.0,
+            bed_height_mm: 400.0,
+            laser_watts: 5.0,
+            ..Default::default()
+        },
+    ];
+    app.settings.active_profile = 0;
+}
+
+fn sample(app: &mut App) {
+    machines(app);
+    let svg = include_bytes!("../../../examples/test-card.svg");
+    let doc = openlaser_import::import_svg(svg).expect("example imports");
+    app.merge_doc(doc, false);
+    let ids = app.selection.clone();
+    app.doc
+        .transform(&ids, Affine::translate((40.0, 150.0)) * Affine::scale(3.0));
+    app.current_color = PALETTE[3];
+    app.add_shape(primitives::rect(Rect::new(230.0, 60.0, 320.0, 120.0)));
+    app.current_color = PALETTE[4];
+    app.add_shape(primitives::ellipse(Rect::new(40.0, 40.0, 180.0, 120.0)));
+    let fill = app.doc.layer_for_color(PALETTE[4]);
+    if let Some(l) = app.doc.layer_mut(fill) {
+        l.mode = LayerMode::Fill;
+    }
+    let ply = materials::find("plywood-basswood").unwrap();
+    app.apply_material(&ply, 3.0);
+    if let Some(l) = app.doc.layer_mut(fill) {
+        l.settings.interval_mm = 2.0;
+    }
+    app.touched();
+    app.notice = None;
+    app.canvas.fit_requested = true;
+}
+
+fn voron_config() -> PrinterConfig {
+    PrinterConfig {
+        settings: json!({
+            "mcu": {}, "mcu toolhead": {},
+            "printer": {"kinematics": "corexy"},
+            "stepper_x": {"step_pin": "PF13", "position_max": 350.0},
+            "stepper_y": {"step_pin": "PG0", "position_max": 350.0},
+            "stepper_z": {"step_pin": "PF11", "position_max": 340.0},
+            "fan": {"pin": "toolhead:PA1"},
+            "fan_generic exhaust": {"pin": "PD13"},
+            "probe": {"pin": "^toolhead:PB6"},
+            "virtual_sdcard": {"path": "x"}, "pause_resume": {}, "toolchanger": {},
+            "tool T0": {"tool_number": 0}, "tool T1": {"tool_number": 1},
+            "gcode_macro pause": {"rename_existing": "PAUSE_BASE", "gcode": "PAUSE_BASE"}
+        }),
+        toolhead: json!({}),
+        printer_cfg: "[include mainsail.cfg]\n[mcu]\n".into(),
+        openlaser_cfg: None,
+    }
+}
+
+fn shoot(name: &str, setup: impl FnOnce(&mut App)) {
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1440.0, 900.0))
+        .wgpu()
+        .build_eframe(|cc| {
+            let mut app = App::new(cc);
+            sample(&mut app);
+            app
+        });
+    harness.run_steps(2);
+    setup(harness.state_mut());
+    harness.run_steps(4);
+    let img = harness.render().expect("render");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/screenshots");
+    std::fs::create_dir_all(&dir).unwrap();
+    img.save(dir.join(format!("{name}.png"))).unwrap();
+}
+
+#[test]
+#[ignore]
+fn screenshots() {
+    shoot("1-machine", |app| app.phase = Phase::Machine);
+    shoot("1b-klipper-review", |app| {
+        app.phase = Phase::Machine;
+        let ctx = egui::Context::default();
+        let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
+        let cfg = voron_config();
+        w.facts = Some(openlaser_klipper::analyse(&cfg.settings, None));
+        w.printer = Some(cfg);
+        w.draft.klipper.as_mut().unwrap().exhaust_fan = "exhaust".into();
+        w.step = Step::Review;
+        app.wizard = Some(w);
+    });
+    shoot("1c-klipper-wiring", |app| {
+        app.phase = Phase::Machine;
+        let mut w = Wizard::edit(
+            0,
+            app.settings.profiles[0].clone(),
+            egui::Context::default(),
+        );
+        let cfg = voron_config();
+        w.facts = Some(openlaser_klipper::analyse(&cfg.settings, None));
+        w.printer = Some(cfg);
+        w.draft.klipper.as_mut().unwrap().laser_pin = "toolhead:PA1".into();
+        w.step = Step::Laser;
+        app.wizard = Some(w);
+    });
+    shoot("2-material", |app| app.phase = Phase::Material);
+    shoot("3-design", |app| {
+        app.phase = Phase::Design;
+        app.tool = Tool::Select;
+        app.selection.truncate(1);
+    });
+    shoot("4-prepare", |app| {
+        app.selection.clear();
+        app.phase = Phase::Prepare;
+        app.checklist[0] = true;
+        app.checklist[1] = true;
+    });
+    shoot("5-run", |app| {
+        app.phase = Phase::Run;
+        app.preview_progress = 0.6;
+    });
+    shoot("6-device", |app| {
+        app.phase = Phase::Device;
+        app.link = Link::Connected("Klipper ready on voron".into());
+        app.status = openlaser_drivers::MachineStatus {
+            state: "standby".into(),
+            position: Some([175.0, 175.0, 25.5]),
+            progress: None,
+            homed: Some("xyz".into()),
+            temps: vec![
+                openlaser_drivers::Temperature {
+                    name: "extruder".into(),
+                    actual: 31.2,
+                    target: Some(0.0),
+                },
+                openlaser_drivers::Temperature {
+                    name: "heater_bed".into(),
+                    actual: 24.8,
+                    target: Some(0.0),
+                },
+                openlaser_drivers::Temperature {
+                    name: "temperature_sensor chamber".into(),
+                    actual: 23.1,
+                    target: None,
+                },
+            ],
+        };
+        app.printer_macros = vec![
+            "PRINT_START".into(),
+            "PRINT_END".into(),
+            "BED_MESH_CALIBRATE".into(),
+            "T0".into(),
+            "T1".into(),
+        ];
+        app.device_levels.insert(1, 0.6);
+    });
+    shoot("7-settings-light", |app| {
+        app.phase = Phase::Design;
+        app.settings.appearance.mode = crate::theme::ThemeMode::Light;
+        app.settings.appearance.accent = crate::theme::Accent::Blue;
+        app.settings_open = true;
+        app.settings_tab = crate::settings::Tab::Machine;
+    });
+    shoot("8-pcb", |app| {
+        app.phase = Phase::Design;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/pcb");
+        let files = openlaser_pcb::PcbFiles {
+            copper: std::fs::read_to_string(dir.join("demo-F_Cu.gbr")).unwrap(),
+            outline: Some(std::fs::read_to_string(dir.join("demo-Edge_Cuts.gbr")).unwrap()),
+            drills: Some(std::fs::read_to_string(dir.join("demo.drl")).unwrap()),
+        };
+        let mut d = crate::pcb_dialog::PcbDialog::default();
+        d.copper = Some(dir.join("demo-F_Cu.gbr"));
+        d.outline = Some(dir.join("demo-Edge_Cuts.gbr"));
+        d.drills = Some(dir.join("demo.drl"));
+        d.result = Some(openlaser_pcb::build(&files, &d.settings).unwrap());
+        app.pcb = Some(d);
+    });
+    shoot("9-image", |app| {
+        app.phase = Phase::Design;
+        app.selection.clear();
+        // A radial gradient with a dark ring, as a PNG.
+        let img = image::GrayImage::from_fn(300, 200, |x, y| {
+            let (dx, dy) = (x as f64 - 150.0, y as f64 - 100.0);
+            let r = (dx * dx + dy * dy).sqrt();
+            let v = if (60.0..70.0).contains(&r) {
+                0.0
+            } else {
+                (r / 180.0 * 255.0).min(255.0)
+            };
+            image::Luma([v as u8])
+        });
+        let mut png = Vec::new();
+        image::DynamicImage::ImageLuma8(img)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let path = std::env::temp_dir().join("openlaser-gradient.png");
+        std::fs::write(&path, png).unwrap();
+        app.import_path(&path);
+        let ids = app.selection.clone();
+        app.doc.transform(&ids, Affine::translate((200.0, 160.0)));
+        app.touched();
+        app.notice = None;
+    });
+    shoot("10-tools", |app| {
+        app.phase = Phase::Design;
+        app.tools = Some(crate::tools::ToolDialog::grid(app));
+    });
+}
+
+/// The material grid lands in the design with one layer per square.
+#[test]
+#[ignore]
+fn test_grid_adds_layers() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1440.0, 900.0))
+        .wgpu()
+        .build_eframe(|cc| App::new(cc));
+    harness.run_steps(2);
+    harness.state_mut().phase = Phase::Design;
+    harness.state_mut().tools = Some(crate::tools::ToolDialog::grid(harness.state()));
+    harness.run_steps(2);
+    harness.get_by_label("Add to design").click();
+    harness.run_steps(3);
+    let app = harness.state();
+    assert!(app.tools.is_none(), "dialog closes");
+    assert_eq!(app.doc.layers().count(), 5 * 5 + 1);
+    assert!(app.doc.shape_count() > 25);
+}
+
+/// Adding a PCB creates the clear, edge and reference layers.
+#[test]
+#[ignore]
+fn pcb_adds_layers() {
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1440.0, 900.0))
+        .wgpu()
+        .build_eframe(|cc| {
+            let mut app = App::new(cc);
+            machines(&mut app);
+            app.phase = Phase::Design;
+            app
+        });
+    harness.run_steps(2);
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/pcb");
+    let files = openlaser_pcb::PcbFiles {
+        copper: std::fs::read_to_string(dir.join("demo-F_Cu.gbr")).unwrap(),
+        outline: Some(std::fs::read_to_string(dir.join("demo-Edge_Cuts.gbr")).unwrap()),
+        drills: None,
+    };
+    let mut d = crate::pcb_dialog::PcbDialog::default();
+    d.result = Some(openlaser_pcb::build(&files, &d.settings).unwrap());
+    harness.state_mut().pcb = Some(d);
+    harness.run_steps(2);
+    use egui_kittest::kittest::Queryable;
+    harness.get_by_label("Add to design").click();
+    harness.run_steps(2);
+    let app = harness.state();
+    let names: Vec<String> = app.doc.layers().map(|(_, l)| l.name.clone()).collect();
+    assert!(names.contains(&"PCB clear".to_string()), "{names:?}");
+    assert!(names.contains(&"PCB edges".to_string()));
+    let reference = app
+        .doc
+        .layers()
+        .find(|(_, l)| l.name.starts_with("PCB copper"))
+        .unwrap()
+        .1;
+    assert!(!reference.enabled, "reference layer is not cut");
+    let stats = openlaser_plan::stats(
+        &openlaser_plan::plan(&app.doc, &openlaser_plan::PlanOptions::default()),
+        &openlaser_plan::PlanOptions::default(),
+    );
+    assert!(
+        stats.cut_mm > 100.0,
+        "PCB produces laser moves: {}",
+        stats.cut_mm
+    );
+}
+
+/// Drives the canvas with simulated mouse input.
+#[test]
+#[ignore]
+fn draw_select_and_move() {
+    use egui::{Event, Modifiers, PointerButton, Pos2};
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1440.0, 900.0))
+        .wgpu()
+        .build_eframe(|cc| {
+            let mut app = App::new(cc);
+            machines(&mut app);
+            app.phase = Phase::Design;
+            app
+        });
+    harness.run_steps(3);
+
+    let drag = |h: &mut Harness<'_, App>, from: Pos2, to: Pos2| {
+        let press = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        h.input_mut().events.push(Event::PointerMoved(from));
+        h.run_steps(1);
+        h.input_mut().events.push(press(from, true));
+        h.run_steps(1);
+        for i in 1..=6 {
+            let t = i as f32 / 6.0;
+            h.input_mut()
+                .events
+                .push(Event::PointerMoved(from + (to - from) * t));
+            h.run_steps(1);
+        }
+        h.input_mut().events.push(press(to, false));
+        h.run_steps(2);
+    };
+
+    harness.state_mut().tool = Tool::Rect;
+    drag(
+        &mut harness,
+        Pos2::new(400.0, 400.0),
+        Pos2::new(550.0, 500.0),
+    );
+    assert_eq!(harness.state().doc.shape_count(), 1, "rectangle drawn");
+    let before = harness.state().doc.bounds().unwrap();
+    assert!(
+        before.width() > 10.0 && before.height() > 10.0,
+        "{before:?}"
+    );
+
+    harness.state_mut().tool = Tool::Select;
+    harness.state_mut().selection.clear();
+    drag(
+        &mut harness,
+        Pos2::new(400.0, 450.0),
+        Pos2::new(500.0, 450.0),
+    );
+    let after = harness.state().doc.bounds().unwrap();
+    assert!(
+        after.x0 > before.x0 + 10.0,
+        "moved right: {before:?} -> {after:?}"
+    );
+    assert!((after.y0 - before.y0).abs() < 0.5, "not moved vertically");
+    assert_eq!(
+        harness.state().selection.len(),
+        1,
+        "dragged shape is selected"
+    );
+
+    harness.state_mut().undo();
+    let undone = harness.state().doc.bounds().unwrap();
+    assert!((undone.x0 - before.x0).abs() < 1e-6);
+}
+
+/// Clicking through the phase bar reaches every step.
+#[test]
+#[ignore]
+fn phase_bar_navigation() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1440.0, 900.0))
+        .wgpu()
+        .build_eframe(|cc| {
+            let mut app = App::new(cc);
+            sample(&mut app);
+            app.phase = Phase::Machine;
+            app
+        });
+    harness.run_steps(2);
+    for (label, phase) in [
+        ("Next: Material ›", Phase::Material),
+        ("Next: Design ›", Phase::Design),
+        ("Next: Prepare ›", Phase::Prepare),
+    ] {
+        harness.get_by_label(label).click();
+        harness.run_steps(2);
+        assert_eq!(harness.state().phase, phase);
+    }
+    harness.get_by_label("‹ Design").click();
+    harness.run_steps(2);
+    assert_eq!(harness.state().phase, Phase::Design);
+    assert!(
+        !harness.state().preview,
+        "back in Design the preview is off"
+    );
+}
