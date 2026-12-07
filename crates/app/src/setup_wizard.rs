@@ -392,7 +392,18 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
                 w.spawn("Reading the printer's configuration…", move || {
                     TaskResult::Read(
                         Setup::new(&url)
-                            .and_then(|s| s.read())
+                            .and_then(|s| {
+                                // In laser mode the print head's sections are
+                                // off, so the assistant would see a different printer.
+                                if s.laser_mode() == Some(true) {
+                                    return Err(openlaser_drivers::DriverError::Other(
+                                        "The printer is in laser mode. Switch it to printer mode \
+                                         first (Device page, Head), then read it again."
+                                            .into(),
+                                    ));
+                                }
+                                s.read()
+                            })
                             .map_err(|e| e.to_string()),
                     )
                 });
@@ -627,6 +638,18 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
         .num_columns(2)
         .spacing(vec2(12.0, 8.0))
         .show(ui, |ui| {
+            field(ui, tr("Head"), |ui| {
+                ui.checkbox(
+                    &mut k.shared_pins,
+                    tr("Swappable head: the laser replaces the print head and reuses its pins"),
+                )
+                .on_hover_text(tr(
+                    "For Hermit Crab and other manual head swaps on one connector. Pins the print \
+                     head also uses (heater, fans) are fine: OpenLaser switches the printer between \
+                     printer mode and laser mode, turning the print head's sections off while the \
+                     laser is on.",
+                ))
+            });
             field(ui, tr("Laser PWM pin"), |ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut k.laser_pin)
@@ -836,6 +859,15 @@ fn show_issues(ui: &mut Ui, issues: &[kl::Issue], all: bool) {
 
 fn review_step(app: &mut App, ui: &mut Ui) {
     let Some(w) = app.wizard.as_mut() else { return };
+    // Remember which print-head sections laser mode turns off.
+    if let (Some(k), Some(f)) = (w.draft.klipper.as_mut(), w.facts.as_ref()) {
+        k.head_sections = if k.shared_pins {
+            kl::shared::head_plan(k, f).off
+        } else {
+            Vec::new()
+        };
+    }
+    let shared = w.draft.klipper.as_ref().is_some_and(|k| k.shared_pins);
     let issues = w.issues();
     let blocked = issues.iter().any(|i| i.level == Level::Error);
     let Some(cfg) = w.generated() else {
@@ -852,11 +884,22 @@ fn review_step(app: &mut App, ui: &mut Ui) {
     ui.label(RichText::new(format!("{} that will be written:", kl::CONFIG_FILE)).strong());
     code_block(ui, &cfg, 260.0);
     ui.add_space(6.0);
-    let already = w
-        .printer
-        .as_ref()
-        .is_some_and(|p| kl::has_include(&p.printer_cfg));
-    if already {
+    let already = w.printer.as_ref().is_some_and(|p| {
+        if shared {
+            kl::shared::has_mode_include(&p.printer_cfg)
+        } else {
+            kl::has_include(&p.printer_cfg)
+        }
+    });
+    if shared {
+        ui.label(
+            RichText::new(tr(
+                "printer.cfg will include openlaser-mode.cfg, which switches between printer mode \
+                 and laser mode. The printer starts in printer mode.",
+            ))
+            .color(theme::muted()),
+        );
+    } else if already {
         ui.label(
             RichText::new(tr("printer.cfg already includes openlaser.cfg.")).color(theme::muted()),
         );
@@ -902,9 +945,21 @@ fn review_step(app: &mut App, ui: &mut Ui) {
                 move || {
                     let run = || -> Result<_, openlaser_drivers::DriverError> {
                         let s = Setup::new(&url)?;
-                        let installed = s.install(&text, add, &current)?;
+                        let installed = s.install(&text, add, shared, &current)?;
                         let state = s.restart_and_wait(Duration::from_secs(45))?;
-                        let checks = if state.ready { s.verify()? } else { Vec::new() };
+                        let checks = match (state.ready, shared) {
+                            (false, _) => Vec::new(),
+                            (true, false) => s.verify()?,
+                            (true, true) => vec![
+                                ("Klipper accepted the configuration".to_string(), true),
+                                (
+                                    "Printer mode is on. Fit the laser head, then switch to laser \
+                                     mode on the Device page"
+                                        .to_string(),
+                                    true,
+                                ),
+                            ],
+                        };
                         Ok((installed, state, checks))
                     };
                     TaskResult::Installed(run().map_err(|e| e.to_string()))

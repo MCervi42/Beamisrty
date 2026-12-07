@@ -494,3 +494,42 @@ Next: {} ›	Далее: {} ›
 Laser starts here	Лазер начнёт здесь
 Choose where the job goes (Position)	Выберите, где выполнять работу (Положение)
 Material {} × {} mm	Материал {} × {} мм
+A new version of OpenLaser is available	Доступна новая версия OpenLaser
+Check for updates	Проверить обновления
+Check for updates when OpenLaser starts	Проверять обновления при запуске OpenLaser
+Checking…	Проверка…
+Downloading OpenLaser {}…	Загрузка OpenLaser {}…
+Downloads the new version, checks it, and installs it. Your settings and projects are kept.	Скачивает новую версию, проверяет и устанавливает её. Настройки и проекты сохраняются.
+Every changed file is backed up first. If Klipper doesn't start, the previous config is put back.	Каждый изменённый файл сначала копируется. Если Klipper не запустится, прежняя конфигурация будет возвращена.
+Finish the job first.	Сначала завершите работу.
+Fit the laser head, then switch. The print head's sections are turned off until you switch back.	Установите лазерную голову, затем переключите. Секции печатающей головы будут выключены, пока вы не переключитесь обратно.
+For Hermit Crab and other manual head swaps on one connector. Pins the print head also uses (heater, fans) are fine: OpenLaser switches the printer between printer mode and laser mode, turning the print head's sections off while the laser is on.	Для Hermit Crab и других ручных смен головы на одном разъёме. Пины, которые использует и печатающая голова (нагреватель, вентиляторы), допустимы: OpenLaser переключает принтер между режимом печати и режимом лазера и выключает секции печатающей головы, пока стоит лазер.
+Head	Голова
+Include test versions (pre-releases)	Включать тестовые версии (пре-релизы)
+Laser mode	Режим лазера
+Newer features sooner, but less tested. Recommended while OpenLaser is young.	Новые функции раньше, но они меньше проверены. Рекомендуется, пока OpenLaser молод.
+OpenLaser {} is available.	Доступна OpenLaser {}.
+OpenLaser {} is installed. Restart to use it.	OpenLaser {} установлен. Перезапустите программу.
+Printer mode	Режим печати
+Printer mode: switch to laser mode (Machine, Head)	Режим печати: переключитесь в режим лазера (Станок, Голова)
+Put the print head back on first, then switch.	Сначала верните печатающую голову, затем переключите.
+Release page	Страница релиза
+Restart now	Перезапустить
+Swappable head: the laser replaces the print head and reuses its pins	Сменная голова: лазер ставится вместо печатающей головы и использует её пины
+Switch	Переключить
+Switch to laser mode	Переключить в режим лазера
+Switch to laser mode?	Переключить в режим лазера?
+Switch to printer mode	Переключить в режим печати
+Switch to printer mode?	Переключить в режим печати?
+Switching modes: wait for Klipper	Переключение режимов: дождитесь Klipper
+Switching: Klipper restarts, about 10–30 s…	Переключение: Klipper перезапускается, около 10–30 с…
+These sections are turned back on: {}. Klipper restarts.	Эти секции снова включаются: {}. Klipper перезапустится.
+These sections are turned off: {}. Klipper restarts.	Эти секции выключаются: {}. Klipper перезапустится.
+Update failed: {}	Обновление не удалось: {}
+Update now	Обновить сейчас
+Update {}	Обновить до {}
+Updates	Обновления
+What's new	Что нового
+You have the latest version.	У вас последняя версия.
+printer.cfg will include openlaser-mode.cfg, which switches between printer mode and laser mode. The printer starts in printer mode.	printer.cfg будет подключать openlaser-mode.cfg, который переключает режим печати и режим лазера. Принтер начинает в режиме печати.
+unknown (not connected)	неизвестно (нет подключения)

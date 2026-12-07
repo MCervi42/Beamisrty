@@ -241,6 +241,14 @@ struct Lamp {
 
 fn lamps(app: &App) -> Vec<Lamp> {
     let link = match app.link {
+        Link::Connected(_) if app.swappable_head() && app.head_task.is_some() => (
+            Light::Blocking,
+            tr("Switching modes: wait for Klipper").to_string(),
+        ),
+        Link::Connected(_) if app.swappable_head() && !app.laser_config_loaded() => (
+            Light::Blocking,
+            tr("Printer mode: switch to laser mode (Machine, Head)").to_string(),
+        ),
         Link::Connected(_) => (Light::Ok, tr("Connected").to_string()),
         Link::Connecting => (Light::Advisory, tr("Connecting").to_string()),
         Link::Disconnected => (Light::Blocking, tr("Not connected").to_string()),
@@ -381,6 +389,10 @@ fn prepare_panel(app: &mut App, ui: &mut Ui) {
     ui.add_space(12.0);
     theme::section_label(ui, tr("1  Machine"));
     controls::connection_card(app, ui);
+    if app.swappable_head() {
+        ui.add_space(4.0);
+        controls::head_card(app, ui);
+    }
 
     ui.add_space(8.0);
     theme::section_label(ui, tr("2  Position"));

@@ -494,3 +494,42 @@ Next: {} ›	下一步：{} ›
 Laser starts here	激光从这里开始
 Choose where the job goes (Position)	请选择任务放在哪里（位置）
 Material {} × {} mm	材料 {} × {} mm
+A new version of OpenLaser is available	有新版本的 OpenLaser 可用
+Check for updates	检查更新
+Check for updates when OpenLaser starts	OpenLaser 启动时检查更新
+Checking…	正在检查……
+Downloading OpenLaser {}…	正在下载 OpenLaser {}……
+Downloads the new version, checks it, and installs it. Your settings and projects are kept.	下载新版本，校验并安装。你的设置和项目会保留。
+Every changed file is backed up first. If Klipper doesn't start, the previous config is put back.	每个被修改的文件都会先备份。如果 Klipper 无法启动，会恢复之前的配置。
+Finish the job first.	请先完成当前任务。
+Fit the laser head, then switch. The print head's sections are turned off until you switch back.	先装上激光头，再切换。切回之前，打印头的配置段会保持关闭。
+For Hermit Crab and other manual head swaps on one connector. Pins the print head also uses (heater, fans) are fine: OpenLaser switches the printer between printer mode and laser mode, turning the print head's sections off while the laser is on.	适用于 Hermit Crab 等在同一接口上手动换头的设备。可以使用打印头也在用的引脚（加热、风扇）：OpenLaser 会在打印模式和激光模式之间切换，装激光头时关闭打印头的配置段。
+Head	打印头
+Include test versions (pre-releases)	包含测试版本（预发布）
+Laser mode	激光模式
+Newer features sooner, but less tested. Recommended while OpenLaser is young.	更早获得新功能，但测试较少。OpenLaser 尚处早期，推荐开启。
+OpenLaser {} is available.	OpenLaser {} 可用。
+OpenLaser {} is installed. Restart to use it.	OpenLaser {} 已安装。重启后生效。
+Printer mode	打印模式
+Printer mode: switch to laser mode (Machine, Head)	打印模式：请切换到激光模式（机器，打印头）
+Put the print head back on first, then switch.	请先装回打印头，再切换。
+Release page	发布页面
+Restart now	立即重启
+Swappable head: the laser replaces the print head and reuses its pins	可换头：激光头替换打印头并复用其引脚
+Switch	切换
+Switch to laser mode	切换到激光模式
+Switch to laser mode?	切换到激光模式？
+Switch to printer mode	切换到打印模式
+Switch to printer mode?	切换到打印模式？
+Switching modes: wait for Klipper	正在切换模式：请等待 Klipper
+Switching: Klipper restarts, about 10–30 s…	正在切换：Klipper 重启，约 10–30 秒……
+These sections are turned back on: {}. Klipper restarts.	这些配置段将重新开启：{}。Klipper 会重启。
+These sections are turned off: {}. Klipper restarts.	这些配置段将被关闭：{}。Klipper 会重启。
+Update failed: {}	更新失败：{}
+Update now	立即更新
+Update {}	更新到 {}
+Updates	更新
+What's new	新功能
+You have the latest version.	你已经是最新版本。
+printer.cfg will include openlaser-mode.cfg, which switches between printer mode and laser mode. The printer starts in printer mode.	printer.cfg 将包含 openlaser-mode.cfg，用于在打印模式和激光模式之间切换。打印机从打印模式开始。
+unknown (not connected)	未知（未连接）

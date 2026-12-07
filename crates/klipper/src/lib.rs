@@ -9,8 +9,10 @@
 
 use openlaser_core::{Device, DeviceControl, DeviceKind, KlipperSetup, LaserOutput, ZAxis};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+
+pub mod shared;
 
 pub const CONFIG_FILE: &str = "openlaser.cfg";
 pub const INCLUDE_LINE: &str = "[include openlaser.cfg]";
@@ -67,6 +69,8 @@ pub struct PrinterFacts {
     pub pause_hooks: PauseHooks,
     /// Fans, pins and LEDs the app could offer buttons for.
     pub outputs: Vec<DetectedOutput>,
+    /// Every section with its options as text (lower-case names).
+    pub sections: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 /// A controllable output found in the printer's config.
@@ -402,6 +406,16 @@ pub fn analyse(settings: &Value, toolhead: Option<&Value>) -> PrinterFacts {
         macros,
         pause_hooks,
         outputs,
+        sections: secs
+            .iter()
+            .map(|(k, m)| {
+                let opts = m
+                    .iter()
+                    .map(|(ok, ov)| (ok.to_lowercase(), as_text(Some(ov))))
+                    .collect();
+                (k.clone(), opts)
+            })
+            .collect(),
     }
 }
 
@@ -445,6 +459,14 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
             return;
         }
         if let Some(owner) = facts.pin_owner(pin) {
+            if setup.shared_pins
+                && shared::head_plan(setup, facts)
+                    .off
+                    .iter()
+                    .any(|o| o == owner)
+            {
+                return; // turned off in laser mode: listed below
+            }
             out.push(issue(
                 Level::Error,
                 format!(
@@ -485,17 +507,48 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
         ));
     }
 
+    if setup.shared_pins {
+        let plan = shared::head_plan(setup, facts);
+        if plan.off.is_empty() {
+            out.push(issue(
+                Level::Info,
+                "Swappable head: none of the laser's pins are used by the print head, so no mode \
+                 switching is needed. You can untick the option.",
+            ));
+        } else {
+            out.push(issue(
+                Level::Info,
+                format!(
+                    "Swappable head: in laser mode OpenLaser turns these sections off, and turns them \
+                     back on in printer mode: {}. Switch modes from the Device page after swapping \
+                     the head. SAVE_CONFIG is blocked in laser mode so saved values can't be lost.",
+                    plan.off.iter().map(|s| format!("[{s}]")).collect::<Vec<_>>().join(", ")
+                ),
+            ));
+        }
+        for m in &plan.mentions {
+            out.push(issue(
+                Level::Warning,
+                format!(
+                    "[{m}] lists one of the sections laser mode turns off. Remove it from that list, or \
+                     Klipper will refuse to start in laser mode."
+                ),
+            ));
+        }
+    }
+
     // Laser power on a heater (or other) output.
     let has_power = !setup.power_pin.trim().is_empty();
     if has_power {
         if let Some(owner) = facts.pin_owner(&setup.power_pin) {
-            if is_heater(owner) {
+            if is_heater(owner) && !setup.shared_pins {
                 out.push(issue(
                     Level::Error,
                     format!(
-                        "{} is the heater output of [{owner}]. One output can't do two jobs: if this \
-                         board only carries the laser, comment out [{owner}] (and anything that uses \
-                         it, like its temperature sensor checks) before installing.",
+                        "{} is the heater output of [{owner}]. If the laser head replaces the print \
+                         head on the same connector (Hermit Crab and similar), tick \"Swappable head\": \
+                         OpenLaser then switches between printer and laser mode. Otherwise one output \
+                         can't do two jobs: comment out [{owner}] first.",
                         setup.power_pin.trim()
                     ),
                 ));
@@ -747,6 +800,25 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
             w,
             "  G4 P{}",
             (setup.power_delay_s.clamp(0.0, 10.0) * 1000.0).round()
+        );
+        let _ = writeln!(w);
+    }
+    if setup.shared_pins {
+        let _ = writeln!(
+            w,
+            "# Laser mode on a swappable head: the print head's sections are off, so"
+        );
+        let _ = writeln!(
+            w,
+            "# SAVE_CONFIG would drop their saved values. Switch back to printer mode first."
+        );
+        let _ = writeln!(w, "[gcode_macro SAVE_CONFIG]");
+        let _ = writeln!(w, "description: OpenLaser: blocked in laser mode");
+        let _ = writeln!(w, "rename_existing: _OPENLASER_SAVE_CONFIG_BASE");
+        let _ = writeln!(w, "gcode:");
+        let _ = writeln!(
+            w,
+            "  {{action_raise_error(\"OpenLaser: SAVE_CONFIG is off in laser mode. Switch to printer mode in OpenLaser first, then save.\")}}"
         );
         let _ = writeln!(w);
     }

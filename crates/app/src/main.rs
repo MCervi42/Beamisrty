@@ -18,6 +18,7 @@ mod settings;
 mod setup_wizard;
 mod theme;
 mod tools;
+mod update;
 mod workflow;
 
 #[cfg(test)]
@@ -42,6 +43,7 @@ fn icon() -> egui::IconData {
 
 fn main() -> eframe::Result {
     env_logger::init();
+    update::clean_up_after_update();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("OpenLaser")

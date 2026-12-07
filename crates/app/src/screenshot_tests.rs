@@ -355,6 +355,21 @@ fn screenshots() {
         app.settings_open = true;
         app.settings_tab = crate::settings::Tab::Jobs;
     });
+    shoot("16-head", |app| {
+        app.phase = Phase::Device;
+        app.link = Link::Connected("Klipper ready on hermit".into());
+        let k = app.settings.profiles[0]
+            .klipper
+            .get_or_insert_with(Default::default);
+        k.shared_pins = true;
+        k.head_sections = vec![
+            "extruder".into(),
+            "heater_fan nozzle_cooling_fan".into(),
+            "tmc2209 extruder".into(),
+        ];
+        app.printer_macros = vec!["PRINT_START".into()];
+        app.head_confirm = Some(true);
+    });
     shoot("10-tools", |app| {
         app.phase = Phase::Design;
         app.tools = Some(crate::tools::ToolDialog::grid(app));

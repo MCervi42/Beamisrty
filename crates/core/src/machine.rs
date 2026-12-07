@@ -135,6 +135,13 @@ pub struct KlipperSetup {
     /// Seconds to wait after switching the power on, so the laser driver is
     /// ready before the first move.
     pub power_delay_s: f64,
+    /// The laser head replaces the print head and reuses its pins (Hermit
+    /// Crab and similar manual swaps). OpenLaser then switches the printer
+    /// between a printer mode and a laser mode.
+    pub shared_pins: bool,
+    /// Print-head sections turned off in laser mode (worked out by the setup
+    /// assistant in printer mode), e.g. `extruder`, `heater_fan hotend_fan`.
+    pub head_sections: Vec<String>,
 }
 
 /// How Klipper drives the laser's PWM pin.
@@ -173,6 +180,8 @@ impl Default for KlipperSetup {
             inverted: false,
             power_pin: String::new(),
             power_delay_s: 1.0,
+            shared_pins: false,
+            head_sections: Vec::new(),
         }
     }
 }

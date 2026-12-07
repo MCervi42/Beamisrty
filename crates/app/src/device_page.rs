@@ -103,6 +103,10 @@ fn page(app: &mut App, ui: &mut Ui) {
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
                 ui.set_max_width(col_w);
+                if app.swappable_head() {
+                    controls::head_card(app, ui);
+                    ui.add_space(10.0);
+                }
                 if prof.firmware == Firmware::Klipper {
                     theme::section_label(ui, tr("Temperatures"));
                     temperatures(app, ui);

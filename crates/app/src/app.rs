@@ -103,6 +103,10 @@ pub struct Settings {
     /// The piece of material on the bed (x0, y0, x1, y1), mm, if marked.
     pub material_area: Option<[f64; 4]>,
     pub language: crate::i18n::Lang,
+    /// Look for a new version when OpenLaser starts.
+    pub check_updates: bool,
+    /// Offer test versions (pre-releases) too.
+    pub update_prereleases: bool,
 }
 
 impl Default for Settings {
@@ -119,6 +123,8 @@ impl Default for Settings {
             placement: Default::default(),
             material_area: None,
             language: Default::default(),
+            check_updates: true,
+            update_prereleases: true,
         }
     }
 }
@@ -241,6 +247,12 @@ pub struct App {
     pub tools: Option<crate::tools::ToolDialog>,
     /// Macros reported by the printer (Klipper).
     pub printer_macros: Vec<String>,
+    /// A swappable-head mode switch in progress.
+    pub head_task:
+        Option<std::sync::mpsc::Receiver<Result<openlaser_drivers::setup::ModeSwitch, String>>>,
+    /// Asking to confirm a switch: Some(true) = to laser mode.
+    pub head_confirm: Option<bool>,
+    pub updater: crate::update::Updater,
     /// Last level sent to each device, by index in the profile.
     pub device_levels: std::collections::HashMap<usize, f64>,
     /// A user macro waiting for confirmation.
@@ -277,7 +289,13 @@ impl App {
         theme::apply(&cc.egui_ctx, &settings.appearance);
         let ctx = cc.egui_ctx.clone();
         let machine = MachineHandle::spawn(move || ctx.request_repaint());
-        Self::with_parts(settings, machine)
+        let mut app = Self::with_parts(settings, machine);
+        app.updater = crate::update::Updater::new(&cc.egui_ctx);
+        // Tests build the app too; they must not go online.
+        if app.settings.check_updates && !cfg!(test) {
+            app.updater.check(app.settings.update_prereleases);
+        }
+        app
     }
 
     pub fn with_parts(settings: Settings, machine: MachineHandle) -> Self {
@@ -321,6 +339,9 @@ impl App {
             focus_text: false,
             tools: None,
             printer_macros: Vec::new(),
+            head_task: None,
+            head_confirm: None,
+            updater: crate::update::Updater::default(),
             device_levels: std::collections::HashMap::new(),
             confirm_macro: None,
             applied_look: None,
@@ -1302,6 +1323,75 @@ impl App {
         self.touched();
     }
 
+    /// The machine has a swappable head that shares pins with the print head.
+    pub fn swappable_head(&self) -> bool {
+        self.settings
+            .profile()
+            .klipper
+            .as_ref()
+            .is_some_and(|k| k.shared_pins && !k.head_sections.is_empty())
+    }
+
+    /// Klipper currently runs the laser config (its macros are loaded).
+    pub fn laser_config_loaded(&self) -> bool {
+        self.printer_macros
+            .iter()
+            .any(|m| m.eq_ignore_ascii_case("OPENLASER_START"))
+    }
+
+    /// Switches a swappable head between printer and laser mode, in the
+    /// background. Klipper restarts.
+    pub fn switch_head(&mut self, laser: bool) {
+        let openlaser_core::Connection::Moonraker { url } =
+            self.settings.profile().connection.clone()
+        else {
+            return;
+        };
+        if self.job_running || self.head_task.is_some() {
+            return;
+        }
+        let sections = self
+            .settings
+            .profile()
+            .klipper
+            .as_ref()
+            .map(|k| k.head_sections.clone())
+            .unwrap_or_default();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let r = openlaser_drivers::setup::Setup::new(&url)
+                .and_then(|s| s.switch_mode(laser, &sections))
+                .map_err(|e| e.to_string());
+            let _ = tx.send(r);
+        });
+        self.head_task = Some(rx);
+        self.log(format!(
+            "Switching to {} mode: Klipper restarts…",
+            if laser { "laser" } else { "printer" }
+        ));
+    }
+
+    fn poll_head_switch(&mut self) {
+        let Some(rx) = &self.head_task else { return };
+        let Ok(r) = rx.try_recv() else { return };
+        self.head_task = None;
+        match r {
+            Ok(sw) => {
+                let mode = if sw.laser { "Laser" } else { "Printer" };
+                match (&sw.note, sw.rolled_back) {
+                    (Some(n), true) => self.error(n.clone()),
+                    (Some(n), false) => self.error(format!("{mode} mode: {n}")),
+                    (None, _) => self.info(format!("{mode} mode is on. Klipper is ready.")),
+                }
+                self.log(format!("Files changed: {}", sw.changed.join(", ")));
+                // Reconnect so the new set of macros and objects is read.
+                self.machine.send(Command::Disconnect);
+                self.connect();
+            }
+            Err(e) => self.error(format!("Could not switch modes: {e}")),
+        }
+    }
+
     pub fn world_center_of_bed(&self) -> Point {
         let p = self.settings.profile();
         Point::new(p.bed_width_mm / 2.0, p.bed_height_mm / 2.0)
@@ -1321,6 +1411,10 @@ impl eframe::App for App {
             self.applied_lang = Some(self.settings.language);
         }
         self.handle_machine_events();
+        self.poll_head_switch();
+        if self.head_task.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(200));
+        }
         self.shortcuts(&ctx);
         self.update_title(&ctx);
 
@@ -1352,6 +1446,7 @@ impl eframe::App for App {
         crate::settings::window(self, &ctx);
         crate::pcb_dialog::window(self, &ctx);
         crate::tools::window(self, &ctx);
+        crate::controls::head_confirm_dialog(self, &ctx);
 
         // Drop files anywhere to import them.
         let dropped: Vec<std::path::PathBuf> = ctx.input(|i| {

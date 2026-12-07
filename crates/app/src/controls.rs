@@ -379,3 +379,103 @@ pub fn macros_card(app: &mut App, ui: &mut Ui) {
         }
     });
 }
+
+/// Printer mode / laser mode for a swappable head (Hermit Crab and similar).
+pub fn head_card(app: &mut App, ui: &mut Ui) {
+    if !app.swappable_head() {
+        return;
+    }
+    let connected = app.is_connected();
+    let laser = app.laser_config_loaded();
+    let busy = app.head_task.is_some();
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("Head")).strong());
+            let (text, color) = match (connected, laser) {
+                (false, _) => (tr("unknown (not connected)"), theme::muted()),
+                (true, true) => (tr("Laser mode"), theme::accent()),
+                (true, false) => (tr("Printer mode"), theme::ok()),
+            };
+            ui.label(RichText::new(text).color(color).strong());
+        });
+        if busy {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(tr("Switching: Klipper restarts, about 10–30 s…"));
+            });
+            return;
+        }
+        let can = connected && !app.job_running;
+        if laser {
+            ui.label(
+                RichText::new(tr("Put the print head back on first, then switch.")).color(theme::muted()).size(12.0),
+            );
+            if ui
+                .add_enabled(can, egui::Button::new(tr("Switch to printer mode")))
+                .clicked()
+            {
+                app.head_confirm = Some(false);
+            }
+        } else {
+            ui.label(
+                RichText::new(tr("Fit the laser head, then switch. The print head's sections are turned off until you switch back."))
+                    .color(theme::muted())
+                    .size(12.0),
+            );
+            if ui
+                .add_enabled(can, theme::primary_button(tr("Switch to laser mode")))
+                .clicked()
+            {
+                app.head_confirm = Some(true);
+            }
+        }
+    });
+}
+
+/// Confirmation before switching modes.
+pub fn head_confirm_dialog(app: &mut App, ctx: &egui::Context) {
+    let Some(to_laser) = app.head_confirm else {
+        return;
+    };
+    let sections = app
+        .settings
+        .profile()
+        .klipper
+        .as_ref()
+        .map(|k| k.head_sections.clone())
+        .unwrap_or_default();
+    let mut close = false;
+    let mut go = false;
+    egui::Modal::new(egui::Id::unique("head-confirm")).show(ctx, |ui| {
+        ui.set_width(460.0);
+        ui.heading(if to_laser { tr("Switch to laser mode?") } else { tr("Switch to printer mode?") });
+        ui.add_space(6.0);
+        let list = sections.iter().map(|s| format!("[{s}]")).collect::<Vec<_>>().join(", ");
+        ui.label(if to_laser {
+            crate::i18n::tf("These sections are turned off: {}. Klipper restarts.", &[&list])
+        } else {
+            crate::i18n::tf("These sections are turned back on: {}. Klipper restarts.", &[&list])
+        });
+        ui.label(
+            RichText::new(tr("Every changed file is backed up first. If Klipper doesn't start, the previous config is put back."))
+                .color(theme::muted())
+                .size(12.0),
+        );
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if ui.button(tr("Cancel")).clicked() {
+                close = true;
+            }
+            if ui.add(theme::primary_button(tr("Switch"))).clicked() {
+                go = true;
+            }
+        });
+    });
+    if go {
+        app.head_confirm = None;
+        app.switch_head(to_laser);
+    } else if close {
+        app.head_confirm = None;
+    }
+}

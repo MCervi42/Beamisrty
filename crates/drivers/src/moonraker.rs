@@ -241,11 +241,25 @@ pub(crate) fn upload(
 ) -> Result<()> {
     let boundary = format!("----openlaser{}", fastrand_u64());
     let mut body = Vec::new();
+    // A file in a subfolder goes up as folder ("path") plus file name.
+    let (folder, file) = match name.rsplit_once('/') {
+        Some((d, f)) => (Some(d), f),
+        None => (None, name),
+    };
+    body.extend_from_slice(
+        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"root\"\r\n\r\n{root}\r\n")
+            .as_bytes(),
+    );
+    if let Some(d) = folder {
+        body.extend_from_slice(
+            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"path\"\r\n\r\n{d}\r\n")
+                .as_bytes(),
+        );
+    }
     body.extend_from_slice(
         format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"root\"\r\n\r\n{root}\r\n\
-             --{boundary}\r\nContent-Disposition: form-data; name=\"file\"; \
-             filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; \
+             filename=\"{file}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
         )
         .as_bytes(),
     );
