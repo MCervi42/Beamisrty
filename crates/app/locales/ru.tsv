@@ -1376,3 +1376,43 @@ not chosen	не выбран
 ‹ Back to {}	‹ Назад: {}
 Filled squares at different line intervals. The largest interval that still clears the paint completely is about your laser's dot size: enter it as "Laser dot size" in PCB mode.	Залитые квадраты с разным шагом линий. Наибольший шаг, при котором краска ещё полностью снимается, примерно равен размеру точки лазера: введите его как «Размер точки лазера» в режиме плат.
 Rows of on/off dots at rising speeds, the hardest pattern to stream. Where the head stutters or the dots smear, the machine can't keep up: engrave images slower than that, or with a larger interval. Mostly useful with Klipper.	Ряды точек вкл/выкл на растущих скоростях — самый тяжёлый для передачи узор. Где голова дёргается или точки размазываются, станок не успевает: гравируйте изображения медленнее или с большим шагом. Полезно в основном для Klipper.
+
+# Printer search, laser-mode recovery, Z homing with the laser head
+Add it as it is	Добавить как есть
+An earlier OpenLaser setup switched it to laser mode, so the print head's sections are turned off and the assistant can't see the whole printer.	Прежняя настройка OpenLaser перевела его в лазерный режим: секции печатающей головы выключены, и помощник не видит принтер целиком.
+BLTouch / probe on the laser head	BLTouch / датчик на лазерной голове
+Endstop switch	Концевик
+Find printers	Найти принтеры
+Home Z at	Парковать Z в точке
+If that setup works, add it as it is. To change the setup, OpenLaser turns the print head's sections back on (printer mode), reads the printer, and you finish the steps as usual; at the end, pick the head that's fitted and, with the laser head on, it goes straight back to laser mode. In between, Klipper may say it can't read the hotend temperature: expected with the laser head fitted.	Если та настройка работает, добавьте её как есть. Чтобы изменить настройку, OpenLaser снова включит секции печатающей головы (режим принтера), прочитает принтер, и вы пройдёте шаги как обычно; в конце выберите установленную голову — с лазерной головой принтер сразу вернётся в лазерный режим. В промежутке Klipper может сообщить, что не читает температуру хотэнда: с лазерной головой это ожидаемо.
+Keeps laser mode and the installed setup: OpenLaser reads its answers from openlaser.cfg. For an install that worked but was never added here.	Оставляет лазерный режим и установленную настройку: OpenLaser берёт ответы из openlaser.cfg. Для установки, которая работала, но не была добавлена здесь.
+Klipper's position_endstop with the laser head: the Z at which the switch clicks.	position_endstop в Klipper для лазерной головы: Z, при котором срабатывает концевик.
+Leave empty to use the printer's own Z switch, pressed by the laser head instead.	Оставьте пустым, чтобы использовать собственный концевик Z принтера, нажимаемый лазерной головой.
+Looking for printers on the network…	Поиск принтеров в сети…
+Looks for Klipper printers (Moonraker) on this computer's network: by name, by announcement, and by trying each address. Takes a few seconds.	Ищет принтеры Klipper (Moonraker) в сети этого компьютера: по имени, по объявлению и перебором адресов. Занимает несколько секунд.
+No printers found. Check the printer is on and on the same network, or type its address. On a Mac, allow OpenLaser in System Settings › Privacy & Security › Local Network.	Принтеры не найдены. Проверьте, что принтер включён и в той же сети, или введите его адрес. На Mac разрешите OpenLaser в Системных настройках › Конфиденциальность и безопасность › Локальная сеть.
+Probe offset X / Y	Смещение датчика X / Y
+Reading the installed setup…	Чтение установленной настройки…
+Reading the printer's configuration…	Чтение конфигурации принтера…
+Same as printer mode	Как в режиме принтера
+Servo pin (orange)	Пин сервопривода (оранжевый)
+Signal pin (white)	Сигнальный пин (белый)
+Switch pin	Пин концевика
+Switch to printer mode and set up again	Перевести в режим принтера и настроить заново
+Switching to printer mode and reading the printer…	Переключение в режим принтера и чтение принтера…
+Taken over from an older install: the pins were read from openlaser.cfg. Check them in Edit machine before the first job; focus height and Z settings start from defaults.	Взято из старой установки: пины прочитаны из openlaser.cfg. Проверьте их в «Изменить станок» перед первой работой; высота фокуса и настройки Z — по умолчанию.
+The printer's Z endstop: {}	Концевик Z принтера: {}
+This printer is in laser mode	Этот принтер в лазерном режиме
+Triggers at Z	Срабатывает на Z
+Where the head goes to home Z. Unticked: the middle of the bed.	Куда едет голова для парковки Z. Без галочки — центр стола.
+Where the probe pin is from the laser spot, as in Klipper: + X is to the right, + Y to the back.	Где щуп датчика относительно точки лазера, как в Klipper: + X вправо, + Y назад.
+With the pins left empty, the printer's own probe section is used with these offsets: for a probe wired to the same connector on both heads.	Если пины не заданы, используется секция датчика самого принтера с этими смещениями — для датчика на одном разъёме у обеих голов.
+Z homes in laser mode exactly as with the print head. Choose another way if the print head homes Z with its nozzle on a switch or with a probe that's on the print head.	В лазерном режиме Z паркуется так же, как с печатающей головой. Выберите другой способ, если печатающая голова паркует Z соплом по концевику или датчиком на самой голове.
+Z homing	Парковка Z
+e.g. PG15	например, PG15
+e.g. ^PG12	например, ^PG12
+empty = the printer's own probe	пусто = датчик принтера
+ready	готов
+the middle of the bed	центр стола
+unknown	неизвестно
+{} is ready.	{} готов.

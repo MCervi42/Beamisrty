@@ -732,6 +732,60 @@ fn screenshots() {
         m.ops[0].follow_ups = vec![FollowUp::clean_up(), FollowUp::outline()];
         app.material_edit = Some((m, false));
     });
+    shoot("36-find-printers", |app| {
+        use openlaser_drivers::discover::Found;
+        use std::net::Ipv4Addr;
+        app.phase = Phase::Machine;
+        let mut w = Wizard::new_machine(Firmware::Klipper, egui::Context::default());
+        w.searched = true;
+        w.draft.connection = Connection::Moonraker {
+            url: "192.168.1.50".into(),
+        };
+        w.draft.name = "voron".into();
+        w.found = Some(vec![
+            Found {
+                address: "192.168.1.50".into(),
+                host: Some("voron".into()),
+                klippy_state: "ready".into(),
+                ip: Ipv4Addr::new(192, 168, 1, 50),
+            },
+            Found {
+                address: "192.168.1.73:7125".into(),
+                host: Some("ender3".into()),
+                klippy_state: "shutdown".into(),
+                ip: Ipv4Addr::new(192, 168, 1, 73),
+            },
+        ]);
+        app.wizard = Some(w);
+    });
+    shoot("37-printer-in-laser-mode", |app| {
+        app.phase = Phase::Machine;
+        let mut w = Wizard::new_machine(Firmware::Klipper, egui::Context::default());
+        w.searched = true;
+        w.draft.connection = Connection::Moonraker {
+            url: "voron.local".into(),
+        };
+        w.in_laser_mode = true;
+        app.wizard = Some(w);
+    });
+    shoot("38-z-homing-laser-head", |app| {
+        app.phase = Phase::Machine;
+        let ctx = egui::Context::default();
+        let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
+        let cfg = voron_config();
+        w.facts = Some(openlaser_klipper::analyse(&cfg.settings, None));
+        w.printer = Some(cfg);
+        if let Some(k) = w.draft.klipper.as_mut() {
+            k.shared_pins = true;
+            k.laser_z.kind = openlaser_core::ZHomingKind::Probe;
+            k.laser_z.probe_sensor_pin = "PG15".into();
+            k.laser_z.probe_control_pin = "PB6".into();
+            k.laser_z.probe_x_offset = -24.0;
+            k.laser_z.probe_y_offset = 8.5;
+        }
+        w.step = Step::Laser;
+        app.wizard = Some(w);
+    });
     shoot("4-prepare", |app| {
         app.selection.clear();
         app.phase = Phase::Prepare;

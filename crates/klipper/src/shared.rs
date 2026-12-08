@@ -19,7 +19,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use openlaser_core::KlipperSetup;
+use openlaser_core::{KlipperSetup, ZHomingKind};
 
 use crate::{normalize_pin, PrinterFacts};
 
@@ -177,8 +177,212 @@ pub fn head_plan(setup: &KlipperSetup, facts: &PrinterFacts) -> HeadPlan {
             }
         }
     }
+    off.extend(z_homing_off(setup, facts));
     plan.off = off.into_iter().collect();
     plan
+}
+
+/// Separates section and option in an `off` entry that turns off one
+/// option line rather than a whole section: `stepper_z>position_endstop`.
+pub const OPTION_SEP: char = '>';
+
+/// "[stepper_z] position_endstop" or "[extruder]", for messages.
+pub fn describe_off(entry: &str) -> String {
+    match entry.split_once(OPTION_SEP) {
+        Some((sec, opt)) => format!("[{sec}] {opt}"),
+        None => format!("[{entry}]"),
+    }
+}
+
+/// The printer's probe section, if it has one OpenLaser can use.
+pub fn probe_section(facts: &PrinterFacts) -> Option<&'static str> {
+    ["bltouch", "probe"]
+        .into_iter()
+        .find(|s| facts.sections.contains_key(*s))
+}
+
+/// The printer's Z endstop pin as configured.
+pub fn printer_z_endstop(facts: &PrinterFacts) -> Option<&str> {
+    facts
+        .sections
+        .get("stepper_z")
+        .and_then(|o| o.get("endstop_pin"))
+        .map(|s| s.trim())
+}
+
+fn uses_probe_endstop(facts: &PrinterFacts) -> bool {
+    printer_z_endstop(facts).is_some_and(|p| p.to_lowercase().contains("z_virtual_endstop"))
+}
+
+/// What laser mode turns off so OpenLaser's Z homing can take over: the
+/// endstop lines of `[stepper_z]`, the printer's own homing sections and,
+/// for a probe with its own pins, the printer's probe.
+fn z_homing_off(setup: &KlipperSetup, facts: &PrinterFacts) -> Vec<String> {
+    let z = &setup.laser_z;
+    let mut out = Vec::new();
+    let line = |o: &str| format!("stepper_z{OPTION_SEP}{o}");
+    match z.kind {
+        ZHomingKind::AsPrinter => return out,
+        ZHomingKind::Switch => {
+            if !z.switch_pin.trim().is_empty() {
+                out.push(line("endstop_pin"));
+            }
+            out.push(line("position_endstop"));
+        }
+        ZHomingKind::Probe => {
+            out.push(line("endstop_pin"));
+            out.push(line("position_endstop"));
+            if !z.probe_sensor_pin.trim().is_empty() {
+                for p in ["bltouch", "probe"] {
+                    if facts.sections.contains_key(p) {
+                        out.push(p.to_string());
+                    }
+                }
+            }
+        }
+    }
+    for s in ["safe_z_home", "homing_override"] {
+        if facts.sections.contains_key(s) {
+            out.push(s.to_string());
+        }
+    }
+    out
+}
+
+/// The `openlaser.cfg` sections for Z homing with the laser head (laser
+/// mode only). Empty when Z homes as in printer mode.
+pub fn z_homing_config(setup: &KlipperSetup, facts: &PrinterFacts) -> String {
+    let z = &setup.laser_z;
+    if z.kind == ZHomingKind::AsPrinter {
+        return String::new();
+    }
+    let (x, y) = z.home_xy.map(|[x, y]| (x, y)).unwrap_or_else(|| {
+        facts.travel.map_or((100.0, 100.0), |(x0, y0, x1, y1)| {
+            ((x0 + x1) / 2.0, (y0 + y1) / 2.0)
+        })
+    });
+    let mut w = String::new();
+    w.push_str(&format!(
+        "# Laser mode: Z homes with the laser head ({}).\n",
+        z.kind.label().to_lowercase()
+    ));
+    match z.kind {
+        ZHomingKind::Switch => {
+            w.push_str("[stepper_z]\n");
+            if !z.switch_pin.trim().is_empty() {
+                w.push_str(&format!("endstop_pin: {}\n", z.switch_pin.trim()));
+            }
+            w.push_str(&format!(
+                "position_endstop: {}\n\n",
+                fmt(z.position_endstop)
+            ));
+        }
+        ZHomingKind::Probe => {
+            let sensor = z.probe_sensor_pin.trim();
+            if sensor.is_empty() {
+                // The printer's own probe, with the laser head's offsets.
+                let sec = probe_section(facts).unwrap_or("bltouch");
+                w.push_str(&format!(
+                    "[{sec}]\nx_offset: {}\ny_offset: {}\n\n",
+                    fmt(z.probe_x_offset),
+                    fmt(z.probe_y_offset)
+                ));
+            } else {
+                let pull = if sensor.starts_with(['^', '~', '!']) {
+                    ""
+                } else {
+                    "^"
+                };
+                w.push_str(&format!(
+                    "[bltouch]\nsensor_pin: {pull}{sensor}\ncontrol_pin: {}\nx_offset: {}\ny_offset: {}\nz_offset: 0\n\n",
+                    z.probe_control_pin.trim(),
+                    fmt(z.probe_x_offset),
+                    fmt(z.probe_y_offset)
+                ));
+            }
+            w.push_str("[stepper_z]\nendstop_pin: probe:z_virtual_endstop\n\n");
+        }
+        ZHomingKind::AsPrinter => {}
+    }
+    w.push_str(&format!(
+        "[safe_z_home]\nhome_xy_position: {}, {}\nz_hop: 10\nz_hop_speed: 15\n\n",
+        fmt(x),
+        fmt(y)
+    ));
+    w
+}
+
+fn fmt(v: f64) -> String {
+    let s = format!("{v:.3}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// Problems with the Z homing answers, as (is_error, message).
+pub fn z_homing_issues(setup: &KlipperSetup, facts: &PrinterFacts) -> Vec<(bool, String)> {
+    let z = &setup.laser_z;
+    let mut out = Vec::new();
+    match z.kind {
+        ZHomingKind::AsPrinter => {
+            if uses_probe_endstop(facts) {
+                out.push((
+                    false,
+                    "The printer homes Z with a probe. If that probe is on the print head, choose how \
+                     Z homes with the laser head (Laser wiring, Z homing), or homing will fail in laser mode."
+                        .to_string(),
+                ));
+            }
+        }
+        ZHomingKind::Switch => {
+            let pin = z.switch_pin.trim();
+            if pin.is_empty() && uses_probe_endstop(facts) {
+                out.push((
+                    true,
+                    "The printer homes Z with a probe, so there is no Z switch to reuse: enter the pin \
+                     of the switch the laser head uses."
+                        .to_string(),
+                ));
+            } else if !pin.is_empty() && crate::normalize_pin(pin).is_none() {
+                out.push((
+                    true,
+                    format!("'{pin}' is not a valid pin name for the Z switch."),
+                ));
+            }
+        }
+        ZHomingKind::Probe => {
+            let s = z.probe_sensor_pin.trim();
+            let c = z.probe_control_pin.trim();
+            if s.is_empty() != c.is_empty() {
+                out.push((
+                    true,
+                    "Enter both BLTouch pins (signal and servo), or neither to use the printer's own probe."
+                        .to_string(),
+                ));
+            } else if s.is_empty() && probe_section(facts).is_none() {
+                out.push((
+                    true,
+                    "The printer has no [bltouch] or [probe] section: enter the pins of the laser head's BLTouch."
+                        .to_string(),
+                ));
+            }
+            for (label, p) in [("signal", s), ("servo", c)] {
+                if !p.is_empty() && crate::normalize_pin(p).is_none() {
+                    out.push((
+                        true,
+                        format!("'{p}' is not a valid pin name for the BLTouch {label} pin."),
+                    ));
+                }
+            }
+        }
+    }
+    if z.kind != ZHomingKind::AsPrinter && out.iter().all(|(e, _)| !e) {
+        out.push((
+            false,
+            "In laser mode Z homes the way chosen in Laser wiring; values saved with SAVE_CONFIG \
+             (probe offset, Z endstop position, mesh) are left out until printer mode."
+                .to_string(),
+        ));
+    }
+    out
 }
 
 /// Config lines for laser mode that take turned-off names out of other
@@ -245,16 +449,32 @@ pub fn switch_text(text: &str, off: &[String], laser: bool) -> String {
             .map(|l| l.strip_prefix(OFF_MARK).unwrap_or(l))
             .collect();
     }
-    let off: BTreeSet<String> = off.iter().map(|s| normalize_section(s)).collect();
+    // Whole sections, and single options ("section>option").
+    let mut options: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut whole: BTreeSet<String> = BTreeSet::new();
+    for o in off {
+        match o.split_once(OPTION_SEP) {
+            Some((sec, opt)) => {
+                options.insert((normalize_section(sec), opt.trim().to_lowercase()));
+            }
+            None => {
+                whole.insert(normalize_section(o));
+            }
+        }
+    }
+    let off = whole;
     let mut out = String::with_capacity(text.len() + 256);
     let mut current: Option<String> = None;
     let mut in_autosave = false;
+    // Inside a turned-off option (its value can go on over several lines).
+    let mut in_option = false;
     for line in text.split_inclusive('\n') {
         if line.starts_with(OFF_MARK) {
             out.push_str(line);
             continue;
         }
         let bare = line.trim_end_matches(['\r', '\n']);
+        let mut is_header = false;
         if bare.starts_with(AUTOSAVE_MARK) {
             in_autosave = true;
             current = None;
@@ -262,13 +482,39 @@ pub fn switch_text(text: &str, off: &[String], laser: bool) -> String {
             if let Some(rest) = bare.strip_prefix("#*#") {
                 if let Some(h) = header(rest.trim()) {
                     current = Some(h);
+                    is_header = true;
                 }
             }
         } else if let Some(h) = header(bare) {
             current = Some(h);
+            is_header = true;
         }
-        let mark =
-            current.as_ref().is_some_and(|c| off.contains(c)) && !bare.starts_with(AUTOSAVE_MARK);
+        // The option part of the line, without the SAVE_CONFIG prefix.
+        let body = if in_autosave {
+            bare.strip_prefix("#*#")
+                .map(|r| r.strip_prefix(' ').unwrap_or(r))
+                .unwrap_or("")
+        } else {
+            bare
+        };
+        if is_header {
+            in_option = false;
+        } else if !body.is_empty() && !body.starts_with([' ', '\t']) && !body.starts_with('#') {
+            // A new option starts here.
+            let key = body
+                .split([':', '='])
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            in_option = current
+                .as_ref()
+                .is_some_and(|c| options.contains(&(c.clone(), key)));
+        } else if body.trim().is_empty() {
+            in_option = false;
+        }
+        let mark = (current.as_ref().is_some_and(|c| off.contains(c)) || in_option)
+            && !bare.starts_with(AUTOSAVE_MARK);
         if mark {
             out.push_str(OFF_MARK);
         }
@@ -464,6 +710,146 @@ pin: PA8
         // Switching twice changes nothing more; switching back restores exactly.
         assert_eq!(switch_text(&laser, &off, true), laser);
         assert_eq!(switch_text(&laser, &off, false), PRINTER);
+    }
+
+    const VORON_Z: &str = "\
+[stepper_z]
+step_pin: PF11
+endstop_pin: PG10
+position_endstop: -0.5
+  # a comment under it
+position_max: 330
+
+[safe_z_home]
+home_xy_position: 205, 350
+z_hop: 10
+
+[probe]
+pin: ^PG15
+z_offset: 1.0
+
+#*# <---------------------- SAVE_CONFIG ---------------------->
+#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.
+#*#
+#*# [stepper_z]
+#*# position_endstop = 0.715
+#*#
+#*# [probe]
+#*# z_offset = 1.235
+";
+
+    fn voron_facts() -> PrinterFacts {
+        let mut f = crate::analyse(&serde_json::json!({}), None);
+        let mut z = BTreeMap::new();
+        z.insert("endstop_pin".to_string(), "PG10".to_string());
+        z.insert("position_endstop".to_string(), "-0.5".to_string());
+        f.sections.insert("stepper_z".into(), z);
+        f.sections.insert("safe_z_home".into(), BTreeMap::new());
+        f.sections.insert("probe".into(), BTreeMap::new());
+        f.travel = Some((0.0, 0.0, 350.0, 350.0));
+        f
+    }
+
+    #[test]
+    fn laser_mode_z_switch_turns_off_single_lines() {
+        let mut setup = KlipperSetup::default();
+        setup.laser_z.kind = ZHomingKind::Switch;
+        setup.laser_z.position_endstop = 3.2;
+        let facts = voron_facts();
+        let off = z_homing_off(&setup, &facts);
+        assert_eq!(off, ["stepper_z>position_endstop", "safe_z_home"]);
+        let laser = switch_text(VORON_Z, &off, true);
+        // Only the option, in the file and in the saved values.
+        assert!(
+            laser.contains("endstop_pin: PG10\n#OL# position_endstop: -0.5\n"),
+            "{laser}"
+        );
+        assert!(
+            laser.contains("#OL#   # a comment under it\nposition_max: 330"),
+            "{laser}"
+        );
+        assert!(laser.contains("#OL# #*# position_endstop = 0.715"));
+        assert!(laser.contains("#OL# [safe_z_home]\n#OL# home_xy_position"));
+        assert!(laser.contains("\n[probe]\npin: ^PG15"), "the probe stays");
+        assert!(laser.contains("#*# z_offset = 1.235") && !laser.contains("#OL# #*# z_offset"));
+        // And all of it comes back.
+        assert_eq!(switch_text(&laser, &off, false), VORON_Z);
+        let cfg = z_homing_config(&setup, &facts);
+        assert!(
+            cfg.contains("[stepper_z]\nposition_endstop: 3.2\n"),
+            "{cfg}"
+        );
+        assert!(
+            !cfg.contains("endstop_pin"),
+            "the printer's own switch is kept: {cfg}"
+        );
+        assert!(
+            cfg.contains("[safe_z_home]\nhome_xy_position: 175, 175\n"),
+            "{cfg}"
+        );
+    }
+
+    #[test]
+    fn laser_mode_z_with_a_bltouch_on_the_laser_head() {
+        let mut setup = KlipperSetup::default();
+        setup.laser_z.kind = ZHomingKind::Probe;
+        setup.laser_z.probe_sensor_pin = "PG15".into();
+        setup.laser_z.probe_control_pin = "PB6".into();
+        setup.laser_z.probe_x_offset = -25.0;
+        setup.laser_z.home_xy = Some([100.0, 120.0]);
+        let facts = voron_facts();
+        let off = z_homing_off(&setup, &facts);
+        assert!(
+            off.contains(&"probe".to_string()),
+            "the print head's probe goes: {off:?}"
+        );
+        let laser = switch_text(VORON_Z, &off, true);
+        assert!(laser.contains("#OL# endstop_pin: PG10\n#OL# position_endstop: -0.5"));
+        assert!(laser.contains("#OL# [probe]\n#OL# pin: ^PG15"));
+        let cfg = z_homing_config(&setup, &facts);
+        assert!(cfg.contains("[bltouch]\nsensor_pin: ^PG15\ncontrol_pin: PB6\nx_offset: -25\ny_offset: 0\nz_offset: 0"), "{cfg}");
+        assert!(cfg.contains("[stepper_z]\nendstop_pin: probe:z_virtual_endstop"));
+        assert!(cfg.contains("home_xy_position: 100, 120"));
+        assert!(z_homing_issues(&setup, &facts).iter().all(|(e, _)| !e));
+        // Using the printer's own probe: only the offsets change.
+        setup.laser_z.probe_sensor_pin.clear();
+        setup.laser_z.probe_control_pin.clear();
+        let cfg = z_homing_config(&setup, &facts);
+        assert!(
+            cfg.contains("[probe]\nx_offset: -25\ny_offset: 0\n"),
+            "{cfg}"
+        );
+        assert!(!z_homing_off(&setup, &facts).contains(&"probe".to_string()));
+        // One pin only, or no probe anywhere: errors.
+        setup.laser_z.probe_sensor_pin = "PG15".into();
+        assert!(z_homing_issues(&setup, &facts).iter().any(|(e, _)| *e));
+        setup.laser_z.probe_sensor_pin.clear();
+        let mut bare = voron_facts();
+        bare.sections.remove("probe");
+        assert!(z_homing_issues(&setup, &bare).iter().any(|(e, _)| *e));
+    }
+
+    #[test]
+    fn z_switch_needs_a_pin_when_the_printer_homes_on_a_probe() {
+        let mut setup = KlipperSetup::default();
+        let mut facts = voron_facts();
+        facts
+            .sections
+            .get_mut("stepper_z")
+            .unwrap()
+            .insert("endstop_pin".into(), "probe:z_virtual_endstop".into());
+        // Left as in printer mode: a warning that homing may fail.
+        let i = z_homing_issues(&setup, &facts);
+        assert!(i.len() == 1 && !i[0].0);
+        setup.laser_z.kind = ZHomingKind::Switch;
+        assert!(z_homing_issues(&setup, &facts).iter().any(|(e, _)| *e));
+        setup.laser_z.switch_pin = "^PG12".into();
+        assert!(z_homing_issues(&setup, &facts).iter().all(|(e, _)| !e));
+        assert!(z_homing_config(&setup, &facts).contains("endstop_pin: ^PG12"));
+        assert_eq!(
+            describe_off("stepper_z>position_endstop"),
+            "[stepper_z] position_endstop"
+        );
     }
 
     #[test]

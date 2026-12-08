@@ -23,7 +23,9 @@ pub mod testgen;
 pub mod text;
 pub use devices::{Device, DeviceControl, DeviceKind, MacroTrigger, UserMacro, ZAxis};
 pub use image::{DitherKind, ImageData, ImageMode, ImageSettings};
-pub use machine::{Connection, Firmware, KlipperSetup, LaserOutput, MachineProfile};
+pub use machine::{
+    Connection, Firmware, KlipperSetup, LaserOutput, LaserZHoming, MachineProfile, ZHomingKind,
+};
 pub use materials::{MaterialChoice, MaterialOp, Operation};
 
 new_key_type! {

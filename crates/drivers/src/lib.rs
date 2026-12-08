@@ -10,6 +10,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+pub mod discover;
 pub mod grbl;
 pub mod moonraker;
 pub mod setup;
