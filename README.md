@@ -140,7 +140,10 @@ More screens in [`docs/screens/`](docs/screens/).
 - **Run:** progress, elapsed and remaining time, pause/resume that keeps the
   laser off while paused, and a big Stop button. Esc also stops.
 - **Machines:** GRBL over USB and Klipper through Moonraker. Save several
-  machines and switch between them.
+  machines, switch between them, edit or delete them. With a swappable head,
+  the current mode (read from the printer's files, so it shows even while
+  Klipper is stopped) appears on the machine card, in the step bar, in the
+  connection badge, on the Device page and in Prepare.
 - **Device page** (like the Device tab in slicers): state, temperatures,
   homing, the printer's own macros, devices, console, firmware restart,
   emergency stop, and a link to Mainsail/Fluidd.
@@ -189,7 +192,14 @@ More screens in [`docs/screens/`](docs/screens/).
 - **Updates from inside the app:** Settings › About checks GitHub releases,
   downloads the version for your system, checks it against the release's
   SHA-256 list and installs it; restart to use it. Optional check at start-up.
-- **Settings:** one page with sections, search and reset.
+- **Settings:** one page with sections, search and reset. Machines,
+  materials and history are saved within a second of any change to
+  `settings.json` in OpenLaser's data folder (macOS: `~/Library/Application
+  Support/OpenLaser`, Windows: `%APPDATA%\OpenLaser\data`, Linux:
+  `~/.local/share/openlaser`), with `settings.json.bak` from the start of the
+  session. A value that can't be read is reset on its own (the file is copied
+  aside first), never the whole file. Updating OpenLaser or installing it
+  again keeps them.
 - **Fits any window:** long machine, material and layer names are cut short
   (hover for the full name) instead of pushing panels off the screen; side
   panels keep a sensible width; the step bar, canvas buttons and machine

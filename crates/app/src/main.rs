@@ -34,6 +34,7 @@ mod settings;
 mod setup_wizard;
 mod snap;
 mod splash;
+mod store;
 mod templates;
 mod theme;
 mod tools;

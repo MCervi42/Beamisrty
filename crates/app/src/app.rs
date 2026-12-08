@@ -308,6 +308,13 @@ pub struct App {
     pub history_open: Option<crate::history::JobRecord>,
     /// Macros reported by the printer (Klipper).
     pub printer_macros: Vec<String>,
+    /// A swappable head's mode as the printer's files say (see
+    /// [`Event::HeadMode`]); `None` when unknown or not set up for one.
+    pub head_mode: Option<bool>,
+    /// A saved machine to delete, once confirmed.
+    pub machine_delete: Option<usize>,
+    /// The settings file (none in tests).
+    store: Option<crate::store::Store>,
     /// A swappable-head mode switch in progress.
     /// Repairing the config files of a swappable head.
     pub repair_task: Option<std::sync::mpsc::Receiver<Result<Vec<String>, String>>>,
@@ -346,14 +353,41 @@ pub struct App {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let settings: Settings = cc
-            .storage
-            .and_then(|s| eframe::get_value(s, eframe::APP_KEY))
-            .unwrap_or_default();
+        let eframe_settings = || -> Settings {
+            cc.storage
+                .and_then(|s| eframe::get_value(s, eframe::APP_KEY))
+                .unwrap_or_default()
+        };
+        // Tests never touch the user's own settings.
+        let opened = (!cfg!(test))
+            .then(crate::store::Store::default_path)
+            .flatten()
+            .map(crate::store::Store::open);
+        let mut load_note = None;
+        let (store, settings) = match opened {
+            Some((store, Some(found), note)) => {
+                load_note = Some(note);
+                (Some(store), found)
+            }
+            // First start with this version: take over what eframe kept.
+            Some((store, None, _)) => (Some(store), eframe_settings()),
+            None => (None, eframe_settings()),
+        };
         theme::apply(&cc.egui_ctx, &settings.appearance);
         let ctx = cc.egui_ctx.clone();
         let machine = MachineHandle::spawn(move || ctx.request_repaint());
         let mut app = Self::with_parts(settings, machine);
+        app.store = store;
+        if let Some(note) = load_note.filter(|n| !n.dropped.is_empty()) {
+            let aside = note
+                .saved_aside
+                .map(|p| p.display().to_string())
+                .unwrap_or_default();
+            app.error(tf(
+                "Some saved settings couldn't be read and were reset: {}. The original file was copied to {}.",
+                &[&note.dropped.join(", "), &aside],
+            ));
+        }
         app.updater = crate::update::Updater::new(&cc.egui_ctx);
         if app.settings.appearance.splash && !cfg!(test) {
             app.splash = Some(crate::splash::Splash::new());
@@ -433,6 +467,9 @@ impl App {
             focus_text: false,
             tools: None,
             printer_macros: Vec::new(),
+            head_mode: None,
+            machine_delete: None,
+            store: None,
             head_task: None,
             repair_task: None,
             head_confirm: None,
@@ -1209,11 +1246,13 @@ impl App {
                         self.log("Disconnected".into());
                     }
                     self.link = Link::Disconnected;
+                    self.head_mode = None;
                     self.job_running = false;
                     self.status = MachineStatus::default();
                 }
                 Event::Status(s) => self.status = s,
                 Event::Macros(m) => self.printer_macros = m,
+                Event::HeadMode(m) => self.head_mode = m,
                 Event::Log(l) => {
                     if let Some(z) = openlaser_drivers::moonraker::probe_z(&l) {
                         self.probe_result(z);
@@ -1617,19 +1656,66 @@ impl App {
     }
 
     /// The machine has a swappable head that shares pins with the print head.
-    pub fn swappable_head(&self) -> bool {
-        self.settings
-            .profile()
-            .klipper
-            .as_ref()
-            .is_some_and(|k| k.shared_pins && !k.head_sections.is_empty())
+    /// Writes the settings file now if anything changed.
+    pub fn save_settings_now(&mut self) {
+        if let Some(store) = &mut self.store {
+            store.sync(&mut self.settings);
+        }
     }
 
-    /// Klipper currently runs the laser config (its macros are loaded).
+    /// Removes a saved machine. The one in use stays in use (or the first
+    /// one, if that was it); disconnects if it was connected.
+    pub fn delete_machine(&mut self, idx: usize) {
+        if idx >= self.settings.profiles.len() {
+            return;
+        }
+        let active = self.settings.active_profile;
+        if idx == active && self.is_connected() {
+            self.disconnect();
+        }
+        self.settings.profiles.remove(idx);
+        self.settings.active_profile = match active {
+            a if a > idx => a - 1,
+            a if a == idx => 0,
+            a => a,
+        }
+        .min(self.settings.profiles.len().saturating_sub(1));
+        if self.wizard.as_ref().is_some_and(|w| w.index.is_some()) {
+            self.wizard = None;
+        }
+    }
+
+    pub fn swappable_head(&self) -> bool {
+        self.head_mode.is_some()
+            || self
+                .settings
+                .profile()
+                .klipper
+                .as_ref()
+                .is_some_and(|k| k.shared_pins && !k.head_sections.is_empty())
+    }
+
+    /// The printer is in laser mode: from its mode file, or (single-head
+    /// setups and tests) OpenLaser's macros being loaded.
     pub fn laser_config_loaded(&self) -> bool {
-        self.printer_macros
-            .iter()
-            .any(|m| m.eq_ignore_ascii_case("OPENLASER_START"))
+        match self.head_mode {
+            Some(laser) => laser,
+            None => self
+                .printer_macros
+                .iter()
+                .any(|m| m.eq_ignore_ascii_case("OPENLASER_START")),
+        }
+    }
+
+    /// "Laser mode" / "Printer mode" for a connected swappable head.
+    pub fn head_mode_label(&self) -> Option<&'static str> {
+        (self.is_connected() && self.swappable_head()).then(|| {
+            if self.laser_config_loaded() {
+                tr("Laser mode")
+            } else {
+                tr("Printer mode")
+            }
+        })
     }
 
     /// Switches a swappable head between printer and laser mode, in the
@@ -1742,6 +1828,9 @@ impl App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if let Some(store) = &mut self.store {
+            store.tick(&mut self.settings);
+        }
         let ctx = ui.ctx().clone();
         let look = (self.settings.appearance, ctx.system_theme());
         if self.applied_look != Some(look) {
@@ -1848,6 +1937,12 @@ impl eframe::App for App {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.save_settings_now();
+        // Also where versions before 0.2.4 read them from.
         eframe::set_value(storage, eframe::APP_KEY, &self.settings);
+    }
+
+    fn on_exit(&mut self) {
+        self.save_settings_now();
     }
 }

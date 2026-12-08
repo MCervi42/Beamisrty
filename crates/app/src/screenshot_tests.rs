@@ -16,7 +16,7 @@ use openlaser_core::{
 use openlaser_drivers::setup::PrinterConfig;
 use serde_json::json;
 
-fn machines(app: &mut App) {
+pub(crate) fn machines(app: &mut App) {
     app.settings.profiles = vec![
         MachineProfile {
             name: "Voron toolchanger".into(),
@@ -83,7 +83,7 @@ fn machines(app: &mut App) {
     app.settings.active_profile = 0;
 }
 
-fn sample(app: &mut App) {
+pub(crate) fn sample(app: &mut App) {
     machines(app);
     let svg = include_bytes!("../../../examples/test-card.svg");
     let doc = openlaser_import::import_svg(svg).expect("example imports");
@@ -441,6 +441,11 @@ fn screenshots() {
         app.splash = Some(crate::splash::Splash::frozen(2.2));
     });
     shoot("1-machine", |app| app.phase = Phase::Machine);
+    shoot("40-machine-in-laser-mode", |app| {
+        app.phase = Phase::Machine;
+        app.link = Link::Connected("Klipper ready".into());
+        app.head_mode = Some(true);
+    });
     shoot("1b-klipper-review", |app| {
         app.phase = Phase::Machine;
         let ctx = egui::Context::default();
@@ -1222,5 +1227,60 @@ fn phase_bar_navigation() {
     assert!(
         !harness.state().preview,
         "back in Design the preview is off"
+    );
+}
+
+/// The Edit and Delete buttons on the machine cards get their clicks (the
+/// card's own click used to swallow them).
+#[test]
+#[ignore]
+fn machine_cards_edit_and_delete() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1440.0, 900.0))
+        .wgpu()
+        .build_eframe(|cc| {
+            let mut app = App::new(cc);
+            machines(&mut app);
+            app.settings.active_profile = 1;
+            app.phase = Phase::Machine;
+            app
+        });
+    harness.run_steps(3);
+    let n = harness.state().settings.profiles.len();
+    assert!(n >= 2);
+    // Below the menu bar (which has an Edit menu too).
+    harness
+        .get_all_by_label("Edit")
+        .find(|n| n.rect().min.y > 120.0)
+        .unwrap()
+        .click();
+    harness.run_steps(3);
+    {
+        let app = harness.state();
+        assert_eq!(app.wizard.as_ref().and_then(|w| w.index), Some(0));
+        assert_eq!(
+            app.settings.active_profile, 1,
+            "Edit doesn't switch machines"
+        );
+    }
+    harness.state_mut().wizard = None;
+    harness.run_steps(3);
+    harness
+        .get_all_by_label("Delete")
+        .find(|n| n.rect().min.y > 120.0)
+        .unwrap()
+        .click();
+    harness.run_steps(3);
+    assert_eq!(harness.state().machine_delete, Some(0));
+    // The dialog's own Delete button is the last one.
+    harness.get_all_by_label("Delete").last().unwrap().click();
+    harness.run_steps(3);
+    let app = harness.state();
+    assert_eq!(app.settings.profiles.len(), n - 1);
+    assert_eq!(app.machine_delete, None);
+    assert_eq!(
+        app.settings.active_profile, 0,
+        "the machine in use stays in use"
     );
 }

@@ -20,6 +20,8 @@ pub struct Moonraker {
     sensors: Vec<String>,
     /// Macros to announce once after connecting.
     pending_macros: Option<Vec<String>>,
+    /// The head mode to announce (read after connecting and restarts).
+    pending_head: Option<Option<bool>>,
     /// Klipper's own state (ready, startup, shutdown, error).
     klippy: String,
     /// Time of the newest console line seen; `None` before the first read,
@@ -40,11 +42,13 @@ impl Moonraker {
             job_running: false,
             sensors: Vec::new(),
             pending_macros: None,
+            pending_head: None,
             klippy: String::new(),
             console_since: None,
         };
         let info = m.get("/printer/info")?;
         m.refresh_objects();
+        m.pending_head = Some(m.head_mode());
         let r = &info["result"];
         let state = r["state"].as_str().unwrap_or("unknown");
         m.klippy = state.to_string();
@@ -73,6 +77,25 @@ impl Moonraker {
             self.sensors = sensors;
             self.pending_macros = Some(macros);
         }
+    }
+
+    /// Laser or printer mode, from OpenLaser's mode file (Moonraker serves
+    /// it even when Klipper can't start).
+    fn head_mode(&mut self) -> Option<bool> {
+        let url = format!(
+            "{}/server/files/config/{}",
+            self.base,
+            openlaser_klipper::shared::MODE_FILE
+        );
+        let text = self
+            .agent
+            .get(&url)
+            .call()
+            .ok()?
+            .body_mut()
+            .read_to_string()
+            .ok()?;
+        Some(openlaser_klipper::shared::is_laser_mode(&text))
     }
 
     fn get(&mut self, path: &str) -> Result<Value> {
@@ -109,6 +132,9 @@ impl Machine for Moonraker {
         if let Some(macros) = self.pending_macros.take() {
             events.push(Event::Macros(macros));
         }
+        if let Some(mode) = self.pending_head.take() {
+            events.push(Event::HeadMode(mode));
+        }
         let mut query =
             String::from("/printer/objects/query?webhooks&print_stats&toolhead&virtual_sdcard");
         for s in &self.sensors {
@@ -132,6 +158,8 @@ impl Machine for Moonraker {
             } else {
                 events.push(Event::Log(format!("Klipper is {klippy}")));
             }
+            // A restart may follow a mode switch.
+            events.push(Event::HeadMode(self.head_mode()));
             if klippy == "ready" {
                 // Back after a restart: objects and macros may have changed.
                 self.refresh_objects();

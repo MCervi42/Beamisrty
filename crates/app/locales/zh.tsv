@@ -1472,3 +1472,8 @@ Klipper's z_offset: the height above Z 0 at which the sensor triggers. Run PROBE
 The sensor becomes Klipper's probe in laser mode: it homes Z, and gantry levelling (QUAD_GANTRY_LEVEL) and bed meshes can use it. The printer's own probe is turned off until printer mode.	在激光模式下，该传感器成为 Klipper 的探针：用于 Z 归零，龙门调平（QUAD_GANTRY_LEVEL）和网床也可使用它。打印机自带的探针在回到打印模式前保持关闭。
 Fixes config files written by older OpenLaser versions, which can stop Klipper with "Option 'z_offset' in section 'probe' must be specified" (laser mode hid the SAVE_CONFIG block) or "Option 'maximum_mcu_duration' … must have maximum of 3.0". Keeps the mode and everything else, backs the files up first and restarts Klipper.	修复旧版 OpenLaser 写入的配置文件，这些文件可能使 Klipper 因 "Option 'z_offset' in section 'probe' must be specified"（激光模式隐藏了 SAVE_CONFIG 块）或 "Option 'maximum_mcu_duration' … must have maximum of 3.0" 而停止。保留当前模式和其他所有内容，先备份文件，再重启 Klipper。
 e.g. ^PG15	例如 ^PG15
+Some saved settings couldn't be read and were reset: {}. The original file was copied to {}.	部分已保存的设置无法读取，已被重置：{}。原文件已复制到 {}。
+Head: {}	打印头：{}
+Remove this machine from OpenLaser	从 OpenLaser 中移除此机器
+Delete "{}"?	删除“{}”？
+Its settings, devices, macros and saved points are removed from OpenLaser. Nothing on the machine itself changes: a Klipper printer keeps its config.	它的设置、设备、宏和保存的点位将从 OpenLaser 中删除。机器本身不会有任何改变：Klipper 打印机保留其配置。

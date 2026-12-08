@@ -5,7 +5,7 @@ use egui::{vec2, Align, CornerRadius, Layout, Margin, RichText, Sense, Stroke, U
 use openlaser_core::{Connection, Firmware};
 
 use crate::app::{App, Phase};
-use crate::i18n::tr;
+use crate::i18n::{tf, tr};
 use crate::setup_wizard::{self, Wizard};
 use crate::{theme, workflow};
 
@@ -57,17 +57,20 @@ fn choice_card(
         ))
         .corner_radius(CornerRadius::same(10))
         .inner_margin(Margin::same(14));
-    let resp = frame
-        .show(ui, |ui| {
+    // The card's click is registered before its contents, so buttons on
+    // the card get their own clicks (a click sense added afterwards would
+    // sit on top of them and swallow them).
+    ui.scope_builder(egui::UiBuilder::new().sense(Sense::click()), |ui| {
+        frame.show(ui, |ui| {
             ui.set_width(width - 28.0);
             ui.set_min_height(96.0);
             ui.vertical(|ui| {
                 ui.set_max_width(width - 28.0);
                 add(ui);
             });
-        })
-        .response;
-    ui.interact(resp.rect, resp.id.with("click"), Sense::click())
+        });
+    })
+    .response
 }
 
 // ---- machine ----------------------------------------------------------------
@@ -96,6 +99,7 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
         let card_w = (ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32;
         let mut use_idx = None;
         let mut edit_idx = None;
+        let mut delete_idx = None;
         let mut add_kind = None;
         let n = app.settings.profiles.len();
         let rows = (n + 2).div_ceil(cols); // profiles, then the two "add" cards
@@ -108,6 +112,9 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                         let p = app.settings.profiles[i].clone();
                         let active = i == app.settings.active_profile;
                         let idx = i;
+                        let head = active
+                            .then(|| app.head_mode_label().map(|m| (m, app.laser_config_loaded())))
+                            .flatten();
                         let resp = choice_card(ui, card_w, active, |ui| {
                             ui.horizontal(|ui| {
                                 theme::label_fit(
@@ -145,6 +152,16 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                                 Connection::Moonraker { url } => url.clone(),
                             };
                             theme::label_fit(ui, RichText::new(conn).color(theme::muted()).size(12.0), 0.0);
+                            if let Some((mode, laser)) = head {
+                                {
+                                    ui.label(
+                                        RichText::new(tf("Head: {}", &[&mode]))
+                                            .color(if laser { theme::accent() } else { theme::ok() })
+                                            .strong()
+                                            .size(12.0),
+                                    );
+                                }
+                            }
                             if p.firmware == Firmware::Klipper && p.klipper.is_none() {
                                 ui.label(
                                     RichText::new(tr("Laser not set up yet"))
@@ -159,6 +176,13 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                                 }
                                 if ui.button(tr("Edit")).clicked() {
                                     edit_idx = Some(idx);
+                                }
+                                if ui
+                                    .button(tr("Delete"))
+                                    .on_hover_text(tr("Remove this machine from OpenLaser"))
+                                    .clicked()
+                                {
+                                    delete_idx = Some(idx);
                                 }
                             });
                         });
@@ -198,6 +222,10 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                 app.disconnect();
             }
         }
+        if let Some(idx) = delete_idx {
+            app.machine_delete = Some(idx);
+        }
+        delete_machine_dialog(app, ui.ctx());
         if let Some(idx) = edit_idx {
             app.wizard = Some(Wizard::edit(
                 idx,
@@ -225,6 +253,53 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
             });
         }
     });
+}
+
+/// Asks before removing a saved machine.
+fn delete_machine_dialog(app: &mut App, ctx: &egui::Context) {
+    let Some(idx) = app.machine_delete else {
+        return;
+    };
+    let Some(name) = app.settings.profiles.get(idx).map(|p| p.name.clone()) else {
+        app.machine_delete = None;
+        return;
+    };
+    let modal = egui::Modal::new(egui::Id::unique("delete-machine")).show(ctx, |ui| {
+        ui.set_width(theme::fit_width(ctx, 380.0));
+        ui.heading(tf("Delete \"{}\"?", &[&name]));
+        ui.add_space(6.0);
+        ui.add(
+            egui::Label::new(
+                RichText::new(tr(
+                    "Its settings, devices, macros and saved points are removed from OpenLaser. \
+                     Nothing on the machine itself changes: a Klipper printer keeps its config.",
+                ))
+                .color(theme::muted()),
+            )
+            .wrap(),
+        );
+        ui.add_space(10.0);
+        let mut decision = None;
+        ui.horizontal_wrapped(|ui| {
+            if ui.add(theme::danger_button(tr("Delete"))).clicked() {
+                decision = Some(true);
+            }
+            if ui.button(tr("Cancel")).clicked() {
+                decision = Some(false);
+            }
+        });
+        decision
+    });
+    match modal.inner {
+        Some(true) => {
+            app.machine_delete = None;
+            app.delete_machine(idx);
+            app.info(tf("Deleted {}", &[&name]));
+        }
+        Some(false) => app.machine_delete = None,
+        None if modal.should_close() => app.machine_delete = None,
+        None => {}
+    }
 }
 
 fn add_card(ui: &mut Ui, width: f32, title: &str, sub: &str) -> egui::Response {
