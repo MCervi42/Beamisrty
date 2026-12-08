@@ -1,18 +1,18 @@
 # Builds the macOS .dmg, the Windows .exe and a Linux .tar.gz.
 #
-# Two ways to make a release, either works:
-# - Push a version tag (git tag v0.1.0 && git push origin v0.1.0). The release
-#   is created with the files. Tags with a dash (v0.2.0-beta.1) are marked as
-#   pre-releases.
-# - Or create a release on GitHub's website (Releases > Draft a new release,
-#   with a new tag) and publish it: the files are added to it.
+# How to make a release:
+# - Create a release on GitHub's website (Releases > Draft a new release,
+#   with a new tag such as V0.2.1) and publish it: the files are built and
+#   added to it. A tag with a dash (V0.3.0-beta.1) is a pre-release.
 # - Or run it by hand from the Actions tab ("Run workflow"): the files are
 #   then attached to the run as downloadable artifacts, with no release.
+#
+# Pushing a tag on its own does NOT start a build: publishing a release on
+# the website creates its tag, and building on both would run everything
+# twice for one release.
 name: Release
 
 on:
-  push:
-    tags: ["v*", "V*"]
   release:
     types: [published]
   workflow_dispatch:
@@ -177,9 +177,9 @@ jobs:
         with:
           files: dist/*
           prerelease: ${{ contains(github.ref_name, '-') }}
-          generate_release_notes: ${{ github.event_name != 'release' }}
-          # A release made on the website keeps its own text; ours goes below it.
-          append_body: ${{ github.event_name == 'release' }}
+          # The release keeps the text written on the website; the install
+          # notes go below it.
+          append_body: true
           body: |
             **macOS:** open the .dmg and drag OpenLaser to Applications. The app isn't notarized by Apple yet, so the first time, right-click it and choose Open (or allow it in System Settings › Privacy & Security).
 
