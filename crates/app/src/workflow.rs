@@ -31,7 +31,10 @@ fn phase_state(app: &mut App, p: Phase) -> (bool, String) {
         Phase::Machine => {
             if app.settings.has_machine() {
                 let prof = app.settings.profile();
-                (true, format!("{} · {}", prof.name, prof.firmware.label()))
+                match app.head_mode_label() {
+                    Some(mode) => (true, format!("{} · {mode}", prof.name)),
+                    None => (true, format!("{} · {}", prof.name, prof.firmware.label())),
+                }
             } else {
                 (false, tr("Choose your machine").into())
             }

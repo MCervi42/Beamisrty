@@ -339,7 +339,10 @@ fn connection_pill(app: &App, ui: &mut Ui) {
             } else {
                 app.status.state.clone()
             };
-            (theme::ok(), state)
+            match app.head_mode_label() {
+                Some(mode) => (theme::ok(), format!("{state} · {mode}")),
+                None => (theme::ok(), state),
+            }
         }
     };
     egui::Frame::new()

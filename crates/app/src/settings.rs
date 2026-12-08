@@ -1610,6 +1610,8 @@ fn about(app: &mut App, ui: &mut Ui) {
                 .add_enabled(!app.job_running, theme::primary_button(t("Restart now")))
                 .clicked()
             {
+                // Saved first: the new copy reads the settings as it starts.
+                app.save_settings_now();
                 match crate::update::relaunch() {
                     Ok(()) => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
                     Err(e) => app.error(format!(
