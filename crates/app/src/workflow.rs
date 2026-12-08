@@ -471,6 +471,15 @@ fn prepare_panel(app: &mut App, ui: &mut Ui) {
     for b in blocking {
         ui.label(RichText::new(b).color(theme::danger()).size(12.0));
     }
+    if ui
+        .button(tr("Save G-code…"))
+        .on_hover_text(tr(
+            "Save the job as a G-code file, or send it to the printer to start later",
+        ))
+        .clicked()
+    {
+        app.export_gcode();
+    }
     ui.add_space(8.0);
     controls::console(app, ui);
 }

@@ -285,7 +285,7 @@ pub fn show(splash: &mut Splash, ctx: &egui::Context) -> bool {
     p.text(
         pos2(c.x, at.y + galley.size().y + 6.0),
         Align2::CENTER_TOP,
-        tr("Free laser design and control"),
+        tr("Laser design and control for Klipper machines · GRBL too"),
         FontId::proportional(14.0),
         a(muted, k2),
     );

@@ -217,6 +217,535 @@ pub fn finger_box(p: &BoxParams) -> Parts {
     to_origin(out)
 }
 
+// ---- storage: box styles, dividers, bins ---------------------------------
+
+/// What kind of storage to make.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum BoxStyle {
+    /// Six sides, with a lid that sits on finger joints.
+    #[default]
+    Closed,
+    /// No lid.
+    Open,
+    /// Open top, with a handle slot in the front: slides into a cupboard.
+    Drawer,
+    /// Open front, for shelves and cupboards; can be split into cubbies.
+    Cubby,
+    /// Open box split into compartments by slotted dividers.
+    Tray,
+    /// Just the slotted dividers, to drop into a drawer you have.
+    Dividers,
+    /// Separate open bins that fill a drawer, in a grid.
+    Bins,
+}
+
+impl BoxStyle {
+    pub const ALL: [BoxStyle; 7] = [
+        BoxStyle::Closed,
+        BoxStyle::Open,
+        BoxStyle::Drawer,
+        BoxStyle::Cubby,
+        BoxStyle::Tray,
+        BoxStyle::Dividers,
+        BoxStyle::Bins,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            BoxStyle::Closed => "Closed box",
+            BoxStyle::Open => "Open box",
+            BoxStyle::Drawer => "Drawer",
+            BoxStyle::Cubby => "Cubby / shelf",
+            BoxStyle::Tray => "Tray with dividers",
+            BoxStyle::Dividers => "Dividers only",
+            BoxStyle::Bins => "Bins for a drawer",
+        }
+    }
+
+    /// Whether it splits into compartments (rows × columns).
+    pub fn has_grid(self) -> bool {
+        matches!(
+            self,
+            BoxStyle::Cubby | BoxStyle::Tray | BoxStyle::Dividers | BoxStyle::Bins
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StorageParams {
+    pub style: BoxStyle,
+    pub width: f64,
+    pub depth: f64,
+    pub height: f64,
+    /// Sizes are inside (what fits in). Dividers and bins always take the
+    /// inside of the drawer they go in.
+    pub inside: bool,
+    pub thickness: f64,
+    pub finger: f64,
+    /// Compartments front to back (or shelves, for cubbies).
+    pub rows: u32,
+    /// Compartments across.
+    pub cols: u32,
+    /// Divider height as a share of the inside height.
+    pub divider_pct: f64,
+    /// A finger notch (open boxes, trays, bins) or handle slot (drawers).
+    pub handle: bool,
+    pub labels: bool,
+    /// Gap between bins, mm.
+    pub bin_gap: f64,
+}
+
+impl Default for StorageParams {
+    fn default() -> Self {
+        Self {
+            style: BoxStyle::Closed,
+            width: 160.0,
+            depth: 110.0,
+            height: 60.0,
+            inside: true,
+            thickness: 3.0,
+            finger: 10.0,
+            rows: 2,
+            cols: 3,
+            divider_pct: 85.0,
+            handle: true,
+            labels: true,
+            bin_gap: 1.0,
+        }
+    }
+}
+
+/// Which sides a box has.
+#[derive(Debug, Clone, Copy)]
+struct Faces {
+    top: bool,
+    bottom: bool,
+    front: bool,
+    back: bool,
+    left: bool,
+    right: bool,
+}
+
+fn edge(present: bool, e: Edge) -> Edge {
+    if present {
+        e
+    } else {
+        Edge::Free
+    }
+}
+
+/// The panels of a box with outside size w × d × h, named.
+fn box_panels(w: f64, d: f64, h: f64, t: f64, f: f64, x: Faces) -> Vec<(&'static str, BezPath)> {
+    let mut out = Vec::new();
+    // Front and back (W × H): bottom, right, top, left edges.
+    let fb = [
+        edge(x.bottom, Edge::A),
+        edge(x.right, Edge::A),
+        edge(x.top, Edge::A),
+        edge(x.left, Edge::A),
+    ];
+    if x.front {
+        out.push(("FRONT", panel(w, h, t, f, fb)));
+    }
+    if x.back {
+        out.push(("BACK", panel(w, h, t, f, fb)));
+    }
+    // Sides (D × H), front at the left.
+    let sides = [
+        edge(x.bottom, Edge::A),
+        edge(x.back, Edge::B),
+        edge(x.top, Edge::A),
+        edge(x.front, Edge::B),
+    ];
+    if x.left {
+        out.push(("LEFT", panel(d, h, t, f, sides)));
+    }
+    if x.right {
+        out.push(("RIGHT", panel(d, h, t, f, sides)));
+    }
+    // Bottom and top (W × D), front at the bottom.
+    let bt = [
+        edge(x.front, Edge::B),
+        edge(x.right, Edge::B),
+        edge(x.back, Edge::B),
+        edge(x.left, Edge::B),
+    ];
+    if x.bottom {
+        out.push(("BOTTOM", panel(w, d, t, f, bt)));
+    }
+    if x.top {
+        out.push(("LID", panel(w, d, t, f, bt)));
+    }
+    out
+}
+
+/// Cuts `hole` out of `base`.
+fn minus(base: BezPath, hole: &BezPath) -> BezPath {
+    geom::boolean(&[&base, hole], BoolOp::Subtract).unwrap_or(base)
+}
+
+/// Where dividers go along a length split into `n` equal compartments by
+/// dividers `t` thick: the centre of each divider.
+fn divider_centres(len: f64, n: u32, t: f64) -> Vec<f64> {
+    let n = n.max(1);
+    let c = (len - (n - 1) as f64 * t) / n as f64;
+    (1..n).map(|i| i as f64 * (c + t) - t / 2.0).collect()
+}
+
+/// A strip `len` × `h` with slots `t` wide at `at`, half its height deep,
+/// from the top (`from_top`) or from the bottom.
+fn slotted_strip(len: f64, h: f64, t: f64, at: &[f64], from_top: bool) -> BezPath {
+    let mut strip = rect(0.0, 0.0, len, h);
+    let depth = h / 2.0 + 0.1;
+    for &c in at {
+        let (y0, y1) = if from_top {
+            (h - depth, h + 0.01)
+        } else {
+            (-0.01, depth)
+        };
+        strip = minus(strip, &rect(c - t / 2.0, y0, c + t / 2.0, y1));
+    }
+    strip
+}
+
+/// An egg-crate grid of dividers for a space `w` × `d` (inside), `h` high:
+/// strips across (front-to-back rows) and strips front to back (columns).
+fn divider_grid(
+    w: f64,
+    d: f64,
+    h: f64,
+    t: f64,
+    rows: u32,
+    cols: u32,
+) -> Vec<(&'static str, BezPath)> {
+    let clear = 0.3; // so they drop in without forcing
+    let xs = divider_centres(w, cols, t);
+    let ys = divider_centres(d, rows, t);
+    let mut out = Vec::new();
+    for _ in &ys {
+        out.push((
+            "ACROSS",
+            slotted_strip(
+                w - clear,
+                h,
+                t,
+                &xs.iter().map(|x| x - clear / 2.0).collect::<Vec<_>>(),
+                true,
+            ),
+        ));
+    }
+    for _ in &xs {
+        out.push((
+            "FRONT-BACK",
+            slotted_strip(
+                d - clear,
+                h,
+                t,
+                &ys.iter().map(|y| y - clear / 2.0).collect::<Vec<_>>(),
+                false,
+            ),
+        ));
+    }
+    out
+}
+
+/// Boxes, drawers, cubbies, trays, dividers and bins, laid out flat.
+pub fn storage(p: &StorageParams) -> Parts {
+    let t = p.thickness.max(0.5);
+    let f = p.finger;
+    let style = p.style;
+    let (rows, cols) = if style.has_grid() {
+        (p.rows.clamp(1, 12), p.cols.clamp(1, 12))
+    } else {
+        (1, 1)
+    };
+    let all = Faces {
+        top: true,
+        bottom: true,
+        front: true,
+        back: true,
+        left: true,
+        right: true,
+    };
+    let faces = match style {
+        BoxStyle::Closed => all,
+        BoxStyle::Open | BoxStyle::Drawer | BoxStyle::Tray | BoxStyle::Bins => {
+            Faces { top: false, ..all }
+        }
+        BoxStyle::Cubby => Faces {
+            front: false,
+            ..all
+        },
+        BoxStyle::Dividers => Faces {
+            top: false,
+            bottom: false,
+            front: false,
+            back: false,
+            left: false,
+            right: false,
+        },
+    };
+    // Outside size of the box.
+    let inside = p.inside || matches!(style, BoxStyle::Dividers | BoxStyle::Bins);
+    let (iw, id, ih) = (p.width, p.depth, p.height);
+    let grow = |n: bool| if n { t } else { 0.0 };
+    let (w, d, h) = if inside {
+        (
+            iw + 2.0 * t,
+            id + grow(faces.front) + grow(faces.back),
+            ih + grow(faces.top) + grow(faces.bottom),
+        )
+    } else {
+        (iw, id, ih)
+    };
+    let mut pieces: Vec<(String, BezPath)> = Vec::new();
+    match style {
+        BoxStyle::Bins => {
+            // Separate open boxes filling the space, `bin_gap` apart.
+            let g = p.bin_gap.max(0.0);
+            let bw = (iw - (cols - 1) as f64 * g) / cols as f64;
+            let bd = (id - (rows - 1) as f64 * g) / rows as f64;
+            if bw < 4.0 * t || bd < 4.0 * t {
+                return Vec::new();
+            }
+            for k in 0..rows * cols {
+                for (name, mut path) in
+                    box_panels(bw, bd, ih, t, f.min(bw / 3.0).min(bd / 3.0), faces)
+                {
+                    if p.handle && name == "FRONT" {
+                        path = minus(
+                            path,
+                            &kurbo::Circle::new((bw / 2.0, ih), (ih / 4.0).min(bw / 5.0).min(14.0))
+                                .to_path(0.01),
+                        );
+                    }
+                    pieces.push((
+                        format!("{}{}", name.chars().next().unwrap_or('?'), k + 1),
+                        path,
+                    ));
+                }
+            }
+        }
+        BoxStyle::Dividers => {
+            for (n, path) in divider_grid(iw, id, ih, t, rows, cols) {
+                pieces.push((n.to_string(), path));
+            }
+        }
+        _ => {
+            for (name, mut path) in box_panels(w, d, h, t, f, faces) {
+                if p.handle && name == "FRONT" {
+                    path = match style {
+                        BoxStyle::Drawer => {
+                            // A handle slot near the top.
+                            let (sw, sh) =
+                                ((w * 0.35).clamp(25.0, 90.0), (h * 0.18).clamp(12.0, 24.0));
+                            let cy = h - t - sh / 2.0 - (h * 0.12).min(15.0);
+                            let slot = kurbo::RoundedRect::new(
+                                w / 2.0 - sw / 2.0,
+                                cy - sh / 2.0,
+                                w / 2.0 + sw / 2.0,
+                                cy + sh / 2.0,
+                                sh / 2.0,
+                            )
+                            .to_path(0.01);
+                            minus(path, &slot)
+                        }
+                        BoxStyle::Open | BoxStyle::Tray => minus(
+                            path,
+                            &kurbo::Circle::new((w / 2.0, h), (h / 4.0).min(w / 6.0).min(18.0))
+                                .to_path(0.01),
+                        ),
+                        _ => path,
+                    };
+                }
+                pieces.push((name.to_string(), path));
+            }
+            if matches!(style, BoxStyle::Tray) && (rows > 1 || cols > 1) {
+                let dh = ih * (p.divider_pct / 100.0).clamp(0.2, 1.0);
+                for (n, path) in divider_grid(iw, id, dh, t, rows, cols) {
+                    pieces.push((n.to_string(), path));
+                }
+            }
+            if matches!(style, BoxStyle::Cubby) && (rows > 1 || cols > 1) {
+                // Shelves (across, as deep as the box) and uprights crossing them.
+                let (sw, shh) = (iw, ih);
+                let xs = divider_centres(sw, cols, t);
+                let ys = divider_centres(shh, rows, t);
+                let depth = id - 0.3;
+                for _ in &ys {
+                    pieces.push((
+                        "SHELF".into(),
+                        slotted_strip(sw - 0.3, depth, t, &xs, false),
+                    ));
+                }
+                for _ in &xs {
+                    pieces.push((
+                        "UPRIGHT".into(),
+                        slotted_strip(shh - 0.3, depth, t, &ys, true),
+                    ));
+                }
+            }
+        }
+    }
+    // Lay the pieces out flat, close together.
+    let boxes: Vec<Rect> = pieces.iter().map(|(_, q)| q.bounding_box()).collect();
+    let width = (w.max(d) * 2.2).max(250.0);
+    let spots = nest(&boxes, Rect::new(0.0, 0.0, width, 1e7), 4.0, false);
+    let mut out: Parts = Vec::new();
+    for ((name, mut path), spot) in pieces.into_iter().zip(spots) {
+        if let Some(s) = spot {
+            path.apply_affine(kurbo::Affine::translate(s.offset));
+        }
+        let b = path.bounding_box();
+        out.push((Role::Cut, path));
+        if p.labels {
+            let lh = (b.height() * 0.14).clamp(2.0, 5.0);
+            if text_width(&name, lh) < b.width() * 0.8 {
+                out.push((
+                    Role::Score,
+                    label(&name, b.center().x, b.center().y - lh / 2.0, lh),
+                ));
+            }
+        }
+    }
+    to_origin(out)
+}
+
+// ---- foam inserts ------------------------------------------------------------
+
+/// The outline of one pocket in a foam insert.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum PocketShape {
+    Rect {
+        w: f64,
+        h: f64,
+        r: f64,
+    },
+    Circle {
+        d: f64,
+    },
+    /// Any outline (from the design), centred on 0,0.
+    Path(BezPath),
+}
+
+/// A pocket: shape, centre in the insert (mm from its lower-left corner),
+/// and how deep it goes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pocket {
+    pub name: String,
+    pub shape: PocketShape,
+    pub x: f64,
+    pub y: f64,
+    pub depth: f64,
+    /// A round cut-out at the side to get a finger under the item.
+    pub finger: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FoamParams {
+    pub width: f64,
+    pub depth: f64,
+    /// Thickness of each foam sheet.
+    pub layer_mm: f64,
+    pub layers: u32,
+    pub corner_r: f64,
+    /// Grow every pocket by this much so items go in easily.
+    pub clearance: f64,
+    pub labels: bool,
+}
+
+impl Default for FoamParams {
+    fn default() -> Self {
+        Self {
+            width: 300.0,
+            depth: 200.0,
+            layer_mm: 10.0,
+            layers: 3,
+            corner_r: 5.0,
+            clearance: 1.0,
+            labels: true,
+        }
+    }
+}
+
+fn pocket_outline(p: &Pocket, clearance: f64) -> BezPath {
+    let mut path = match &p.shape {
+        PocketShape::Rect { w, h, r } => kurbo::RoundedRect::new(
+            -w / 2.0,
+            -h / 2.0,
+            w / 2.0,
+            h / 2.0,
+            r.min(w / 2.0).min(h / 2.0),
+        )
+        .to_path(0.01),
+        PocketShape::Circle { d } => kurbo::Circle::new(Point::ORIGIN, d / 2.0).to_path(0.01),
+        PocketShape::Path(q) => q.clone(),
+    };
+    if p.finger {
+        let b = path.bounding_box();
+        let r = (b.height() * 0.25).clamp(8.0, 15.0);
+        let notch = kurbo::Circle::new((b.x1, b.center().y), r).to_path(0.01);
+        path = geom::boolean(&[&path, &notch], BoolOp::Union).unwrap_or(path);
+    }
+    if clearance > 0.0 {
+        path = geom::offset(&path, clearance, geom::Corners::Round).unwrap_or(path);
+    }
+    path.apply_affine(kurbo::Affine::translate((p.x, p.y)));
+    path
+}
+
+/// A foam insert cut from stacked sheets: each sheet has the pockets that
+/// reach down to it. Sheets are laid out side by side, top sheet first.
+pub fn foam_insert(f: &FoamParams, pockets: &[Pocket]) -> Parts {
+    let n = f.layers.clamp(1, 20);
+    let gap = 10.0;
+    let outline = kurbo::RoundedRect::new(
+        0.0,
+        0.0,
+        f.width,
+        f.depth,
+        f.corner_r.min(f.width / 2.0).min(f.depth / 2.0),
+    )
+    .to_path(0.01);
+    let cols = if f.width > f.depth * 1.6 { 1 } else { 2 };
+    let mut out: Parts = Vec::new();
+    for i in 0..n {
+        let top_of_sheet = i as f64 * f.layer_mm;
+        let (c, r) = (i % cols, i / cols);
+        let off = kurbo::Affine::translate((
+            c as f64 * (f.width + gap),
+            -(r as f64) * (f.depth + gap + 8.0),
+        ));
+        let mut sheet = outline.clone();
+        sheet.apply_affine(off);
+        out.push((Role::Cut, sheet));
+        for p in pockets.iter().filter(|p| p.depth > top_of_sheet + 0.01) {
+            let mut hole = pocket_outline(p, f.clearance);
+            hole.apply_affine(off);
+            out.push((Role::Cut, hole));
+        }
+        if f.labels {
+            let name = if i == 0 {
+                "1 TOP".to_string()
+            } else if i == n - 1 {
+                format!("{} BOTTOM", i + 1)
+            } else {
+                format!("{}", i + 1)
+            };
+            let mut t = text_path(
+                &name,
+                Point::new(4.0 + f.corner_r * 0.3, 4.0 + f.corner_r * 0.3),
+                4.0,
+            );
+            t.apply_affine(off);
+            out.push((Role::Score, t));
+        }
+    }
+    to_origin(out)
+}
+
 // ---- QR code and barcodes -----------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -827,6 +1356,89 @@ mod tests {
         for (_, path) in &parts {
             assert_eq!(geom::flatten(path, 0.01).closed.len(), 1);
         }
+    }
+
+    #[test]
+    fn every_storage_style_makes_pieces() {
+        for style in BoxStyle::ALL {
+            let p = StorageParams {
+                style,
+                ..Default::default()
+            };
+            let parts = storage(&p);
+            let cuts = parts.iter().filter(|(r, _)| *r == Role::Cut).count();
+            let expect = match style {
+                BoxStyle::Closed => 6,
+                BoxStyle::Open | BoxStyle::Drawer => 5,
+                BoxStyle::Cubby => 5 + 1 + 2,
+                BoxStyle::Tray => 5 + 1 + 2,
+                BoxStyle::Dividers => 3,
+                BoxStyle::Bins => 6 * 5,
+            };
+            assert_eq!(cuts, expect, "{style:?}");
+            for (_, path) in &parts {
+                assert!(!path.elements().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn dividers_interlock_and_compartments_are_equal() {
+        let c = divider_centres(100.0, 4, 3.0);
+        assert_eq!(c.len(), 3);
+        // Four compartments of (100 - 9) / 4 = 22.75 mm.
+        assert!((c[0] - (22.75 + 1.5)).abs() < 1e-9 && (c[2] - (100.0 - 22.75 - 1.5)).abs() < 1e-9);
+        let a = slotted_strip(100.0, 40.0, 3.0, &c, true);
+        let b = slotted_strip(80.0, 40.0, 3.0, &[40.0], false);
+        // One piece each, with material removed.
+        assert_eq!(geom::flatten(&a, 0.01).closed.len(), 1);
+        let area = |p: &BezPath| {
+            geom::flatten(p, 0.01)
+                .closed
+                .iter()
+                .map(|c| geom::signed_area(c))
+                .sum::<f64>()
+                .abs()
+        };
+        assert!(area(&a) < 4000.0 && area(&b) < 3200.0);
+    }
+
+    #[test]
+    fn foam_pockets_go_as_deep_as_asked() {
+        let f = FoamParams {
+            width: 200.0,
+            depth: 120.0,
+            layer_mm: 10.0,
+            layers: 3,
+            clearance: 0.0,
+            ..Default::default()
+        };
+        let pockets = vec![
+            Pocket {
+                name: "shallow".into(),
+                shape: PocketShape::Circle { d: 30.0 },
+                x: 50.0,
+                y: 60.0,
+                depth: 10.0,
+                finger: false,
+            },
+            Pocket {
+                name: "deep".into(),
+                shape: PocketShape::Rect {
+                    w: 60.0,
+                    h: 40.0,
+                    r: 3.0,
+                },
+                x: 140.0,
+                y: 60.0,
+                depth: 25.0,
+                finger: true,
+            },
+        ];
+        let parts = foam_insert(&f, &pockets);
+        let cuts = parts.iter().filter(|(r, _)| *r == Role::Cut).count();
+        // Sheet 1: outline + 2 pockets; sheet 2: outline + deep; sheet 3: outline + deep.
+        assert_eq!(cuts, 3 + 2 + 2);
     }
 
     #[test]

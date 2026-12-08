@@ -937,3 +937,204 @@ optional, e.g. ^!PG12	可选，例如 ^!PG12
 {} points selected	已选 {} 个节点
 {} shapes were too small to shrink that far.	{} 个图形太小，无法收缩这么多。
 Edit points (N): drag points and handles, double-click a line to add a point	编辑节点 (N)：拖动节点和控制柄，双击线段添加节点
+
+# Material operations, storage, foam, focus, export, projects, macro cards
+(resume from the app or the printer)	（从软件或打印机继续）
++ Add cards in here	+ 在此处添加卡片
++ Add operation	+ 添加工序
++ Circle	+ 圆形
++ Fan or device level	+ 风扇或设备档位
++ From selected shapes	+ 来自所选图形
++ New G-code macro	+ 新建 G-code 宏
++ New macro from cards	+ 用卡片新建宏
++ Rectangle	+ 矩形
++ lifts the laser out of focus for this layer: softer, wider marks (polishing, shading). 0 = in focus.	+ 为此图层将激光抬离焦点：痕迹更柔和、更宽（抛光、阴影）。0 = 在焦点上。
++ lifts the laser out of focus: softer, wider marks (polishing, shading). Needs a Z axis.	+ 将激光抬离焦点：痕迹更柔和、更宽（抛光、阴影）。需要 Z 轴。
+1. Lay a strip of scrap on the bed under the laser, running left to right. Put a block under its right end, so it rises evenly.	1. 在激光下方的工作台上从左到右放一条废料。在右端垫一块木块，使其均匀升高。
+2. Burn a line along it, with a scale. It starts at the low end, centred on the bed: move the strip to match (frame it first if you like).	2. 沿其烧一条带刻度的线。线从低端开始，位于工作台中央：移动条带对准（可先取框）。
+3. Where is the line thinnest? Read it off the scale.	3. 线在哪里最细？从刻度上读出。
+A [gcode_macro] to paste into printer.cfg, so it also shows in Mainsail/Fluidd	可粘贴到 printer.cfg 的 [gcode_macro]，这样在 Mainsail/Fluidd 中也会显示
+A case insert cut from stacked foam sheets: each pocket goes as deep as you set, sheet by sheet. Add pockets by size, or from shapes you selected (traced tools, for example).	由多层泡棉板叠成的箱子内衬：每个凹槽按设定深度逐层切出。可按尺寸添加凹槽，或使用所选图形（例如描摹的工具轮廓）。
+A project file (.openlaser) keeps the design with its images and text, the layers, guides, the material and its settings, the machine, where the job goes on the bed, the view and these notes.	项目文件（.openlaser）保存设计（含图片和文字）、图层、参考线、材料及其参数、机器、作业在工作台上的位置、视图和这些备注。
+A second, finer ladder: ±1 mm in 0.2 mm steps around your pick	第二轮更精细的阶梯：在你的选择附近 ±1 毫米，步长 0.2 毫米
+Add	添加
+Add devices in Settings › Devices	在 设置 › 设备 中添加设备
+Add fans and other devices in Settings › Devices to set them per layer.	在 设置 › 设备 中添加风扇等设备，即可按图层设置。
+Add this card	添加此卡片
+Add this machine	添加此机器
+Adding it brings its bed size, connection, devices and macros. You can change it afterwards.	添加后会带入其工作台尺寸、连接、设备和宏。之后可以修改。
+Anything to remember: settings that worked, the customer, the next batch…	任何需要记住的事：有效的参数、客户、下一批…
+Around	围绕
+Ask before running	运行前询问
+At job end	作业结束时
+At job start	作业开始时
+Beam width, for parts that come out the size you drew. 0 = off.	光束宽度，使零件与绘制尺寸一致。0 = 关闭。
+Bins for a drawer	抽屉收纳盒
+Block height	垫块高度
+Boxes and storage	盒子与收纳
+Burn ladder	烧刻阶梯
+Burn the line	烧刻线条
+Burns {} short lines, each at a different height around the focus now ({} mm on the bed, plus the material).	烧 {} 条短线，每条位于当前焦点附近的不同高度（工作台上 {} 毫米，加材料厚度）。
+Button only	仅按钮
+Clearance	间隙
+Click cards on the left to build your macro.	点击左侧卡片来搭建你的宏。
+Closed box	封闭盒
+Coarse	粗调
+Connect so OpenLaser knows the Z height of the test.	请连接机器，让 OpenLaser 知道测试时的 Z 高度。
+Connect to a Klipper printer to list its macros, or type one	连接 Klipper 打印机以列出其宏，或直接输入
+Copy all the G-code	复制全部 G-code
+Copy as Klipper macro	复制为 Klipper 宏
+Couldn't send	发送失败
+Cubby / shelf	格子柜 / 层架
+Divider height	隔板高度
+Dividers only	仅隔板
+Drawer	抽屉
+Drawer depth (inside)	抽屉深度（内部）
+Drawer width (inside)	抽屉宽度（内部）
+Each is a way of working this material, with its own settings. Name them as you like: Cut, Polish, Photo…	每个工序是加工此材料的一种方式，带有自己的参数。随意命名：切割、抛光、照片…
+Each layer gets its operation (or, for new layers: Fill engraves, Line cuts)	每个图层使用其工序（新图层：填充为雕刻，线条为切割）
+Each selected shape becomes a pocket, keeping their layout (trace a photo of your tools first)	每个所选图形成为一个凹槽，保持其布局（可先描摹工具照片）
+Edit cards…	编辑卡片…
+Estimated time	预计时间
+Export G-code	导出 G-code
+Fans, lights and pumps added in Settings › Devices can be set here, e.g. cooling at 60 %.	在 设置 › 设备 中添加的风扇、灯和泵可在此设置，例如冷却 60%。
+File name	文件名
+Fills areas line by line: engraving, polishing	逐行填充区域：雕刻、抛光
+Fine	细调
+Finger cut-out at the side	侧面手指取物缺口
+Finger notch in the front	前面板手指缺口
+Finger-jointed boxes, drawers, cubbies, trays with dividers and drawer bins, laid out flat. Set the kerf (from the kerf test) so the joints are snug.	指接盒、抽屉、格子柜、带隔板的托盘和抽屉收纳盒，平铺排列。设置切缝（来自切缝测试）使接缝紧密。
+Finish moves	完成移动
+Foam insert	泡棉内衬
+Focus calibration	焦点校准
+Focus calibration…	焦点校准…
+Focus distance: {} mm from where you measured. Keep that gap to the top of the material.	焦距：距测量处 {} 毫米。与材料顶面保持这个距离。
+Focus height saved: {} mm.	焦点高度已保存：{} 毫米。
+Focus offset	焦点偏移
+Follows outlines: cutting, scoring, marking	沿轮廓：切割、划线、标记
+For {} mm material, set the laser {} mm higher than it is now.	对于 {} 毫米材料，将激光比现在高 {} 毫米。
+Free and open-source. Licensed under the GNU GPL, version 3 or later.	免费开源。采用 GNU GPL 第 3 版或更高版本授权。
+G-code copied.	G-code 已复制。
+G-code it makes	生成的 G-code
+Gap between bins	收纳盒间距
+Go to focus	移到焦点
+Go to focus height	移到焦点高度
+Handle slot in the front	前面板把手槽
+Heat	加热
+Height ladder (Z axis)	高度阶梯（Z 轴）
+Home	回零
+How deep the pocket goes; it's cut through every sheet down to that depth	凹槽深度；会穿透到此深度的每一层
+Insert depth	内衬深度
+Insert width	内衬宽度
+Keep using mine	继续用我的
+Klipper macro copied. Paste it into printer.cfg (or a file it includes) and restart Klipper.	Klipper 宏已复制。粘贴到 printer.cfg（或其包含的文件）并重启 Klipper。
+Laser & devices	激光与设备
+Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers. GRBL lasers work too.	专为 Klipper 机器打造的激光设计与控制：带激光头的打印机、换刀器和 Klipper 激光机。也支持 GRBL 激光机。
+Laser design and control for Klipper machines · GRBL too	面向 Klipper 机器的激光设计与控制 · 也支持 GRBL
+Laser off	关闭激光
+Laser to bed now (optional)	当前激光到工作台距离（可选）
+Machine from the project	项目中的机器
+Macro "{}" saved.	宏“{}”已保存。
+Macro builder	宏搭建器
+Macros are buttons that do several things at once. They can also run at the start or end of every job. Build them from cards (no G-code needed), or type G-code.	宏是一次完成多件事的按钮，也可在每个作业开始或结束时运行。用卡片搭建（无需 G-code），或直接输入 G-code。
+Made for GRBL in laser mode ($32=1): M4 dynamic power, S0–S$30.	适用于激光模式的 GRBL（$32=1）：M4 动态功率，S0–S$30。
+Made for Klipper with openlaser.cfg installed: it starts with OPENLASER_START and ends with OPENLASER_END, which handle the laser tool, focus and air.	适用于已安装 openlaser.cfg 的 Klipper：以 OPENLASER_START 开头、OPENLASER_END 结尾，负责激光工具、焦点和气辅。
+Make it again from the design as it is now	按当前设计重新生成
+Messages & flow	消息与流程
+Move	移动
+Move by	移动距离
+Move down	下移
+Move to	移动到
+Move up	上移
+My macro	我的宏
+Needs a Z axis (Settings › Machine)	需要 Z 轴（设置 › 机器）
+New cards go in here	新卡片加到这里
+New cards go into the selected Repeat	新卡片加到所选的重复块中
+New operation, e.g. Polish	新工序，例如 抛光
+Not saved yet	尚未保存
+Notes for this operation	此工序的备注
+Open box	开口盒
+Operations	工序
+Park at	停放到
+Pause	暂停
+Pockets	凹槽
+Project info	项目信息
+Project info and notes…	项目信息与备注…
+Project opened	项目已打开
+Project opened. Added its material to your library: {}	项目已打开。其材料已加入你的材料库：{}
+Puts the file in the printer's G-code files (Mainsail/Fluidd), to start from there later	将文件放入打印机的 G-code 文件（Mainsail/Fluidd），之后从那里启动
+Refine around it	在其附近细化
+Repeat	重复
+Rows (front to back)	行数（前到后）
+Run printer macro	运行打印机宏
+Save macro	保存宏
+Save the job as a G-code file, or send it to the printer to start later	将作业保存为 G-code 文件，或发送到打印机稍后启动
+Save to this computer…	保存到此电脑…
+Save: focus height {} mm	保存：焦点高度 {} 毫米
+Score part names	划出零件名称
+Select shapes in the design first	请先在设计中选择图形
+Send to printer (don't start)	发送到打印机（不启动）
+Sending…	发送中…
+Sent: {} is in the printer's files.	已发送：{} 已在打印机文件中。
+Set	设置
+Sheet thickness	板材厚度
+Sheets	层数
+Shelves (rows)	层板（行）
+Show the G-code	显示 G-code
+Slope test (any laser)	斜面测试（任何激光）
+Strip length (low end to block)	条带长度（低端到垫块）
+The laser focuses {} mm above the bed.	激光焦点位于工作台上方 {} 毫米。
+They run from top to bottom, like a recipe. Change the values right on each card.	它们从上到下依次运行，就像菜谱。直接在卡片上修改数值。
+Thinnest at	最细处位于
+This material can't do that (the operation is switched off).	此材料不能这样加工（该工序已关闭）。
+This needs a Z axis OpenLaser can move (Settings › Machine). Use the slope test instead.	需要 OpenLaser 可控制的 Z 轴（设置 › 机器）。请改用斜面测试。
+This project was made for "{}", which isn't set up here.	此项目是为“{}”制作的，本机尚未设置。
+Total	合计
+Tray with dividers	带隔板托盘
+Turn into cards…	转为卡片…
+Turn the laser off	关闭激光
+Untick if this material can't be worked this way	如果此材料不能这样加工，请取消勾选
+Use a power that marks without cutting through: the thinnest, sharpest line shows the focus.	使用能标记但不切穿的功率：最细最清晰的线条就是焦点。
+Variables for G-code macros	G-code 宏可用变量
+Wait	等待
+Wait until	等待直到
+Wait until all moves are done	等待所有移动完成
+Which line is thinnest and sharpest? Each is labelled with its offset.	哪条线最细最清晰？每条都标有其偏移量。
+X and Y	X 和 Y
+Z only	仅 Z
+Z was {} mm during the test, so the bed is in focus at Z {} mm.	测试时 Z 为 {} 毫米，因此工作台在 Z {} 毫米时对焦。
+above	高于
+all axes	所有轴
+and wait	并等待
+back left	后左
+back right	后右
+bed	工作台
+below	低于
+choose a device	选择设备
+choose…	选择…
+e.g. a cooling fan at 60 % while this layer runs; it goes back afterwards	例如此图层运行时冷却风扇 60%；之后恢复
+e.g. a cooling fan at 60 % while this runs; it goes back afterwards	例如运行时冷却风扇 60%；之后恢复
+front left	前左
+front right	前右
+is	为
+seconds	秒
+shape	图形
+step	步长
+the centre	中心
+times:	次：
+to	到
+{} cards: {}	{} 张卡片：{}
+{} lines · {} KB	{} 行 · {} KB
+{} shapes on {} layers	{} 个图形，{} 个图层
+… and {} more lines	… 还有 {} 行
+Show a message	显示消息
+Run a printer macro	运行打印机宏
+Set a device	设置设备
+Wait for temperature	等待温度
+Temperature	温度
+Advanced	高级
+Photo engrave	照片雕刻
+Deep engrave	深度雕刻
+Mark (no cut)	标记（不切穿）
+Fast cut	快速切割
+Polish	抛光

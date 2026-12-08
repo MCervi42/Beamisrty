@@ -164,8 +164,8 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                         && add_card(
                             ui,
                             card_w,
-                            "Add a Klipper printer",
-                            "3D printer or toolchanger with a laser, through Moonraker",
+                            "Add a Klipper machine (recommended)",
+                            "Printer, toolchanger or laser running Klipper, through Moonraker. Full setup assistant, safety in the firmware, camera, macros.",
                         )
                         .clicked()
                     {
@@ -175,7 +175,7 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                             ui,
                             card_w,
                             "Add a GRBL laser",
-                            "Diode laser engraver over USB",
+                            "Diode laser engravers on GRBL, over USB",
                         )
                         .clicked()
                     {

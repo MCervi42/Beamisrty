@@ -70,6 +70,9 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     if menu_item(ui, tr("Save project as…"), Some((cmd_shift, Key::S)), true) {
                         app.save_project(true);
                     }
+                    if menu_item(ui, tr("Project info and notes…"), None, true) {
+                        app.project_info_open = true;
+                    }
                     ui.separator();
                     if menu_item(ui, tr("Import…"), Some((cmd, Key::I)), true) {
                         app.import();
@@ -274,15 +277,8 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     if menu_item(ui, tr("PCB dot-size test…"), None, true) {
                         app.tools = Some(crate::tools::ToolDialog::dots());
                     }
-                    let z = app.settings.profile().z.present;
-                    if ui
-                        .add_enabled(z, egui::Button::new(tr("Focus test…")))
-                        .on_disabled_hover_text(tr(
-                            "Needs a machine with a Z axis (Settings › Machine)",
-                        ))
-                        .clicked()
-                    {
-                        app.tools = Some(crate::tools::ToolDialog::focus(app));
+                    if menu_item(ui, tr("Focus calibration…"), None, true) {
+                        app.focus_cal = Some(crate::focus_cal::FocusCal::new(app));
                     }
                     if menu_item(ui, tr("Raster speed test (Klipper)…"), None, true) {
                         app.tools = Some(crate::tools::ToolDialog::raster());
@@ -588,6 +584,14 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
             let mut move_dir = None;
             let mut preset_op = None;
             let mut to_material = None;
+            let device_names: Vec<String> = app
+                .settings
+                .profile()
+                .devices
+                .iter()
+                .map(|d| d.name.clone())
+                .collect();
+            let has_z = app.settings.profile().z.present;
             let mut show_result = app.show_image_result;
             theme::card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -609,22 +613,15 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
 
                         if let Some(m) = app.material() {
                             ui.label(tr("Material"));
-                            ui.horizontal(|ui| {
-                                for op in openlaser_core::Operation::ALL {
-                                    let ok = m.settings(op).is_some();
+                            ui.horizontal_wrapped(|ui| {
+                                for op in m.ops.iter().filter(|o| o.enabled) {
+                                    let on = l.op_id.as_deref() == Some(op.id.as_str());
                                     if ui
-                                        .add_enabled(ok, egui::Button::new(tr(op.label())).small())
-                                        .on_hover_text(crate::i18n::tf(
-                                            "Use {}'s {} settings for this layer",
-                                            &[&m.name, &tr(op.label())],
-                                        ))
-                                        .on_disabled_hover_text(crate::i18n::tf(
-                                            "{} has no {} settings",
-                                            &[&m.name, &tr(op.label())],
-                                        ))
+                                        .add(egui::Button::selectable(on, op.name.as_str()).small())
+                                        .on_hover_text(format!("{} · {}", op.name, op.summary()))
                                         .clicked()
                                     {
-                                        preset_op = Some(op);
+                                        preset_op = Some(op.id.clone());
                                     }
                                 }
                                 ui.menu_button("›", |ui| {
@@ -633,12 +630,24 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                             .color(theme::muted())
                                             .size(12.0),
                                     );
-                                    for op in openlaser_core::Operation::ALL {
-                                        if ui.button(tr(op.label())).clicked() {
-                                            to_material = Some(op);
+                                    for op in &m.ops {
+                                        if ui.button(&op.name).clicked() {
+                                            to_material = Some((Some(op.id.clone()), None));
                                             ui.close();
                                         }
                                     }
+                                    ui.separator();
+                                    ui.horizontal(|ui| {
+                                        let id = ui.scope_id().with("new-op-name");
+                                        let mut name: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
+                                        ui.add(egui::TextEdit::singleline(&mut name).hint_text(tr("New operation, e.g. Polish")).desired_width(150.0));
+                                        if ui.add_enabled(!name.trim().is_empty(), egui::Button::new(tr("Add"))).clicked() {
+                                            to_material = Some((None, Some(name.trim().to_string())));
+                                            name.clear();
+                                            ui.close();
+                                        }
+                                        ui.data_mut(|d| d.insert_temp(id, name));
+                                    });
                                 })
                                 .response
                                 .on_hover_text(tr("Save this layer's settings to the material"));
@@ -789,6 +798,47 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             });
                             ui.end_row();
                         }
+                        {
+                            let lbl = ui.label(tr("Focus offset"));
+                            ui.add_enabled(has_z, DragValue::new(&mut l.z_offset_mm).range(-20.0..=40.0).speed(0.1).suffix(" mm"))
+                                .labelled_by(lbl.id)
+                                .on_hover_text(tr("+ lifts the laser out of focus for this layer: softer, wider marks (polishing, shading). 0 = in focus."))
+                                .on_disabled_hover_text(tr("Needs a Z axis (Settings › Machine)"));
+                            ui.end_row();
+                            ui.label(tr("Devices"));
+                            ui.vertical(|ui| {
+                                let mut remove = None;
+                                for (k, o) in l.outputs.iter_mut().enumerate() {
+                                    ui.horizontal(|ui| {
+                                        egui::ComboBox::from_id_salt(("layer-out", k))
+                                            .selected_text(if o.device.is_empty() { tr("Choose…").to_string() } else { o.device.clone() })
+                                            .width(110.0)
+                                            .show_ui(ui, |ui| {
+                                                for n in &device_names {
+                                                    ui.selectable_value(&mut o.device, n.clone(), n);
+                                                }
+                                            });
+                                        ui.add(DragValue::new(&mut o.level_pct).range(0.0..=100.0).speed(1.0).suffix(" %"));
+                                        if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
+                                            remove = Some(k);
+                                        }
+                                    });
+                                }
+                                if let Some(k) = remove {
+                                    l.outputs.remove(k);
+                                }
+                                if device_names.is_empty() {
+                                    ui.label(RichText::new(tr("Add fans and other devices in Settings › Devices to set them per layer.")).small().color(theme::muted()));
+                                } else if ui
+                                    .small_button(tr("+ Fan or device level"))
+                                    .on_hover_text(tr("e.g. a cooling fan at 60 % while this layer runs; it goes back afterwards"))
+                                    .clicked()
+                                {
+                                    l.outputs.push(openlaser_core::OutputLevel { device: device_names[0].clone(), level_pct: 100.0 });
+                                }
+                            });
+                            ui.end_row();
+                        }
 
                         if has_images {
                             use openlaser_core::ImageMode;
@@ -921,10 +971,10 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                 app.touched();
             }
             if let Some(op) = preset_op {
-                app.apply_operation(id, op);
+                app.apply_operation(id, &op);
             }
-            if let Some(op) = to_material {
-                app.layer_to_material(id, op);
+            if let Some((op, name)) = to_material {
+                app.layer_to_material(id, op.as_deref(), name);
             }
             if let Some(up) = move_dir {
                 app.checkpoint();

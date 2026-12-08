@@ -74,6 +74,27 @@ pub struct MachineProfile {
 
 impl MachineProfile {
     /// Values for macro variables with this machine and a material thickness.
+    /// What cards in a macro need to know about this machine.
+    pub fn card_target(&self) -> crate::cards::Target<'_> {
+        crate::cards::Target {
+            firmware: self.firmware,
+            devices: &self.devices,
+            bed: (self.bed_width_mm, self.bed_height_mm),
+            travel: self.travel_speed_mm_min,
+            z_feed: self.z.feed_mm_min,
+        }
+    }
+
+    /// A macro's G-code for this machine (cards are turned into G-code
+    /// now, so device changes are picked up), with variables filled in.
+    pub fn macro_code(&self, m: &crate::devices::UserMacro, thickness_mm: f64) -> String {
+        let raw = match &m.cards {
+            Some(cards) => crate::cards::compile(cards, &self.card_target()),
+            None => m.gcode.clone(),
+        };
+        expand_macro(&raw, &self.macro_vars(thickness_mm))
+    }
+
     pub fn macro_vars(&self, thickness_mm: f64) -> MacroVars {
         MacroVars {
             thickness: thickness_mm,
@@ -120,7 +141,7 @@ impl MachineProfile {
         };
         for m in self.macros.iter().filter(|m| m.trigger == want) {
             out.extend(
-                expand_macro(&m.gcode, &vars)
+                self.macro_code(m, vars.thickness)
                     .lines()
                     .map(|l| l.trim().to_string())
                     .filter(|l| !l.is_empty()),

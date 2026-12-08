@@ -184,11 +184,15 @@ impl MacroTrigger {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UserMacro {
     pub name: String,
-    /// G-code; may use the variables listed in [`MACRO_VARIABLES`].
+    /// G-code; may use the variables listed in [`MACRO_VARIABLES`]. For a
+    /// macro made of cards, this is what the cards make.
     pub gcode: String,
     pub trigger: MacroTrigger,
     /// Ask before running from its button.
     pub confirm: bool,
+    /// Made of cards (edited in the card builder) rather than typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cards: Option<Vec<crate::cards::Card>>,
 }
 
 /// Variables a macro can use, with a description for the editor.

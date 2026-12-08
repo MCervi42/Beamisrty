@@ -5,7 +5,10 @@
 
 use egui::{pos2, vec2, Color32, DragValue, RichText, Sense, Stroke, Ui};
 use kurbo::{Affine, BezPath, Point, Shape as _};
-use openlaser_core::make::{self, BoxParams, GearParams, HingeParams, Parts, QrLevel, Role};
+use openlaser_core::make::{
+    self, BoxStyle, FoamParams, GearParams, HingeParams, Parts, Pocket, PocketShape, QrLevel, Role,
+    StorageParams,
+};
 use openlaser_core::{LayerMode, Operation, PALETTE};
 
 use crate::app::{App, Phase};
@@ -15,6 +18,7 @@ use crate::theme;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Box,
+    Foam,
     Gear,
     Hinge,
     Shape,
@@ -28,14 +32,18 @@ pub enum Kind {
 
 impl Kind {
     const GROUPS: [(&'static str, &'static [Kind]); 3] = [
-        ("Make", &[Kind::Box, Kind::Gear, Kind::Hinge, Kind::Shape]),
+        (
+            "Make",
+            &[Kind::Box, Kind::Foam, Kind::Gear, Kind::Hinge, Kind::Shape],
+        ),
         ("Mark", &[Kind::Qr, Kind::Barcode, Kind::Serials]),
         ("Test pieces", &[Kind::Kerf, Kind::Fit, Kind::Ruler]),
     ];
 
     fn label(self) -> &'static str {
         match self {
-            Kind::Box => "Finger-joint box",
+            Kind::Box => "Boxes and storage",
+            Kind::Foam => "Foam insert",
             Kind::Gear => "Gear",
             Kind::Hinge => "Living hinge",
             Kind::Shape => "Shapes",
@@ -50,7 +58,8 @@ impl Kind {
 
     fn help(self) -> &'static str {
         match self {
-            Kind::Box => "A box with interlocking fingers, laid out flat. Set the kerf (from the kerf test) so the joints are snug.",
+            Kind::Box => "Finger-jointed boxes, drawers, cubbies, trays with dividers and drawer bins, laid out flat. Set the kerf (from the kerf test) so the joints are snug.",
+            Kind::Foam => "A case insert cut from stacked foam sheets: each pocket goes as deep as you set, sheet by sheet. Add pockets by size, or from shapes you selected (traced tools, for example).",
             Kind::Gear => "An involute spur gear. Gears that mesh need the same module; their centres sit the sum of their pitch radii apart.",
             Kind::Hinge => "Staggered cuts that let plywood or acrylic bend. Closer lines bend tighter but are weaker.",
             Kind::Shape => "Rounded rectangles, polygons and stars.",
@@ -73,7 +82,9 @@ pub enum ShapeKind {
 
 pub struct MakeDialog {
     pub kind: Kind,
-    pub box_p: BoxParams,
+    pub store: StorageParams,
+    pub foam: FoamParams,
+    pub pockets: Vec<Pocket>,
     pub box_kerf: f64,
     pub gear: GearParams,
     pub hinge: HingeParams,
@@ -116,11 +127,34 @@ impl MakeDialog {
         let t = if thickness > 0.0 { thickness } else { 3.0 };
         Self {
             kind,
-            box_p: BoxParams {
+            store: StorageParams {
                 thickness: t,
                 finger: (t * 3.0).max(6.0),
                 ..Default::default()
             },
+            foam: FoamParams::default(),
+            pockets: vec![
+                Pocket {
+                    name: "A".into(),
+                    shape: PocketShape::Rect {
+                        w: 120.0,
+                        h: 60.0,
+                        r: 4.0,
+                    },
+                    x: 90.0,
+                    y: 100.0,
+                    depth: 20.0,
+                    finger: true,
+                },
+                Pocket {
+                    name: "B".into(),
+                    shape: PocketShape::Circle { d: 50.0 },
+                    x: 230.0,
+                    y: 100.0,
+                    depth: 10.0,
+                    finger: false,
+                },
+            ],
             box_kerf: 0.1,
             gear: GearParams::default(),
             hinge: HingeParams::default(),
@@ -172,7 +206,14 @@ impl MakeDialog {
     /// What the current generator makes (serial numbers excepted: text).
     fn parts(&self) -> Option<Parts> {
         Some(match self.kind {
-            Kind::Box => make::finger_box(&self.box_p),
+            Kind::Box => {
+                let p = make::storage(&self.store);
+                if p.is_empty() {
+                    return None;
+                }
+                p
+            }
+            Kind::Foam => make::foam_insert(&self.foam, &self.pockets),
             Kind::Gear => make::gear(&self.gear),
             Kind::Hinge => make::living_hinge(&self.hinge),
             Kind::Shape => vec![(
@@ -247,16 +288,48 @@ fn form(d: &mut MakeDialog, ui: &mut Ui) {
         .spacing(vec2(12.0, 7.0))
         .show(ui, |ui| match d.kind {
             Kind::Box => {
-                let b = &mut d.box_p;
-                num(ui, tr("Width"), &mut b.width, 10.0..=1000.0, 0.5, " mm");
-                num(ui, tr("Depth"), &mut b.depth, 10.0..=1000.0, 0.5, " mm");
-                num(ui, tr("Height"), &mut b.height, 5.0..=1000.0, 0.5, " mm");
-                ui.label(tr("Sizes are"));
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut b.inside, true, tr("Inside"));
-                    ui.selectable_value(&mut b.inside, false, tr("Outside"));
+                let b = &mut d.store;
+                ui.label(tr("Style"));
+                ui.horizontal_wrapped(|ui| {
+                    for st in BoxStyle::ALL {
+                        ui.selectable_value(&mut b.style, st, tr(st.label()));
+                    }
                 });
                 ui.end_row();
+                let fill = matches!(b.style, BoxStyle::Dividers | BoxStyle::Bins);
+                num(
+                    ui,
+                    if fill {
+                        tr("Drawer width (inside)")
+                    } else {
+                        tr("Width")
+                    },
+                    &mut b.width,
+                    10.0..=2000.0,
+                    0.5,
+                    " mm",
+                );
+                num(
+                    ui,
+                    if fill {
+                        tr("Drawer depth (inside)")
+                    } else {
+                        tr("Depth")
+                    },
+                    &mut b.depth,
+                    10.0..=2000.0,
+                    0.5,
+                    " mm",
+                );
+                num(ui, tr("Height"), &mut b.height, 5.0..=1000.0, 0.5, " mm");
+                if !fill {
+                    ui.label(tr("Sizes are"));
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut b.inside, true, tr("Inside"));
+                        ui.selectable_value(&mut b.inside, false, tr("Outside"));
+                    });
+                    ui.end_row();
+                }
                 num(
                     ui,
                     tr("Material thickness"),
@@ -265,20 +338,110 @@ fn form(d: &mut MakeDialog, ui: &mut Ui) {
                     0.05,
                     " mm",
                 );
+                if b.style != BoxStyle::Dividers {
+                    num(
+                        ui,
+                        tr("Finger width"),
+                        &mut b.finger,
+                        2.0..=100.0,
+                        0.5,
+                        " mm",
+                    );
+                }
+                if b.style.has_grid() {
+                    let r = if b.style == BoxStyle::Cubby {
+                        tr("Shelves (rows)")
+                    } else {
+                        tr("Rows (front to back)")
+                    };
+                    int(ui, r, &mut b.rows, 1..=12);
+                    int(ui, tr("Columns"), &mut b.cols, 1..=12);
+                }
+                if b.style == BoxStyle::Tray {
+                    num(
+                        ui,
+                        tr("Divider height"),
+                        &mut b.divider_pct,
+                        20.0..=100.0,
+                        1.0,
+                        " %",
+                    );
+                }
+                if b.style == BoxStyle::Bins {
+                    num(
+                        ui,
+                        tr("Gap between bins"),
+                        &mut b.bin_gap,
+                        0.0..=20.0,
+                        0.1,
+                        " mm",
+                    );
+                }
+                num(ui, tr("Kerf"), &mut d.box_kerf, 0.0..=1.0, 0.005, " mm");
+                if matches!(
+                    b.style,
+                    BoxStyle::Open | BoxStyle::Tray | BoxStyle::Drawer | BoxStyle::Bins
+                ) {
+                    ui.label("");
+                    ui.checkbox(
+                        &mut b.handle,
+                        if b.style == BoxStyle::Drawer {
+                            tr("Handle slot in the front")
+                        } else {
+                            tr("Finger notch in the front")
+                        },
+                    );
+                    ui.end_row();
+                }
+                ui.label("");
+                ui.checkbox(&mut b.labels, tr("Score part names"));
+                ui.end_row();
+            }
+            Kind::Foam => {
+                let f = &mut d.foam;
                 num(
                     ui,
-                    tr("Finger width"),
-                    &mut b.finger,
-                    2.0..=100.0,
+                    tr("Insert width"),
+                    &mut f.width,
+                    20.0..=2000.0,
                     0.5,
                     " mm",
                 );
-                num(ui, tr("Kerf"), &mut d.box_kerf, 0.0..=1.0, 0.005, " mm");
-                ui.label("");
-                ui.checkbox(&mut b.lid, tr("Lid"));
-                ui.end_row();
-                ui.label("");
-                ui.checkbox(&mut b.labels, tr("Score panel names"));
+                num(
+                    ui,
+                    tr("Insert depth"),
+                    &mut f.depth,
+                    20.0..=2000.0,
+                    0.5,
+                    " mm",
+                );
+                num(
+                    ui,
+                    tr("Sheet thickness"),
+                    &mut f.layer_mm,
+                    1.0..=100.0,
+                    0.5,
+                    " mm",
+                );
+                int(ui, tr("Sheets"), &mut f.layers, 1..=20);
+                num(
+                    ui,
+                    tr("Corner radius"),
+                    &mut f.corner_r,
+                    0.0..=100.0,
+                    0.5,
+                    " mm",
+                );
+                num(
+                    ui,
+                    tr("Clearance"),
+                    &mut f.clearance,
+                    0.0..=10.0,
+                    0.1,
+                    " mm",
+                );
+                ui.label(tr("Total"));
+                ui.label(format!("{:.1} mm", f.layer_mm * f.layers as f64));
                 ui.end_row();
             }
             Kind::Gear => {
@@ -520,6 +683,103 @@ fn form(d: &mut MakeDialog, ui: &mut Ui) {
         });
 }
 
+/// The foam insert's pockets. Returns true to add the selected shapes.
+fn pockets_ui(d: &mut MakeDialog, ui: &mut Ui, has_sel: bool) -> bool {
+    let mut add_sel = false;
+    ui.add_space(6.0);
+    theme::section_label(ui, tr("Pockets"));
+    let max_depth = d.foam.layer_mm * d.foam.layers as f64;
+    let mut remove = None;
+    egui::ScrollArea::vertical().max_height(150.0).id_salt("pockets").show(ui, |ui| {
+        egui::Grid::new("pocket-grid").num_columns(7).spacing(vec2(8.0, 4.0)).striped(true).show(ui, |ui| {
+            for h in ["Name", "Size", "", "X", "Y", "Depth", ""] {
+                ui.label(RichText::new(tr(h)).small().color(theme::muted()));
+            }
+            ui.end_row();
+            for (k, p) in d.pockets.iter_mut().enumerate() {
+                ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(70.0).id_salt(("pn", k)));
+                match &mut p.shape {
+                    PocketShape::Rect { w, h, .. } => {
+                        ui.add(DragValue::new(w).range(1.0..=2000.0).speed(0.5).suffix(" mm"));
+                        ui.add(DragValue::new(h).range(1.0..=2000.0).speed(0.5).suffix(" mm"));
+                    }
+                    PocketShape::Circle { d } => {
+                        ui.add(DragValue::new(d).range(1.0..=2000.0).speed(0.5).prefix("Ø ").suffix(" mm"));
+                        ui.label("");
+                    }
+                    PocketShape::Path(q) => {
+                        let b = q.bounding_box();
+                        ui.label(RichText::new(format!("{:.0}×{:.0}", b.width(), b.height())).small());
+                        ui.label(RichText::new(tr("shape")).small().color(theme::muted()));
+                    }
+                }
+                ui.add(DragValue::new(&mut p.x).speed(0.5).suffix(" mm"));
+                ui.add(DragValue::new(&mut p.y).speed(0.5).suffix(" mm"));
+                ui.add(DragValue::new(&mut p.depth).range(0.5..=max_depth.max(0.5)).speed(0.5).suffix(" mm"))
+                    .on_hover_text(tr("How deep the pocket goes; it's cut through every sheet down to that depth"));
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut p.finger, "").on_hover_text(tr("Finger cut-out at the side"));
+                    if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
+                        remove = Some(k);
+                    }
+                });
+                ui.end_row();
+            }
+        });
+    });
+    if let Some(k) = remove {
+        d.pockets.remove(k);
+    }
+    ui.horizontal(|ui| {
+        let (cx, cy) = (d.foam.width / 2.0, d.foam.depth / 2.0);
+        let depth = (max_depth - d.foam.layer_mm).max(d.foam.layer_mm);
+        let n = d.pockets.len() + 1;
+        if ui.small_button(tr("+ Rectangle")).clicked() {
+            d.pockets.push(Pocket { name: format!("{n}"), shape: PocketShape::Rect { w: 60.0, h: 40.0, r: 3.0 }, x: cx, y: cy, depth, finger: true });
+        }
+        if ui.small_button(tr("+ Circle")).clicked() {
+            d.pockets.push(Pocket { name: format!("{n}"), shape: PocketShape::Circle { d: 40.0 }, x: cx, y: cy, depth, finger: false });
+        }
+        add_sel = ui
+            .add_enabled(has_sel, egui::Button::new(tr("+ From selected shapes")).small())
+            .on_hover_text(tr("Each selected shape becomes a pocket, keeping their layout (trace a photo of your tools first)"))
+            .on_disabled_hover_text(tr("Select shapes in the design first"))
+            .clicked();
+    });
+    add_sel
+}
+
+/// Selected shapes become pockets, laid out as in the design, centred.
+fn add_selected_pockets(app: &App, d: &mut MakeDialog) {
+    let shapes: Vec<BezPath> = app
+        .selection
+        .iter()
+        .filter_map(|id| app.doc.shape(*id))
+        .filter(|s| s.image.is_none())
+        .map(|s| s.path.clone())
+        .collect();
+    let Some(all) = shapes
+        .iter()
+        .map(|p| p.bounding_box())
+        .reduce(|a, b| a.union(b))
+    else {
+        return;
+    };
+    let depth = (d.foam.layer_mm * (d.foam.layers.max(2) - 1) as f64).max(d.foam.layer_mm);
+    for (k, mut p) in shapes.into_iter().enumerate() {
+        let b = p.bounding_box();
+        p.apply_affine(Affine::translate(-b.center().to_vec2()));
+        d.pockets.push(Pocket {
+            name: format!("S{}", k + 1),
+            shape: PocketShape::Path(p),
+            x: d.foam.width / 2.0 + (b.center().x - all.center().x),
+            y: d.foam.depth / 2.0 + (b.center().y - all.center().y),
+            depth,
+            finger: false,
+        });
+    }
+}
+
 /// Paints parts scaled into `rect`: cuts red, scores blue, engraves filled.
 fn preview(ui: &mut Ui, parts: &Parts) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 230.0), Sense::hover());
@@ -717,6 +977,8 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     let mut open = true;
     let mut do_add = false;
     let mut kerf = None;
+    let mut from_selection = false;
+    let has_sel = !app.selection.is_empty();
     egui::Window::new(tr("Make"))
         .open(&mut open)
         .collapsible(false)
@@ -745,6 +1007,9 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                     ui.label(RichText::new(tr(d.kind.help())).color(theme::muted()));
                     ui.add_space(8.0);
                     form(&mut d, ui);
+                    if d.kind == Kind::Foam {
+                        from_selection |= pockets_ui(&mut d, ui, has_sel);
+                    }
                     ui.add_space(8.0);
                     match d.parts() {
                         Some(parts) => preview(ui, &parts),
@@ -766,6 +1031,9 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                 });
             });
         });
+    if from_selection {
+        add_selected_pockets(app, &mut d);
+    }
     if let Some(k) = kerf {
         app.make = Some(d);
         use_kerf(app, k);

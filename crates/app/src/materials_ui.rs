@@ -3,30 +3,29 @@
 //! slicer-style material bar in Design.
 
 use egui::{vec2, DragValue, RichText, Ui};
-use openlaser_core::materials::{self, OpSettings, UserMaterial};
-use openlaser_core::Operation;
+use openlaser_core::materials::{self, UserMaterial};
+use openlaser_core::{AirMode, LayerMode, MaterialOp, OutputLevel};
 
 use crate::app::{App, Phase};
 use crate::i18n::{tf, tr};
 use crate::theme;
 
-/// The table of Cut / Score / Engrave settings. Returns true if anything
-/// changed.
+/// The compact table of a material's operations (Design's material bar).
+/// Returns true if anything changed.
 pub fn op_table(ui: &mut Ui, id: &str, m: &mut UserMaterial, compact: bool) -> bool {
     let mut changed = false;
     egui::Grid::new(id)
-        .num_columns(6)
+        .num_columns(5)
         .spacing(vec2(if compact { 6.0 } else { 14.0 }, 6.0))
         .show(ui, |ui| {
             for h in ["", "Power", "Speed", "Passes", "Interval"] {
                 ui.label(RichText::new(tr(h)).color(theme::muted()).size(11.5));
             }
             ui.end_row();
-            for op in Operation::ALL {
-                let o: &mut OpSettings = m.op_mut(op);
+            for (k, o) in m.ops.iter_mut().enumerate() {
                 changed |= ui
-                    .checkbox(&mut o.enabled, tr(op.label()))
-                    .on_hover_text(tr("Untick if this material can't be used for this"))
+                    .checkbox(&mut o.enabled, o.name.as_str())
+                    .on_hover_text(format!("{} · {}", tr(o.mode.label()), o.summary()))
                     .changed();
                 ui.add_enabled_ui(o.enabled, |ui| {
                     changed |= ui
@@ -54,8 +53,8 @@ pub fn op_table(ui: &mut Ui, id: &str, m: &mut UserMaterial, compact: bool) -> b
                         .add(DragValue::new(&mut o.passes).range(1..=50))
                         .changed();
                 });
-                ui.add_enabled_ui(o.enabled && op == Operation::Engrave, |ui| {
-                    if op == Operation::Engrave {
+                ui.add_enabled_ui(o.enabled && o.mode == LayerMode::Fill, |ui| {
+                    if o.mode == LayerMode::Fill {
                         changed |= ui
                             .add(
                                 DragValue::new(&mut o.interval_mm)
@@ -69,14 +68,137 @@ pub fn op_table(ui: &mut Ui, id: &str, m: &mut UserMaterial, compact: bool) -> b
                         ui.label("");
                     }
                 });
+                let _ = k;
                 ui.end_row();
             }
         });
     changed
 }
 
-/// Name, thickness, notes and the settings table.
-fn editor(ui: &mut Ui, m: &mut UserMaterial) {
+enum OpAction {
+    Up(usize),
+    Down(usize),
+    Duplicate(usize),
+    Delete(usize),
+}
+
+/// One operation as a card with everything it sets.
+fn op_card(
+    ui: &mut Ui,
+    k: usize,
+    n: usize,
+    o: &mut MaterialOp,
+    devices: &[String],
+) -> Option<OpAction> {
+    let mut act = None;
+    let builtin = ["cut", "score", "engrave"].contains(&o.id.as_str());
+    let frame = if o.enabled {
+        theme::card()
+    } else {
+        theme::card().fill(theme::panel())
+    };
+    frame.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut o.enabled, "").on_hover_text(tr("Untick if this material can't be worked this way"));
+            ui.add(egui::TextEdit::singleline(&mut o.name).desired_width(150.0).font(egui::TextStyle::Heading).id_salt(("opname", k)));
+            ui.selectable_value(&mut o.mode, LayerMode::Line, tr("Line")).on_hover_text(tr("Follows outlines: cutting, scoring, marking"));
+            ui.selectable_value(&mut o.mode, LayerMode::Fill, tr("Fill")).on_hover_text(tr("Fills areas line by line: engraving, polishing"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !builtin && ui.small_button(tr("Delete")).clicked() {
+                    act = Some(OpAction::Delete(k));
+                }
+                if ui.small_button(tr("Duplicate")).clicked() {
+                    act = Some(OpAction::Duplicate(k));
+                }
+                if crate::icons::mini(ui, crate::icons::Icon::Arrow(270), k + 1 < n, tr("Move down")).clicked() {
+                    act = Some(OpAction::Down(k));
+                }
+                if crate::icons::mini(ui, crate::icons::Icon::Arrow(90), k > 0, tr("Move up")).clicked() {
+                    act = Some(OpAction::Up(k));
+                }
+            });
+        });
+        if !o.enabled {
+            return;
+        }
+        egui::Grid::new(("op-grid", k)).num_columns(4).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+            let l = ui.label(tr("Power"));
+            ui.add(DragValue::new(&mut o.power_pct).range(0.1..=100.0).speed(0.5).suffix(" %")).labelled_by(l.id);
+            let l = ui.label(tr("Speed"));
+            ui.add(DragValue::new(&mut o.speed_mm_min).range(1.0..=60_000.0).speed(10.0).suffix(" mm/min")).labelled_by(l.id);
+            ui.end_row();
+            let l = ui.label(tr("Passes"));
+            ui.add(DragValue::new(&mut o.passes).range(1..=50)).labelled_by(l.id);
+            if o.mode == LayerMode::Fill {
+                let l = ui.label(tr("Interval"));
+                ui.add(DragValue::new(&mut o.interval_mm).range(0.01..=2.0).speed(0.005).suffix(" mm"))
+                    .labelled_by(l.id)
+                    .on_hover_text(tr("Distance between fill lines"));
+            } else {
+                let l = ui.label(tr("Kerf"));
+                ui.add(DragValue::new(&mut o.kerf_mm).range(0.0..=2.0).speed(0.005).max_decimals(3).suffix(" mm"))
+                    .labelled_by(l.id)
+                    .on_hover_text(tr("Beam width, for parts that come out the size you drew. 0 = off."));
+            }
+            ui.end_row();
+            let l = ui.label(tr("Focus offset"));
+            ui.add(DragValue::new(&mut o.z_offset_mm).range(-20.0..=40.0).speed(0.1).suffix(" mm"))
+                .labelled_by(l.id)
+                .on_hover_text(tr("+ lifts the laser out of focus: softer, wider marks (polishing, shading). Needs a Z axis."));
+            ui.label(tr("Air assist"));
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut o.air, AirMode::Machine, tr("As set"));
+                ui.selectable_value(&mut o.air, AirMode::On, tr("On"));
+                ui.selectable_value(&mut o.air, AirMode::Off, tr("Off"));
+            });
+            ui.end_row();
+        });
+        // Fans, lights, pumps: any device at a level.
+        let mut remove = None;
+        for (j, out) in o.outputs.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tr("Device")).color(theme::muted()));
+                egui::ComboBox::from_id_salt(("op-dev", k, j))
+                    .selected_text(if out.device.is_empty() { tr("Choose…").to_string() } else { out.device.clone() })
+                    .width(140.0)
+                    .show_ui(ui, |ui| {
+                        for d in devices {
+                            ui.selectable_value(&mut out.device, d.clone(), d);
+                        }
+                    });
+                ui.add(egui::Slider::new(&mut out.level_pct, 0.0..=100.0).suffix(" %"));
+                if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
+                    remove = Some(j);
+                }
+            });
+        }
+        if let Some(j) = remove {
+            o.outputs.remove(j);
+        }
+        ui.horizontal(|ui| {
+            if devices.is_empty() {
+                ui.label(RichText::new(tr("Fans, lights and pumps added in Settings › Devices can be set here, e.g. cooling at 60 %.")).small().color(theme::muted()));
+            } else if ui
+                .small_button(tr("+ Fan or device level"))
+                .on_hover_text(tr("e.g. a cooling fan at 60 % while this runs; it goes back afterwards"))
+                .clicked()
+            {
+                o.outputs.push(OutputLevel { device: devices[0].clone(), level_pct: 100.0 });
+            }
+        });
+        ui.add(
+            egui::TextEdit::singleline(&mut o.notes)
+                .hint_text(tr("Notes for this operation"))
+                .desired_width(f32::INFINITY)
+                .id_salt(("opnotes", k)),
+        );
+    });
+    act
+}
+
+/// Name, thickness, notes and the operations.
+fn editor(ui: &mut Ui, m: &mut UserMaterial, devices: &[String]) {
     egui::Grid::new("mat-edit-head")
         .num_columns(2)
         .spacing(vec2(12.0, 8.0))
@@ -112,7 +234,48 @@ fn editor(ui: &mut Ui, m: &mut UserMaterial) {
             ui.end_row();
         });
     ui.add_space(8.0);
-    op_table(ui, "mat-edit-ops", m, false);
+    theme::section_label(ui, tr("Operations"));
+    ui.label(RichText::new(tr("Each is a way of working this material, with its own settings. Name them as you like: Cut, Polish, Photo…")).small().color(theme::muted()));
+    let n = m.ops.len();
+    let mut act = None;
+    egui::ScrollArea::vertical()
+        .max_height(430.0)
+        .id_salt("ops-scroll")
+        .show(ui, |ui| {
+            for k in 0..n {
+                if let Some(a) = op_card(ui, k, n, &mut m.ops[k], devices) {
+                    act = Some(a);
+                }
+                ui.add_space(4.0);
+            }
+        });
+    match act {
+        Some(OpAction::Up(k)) if k > 0 => m.ops.swap(k, k - 1),
+        Some(OpAction::Down(k)) if k + 1 < n => m.ops.swap(k, k + 1),
+        Some(OpAction::Duplicate(k)) => {
+            let mut c = m.ops[k].clone();
+            c.id = materials::new_id();
+            c.name = tf("{} (copy)", &[&c.name]);
+            m.ops.insert(k + 1, c);
+        }
+        Some(OpAction::Delete(k)) => {
+            m.ops.remove(k);
+        }
+        _ => {}
+    }
+    ui.menu_button(tr("+ Add operation"), |ui| {
+        for (p, name) in MaterialOp::presets()
+            .into_iter()
+            .zip(MaterialOp::PRESET_NAMES)
+        {
+            if ui.button(tr(name)).on_hover_text(p.summary()).clicked() {
+                let mut op = p.clone();
+                op.name = tr(name).to_string();
+                m.ops.push(op);
+                ui.close();
+            }
+        }
+    });
 }
 
 /// The create / edit window.
@@ -123,6 +286,13 @@ pub fn editor_window(app: &mut App, ctx: &egui::Context) {
     let mut open = true;
     let mut save = false;
     let mut delete = false;
+    let devices: Vec<String> = app
+        .settings
+        .profile()
+        .devices
+        .iter()
+        .map(|d| d.name.clone())
+        .collect();
     egui::Window::new(if is_new {
         tr("New material")
     } else {
@@ -134,7 +304,8 @@ pub fn editor_window(app: &mut App, ctx: &egui::Context) {
     .pivot(egui::Align2::CENTER_CENTER)
     .default_pos(ctx.content_rect().center())
     .show(ctx, |ui| {
-        editor(ui, &mut m);
+        ui.set_width(560.0);
+        editor(ui, &mut m, &devices);
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             if ui
@@ -277,24 +448,11 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(RichText::new(&m.name).strong().size(15.0));
-                    let ops: Vec<String> = Operation::ALL
+                    let ops: Vec<String> = m
+                        .ops
                         .iter()
-                        .filter_map(|&op| {
-                            let o = m.op(op);
-                            o.enabled.then(|| {
-                                format!(
-                                    "{} {:.0} % · {:.0} mm/min{}",
-                                    tr(op.label()),
-                                    o.power_pct,
-                                    o.speed_mm_min,
-                                    if o.passes > 1 {
-                                        format!(" · ×{}", o.passes)
-                                    } else {
-                                        String::new()
-                                    }
-                                )
-                            })
-                        })
+                        .filter(|o| o.enabled)
+                        .map(|o| format!("{} {}", o.name, o.summary()))
                         .collect();
                     ui.label(
                         RichText::new(format!("{} mm   {}", m.thickness_mm, ops.join("    ")))
@@ -523,7 +681,9 @@ pub fn design_bar(app: &mut App, ui: &mut Ui) {
         ui.horizontal(|ui| {
             if ui
                 .small_button(tr("Apply to all layers"))
-                .on_hover_text(tr("Fill layers engrave, line layers cut (or score)"))
+                .on_hover_text(tr(
+                    "Each layer gets its operation (or, for new layers: Fill engraves, Line cuts)",
+                ))
                 .clicked()
             {
                 let t = app.thickness();

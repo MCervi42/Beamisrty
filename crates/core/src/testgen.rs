@@ -50,6 +50,9 @@ fn label_layer(doc: &mut Document, speed: f64, power: f64) -> crate::LayerId {
         image: Default::default(),
         fill: Default::default(),
         cut: Default::default(),
+        z_offset_mm: 0.0,
+        outputs: Vec::new(),
+        op_id: None,
     })
 }
 
@@ -132,6 +135,9 @@ pub fn material_grid(p: &GridParams) -> Document {
                 image: Default::default(),
                 fill: Default::default(),
                 cut: Default::default(),
+                z_offset_mm: 0.0,
+                outputs: Vec::new(),
+                op_id: None,
             });
             let x = left + col as f64 * pitch;
             let _ = doc.add_shape(
@@ -186,6 +192,9 @@ pub fn dot_test(intervals: &[f64], speed: f64, power: f64) -> Document {
             image: Default::default(),
             fill: Default::default(),
             cut: Default::default(),
+            z_offset_mm: 0.0,
+            outputs: Vec::new(),
+            op_id: None,
         });
         let _ = doc.add_shape(
             layer,

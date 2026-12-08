@@ -18,6 +18,8 @@ pub enum Icon {
     /// Arrow pointing at an angle in degrees (0 = right, 90 = up).
     Arrow(i32),
     Home,
+    /// Two overlapping sheets: duplicate.
+    Copy,
 }
 
 /// Paints `icon` centred in `rect`.
@@ -27,6 +29,13 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let stroke = Stroke::new(1.6, color);
     let at = |x: f32, y: f32| c + vec2(x * s, y * s);
     match icon {
+        Icon::Copy => {
+            let r1 = Rect::from_min_max(at(-0.6, -0.6), at(0.25, 0.25));
+            let r2 = Rect::from_min_max(at(-0.25, -0.25), at(0.6, 0.6));
+            p.rect_stroke(r1, 1.5, Stroke::new(1.3, color), egui::StrokeKind::Middle);
+            p.rect_filled(r2, 1.5, theme::surface());
+            p.rect_stroke(r2, 1.5, Stroke::new(1.3, color), egui::StrokeKind::Middle);
+        }
         Icon::Text => {
             p.line_segment([at(-0.55, -0.6), at(0.55, -0.6)], Stroke::new(2.0, color));
             p.line_segment([at(0.0, -0.6), at(0.0, 0.65)], Stroke::new(2.0, color));
@@ -138,6 +147,33 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
 }
 
 /// A square button showing an icon. `selected` draws it as the active tool.
+/// A small button with a painted icon (for glyphs the font doesn't have).
+pub fn mini(ui: &mut Ui, icon: Icon, enabled: bool, tooltip: &str) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(
+        Vec2::splat(20.0),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    let resp = resp.on_hover_text(tooltip);
+    let fg = if !enabled {
+        theme::muted().gamma_multiply(0.5)
+    } else if resp.hovered() {
+        theme::text()
+    } else {
+        theme::muted()
+    };
+    if enabled && resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, theme::radius(), theme::surface_hi());
+    }
+    paint(ui.painter(), rect.shrink(4.0), icon, fg);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tooltip));
+    resp
+}
+
 pub fn button(ui: &mut Ui, icon: Icon, selected: bool, size: f32, tooltip: &str) -> Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     let resp = resp.on_hover_text(tooltip);
