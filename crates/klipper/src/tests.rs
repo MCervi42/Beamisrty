@@ -500,3 +500,21 @@ fn safety_sensors_stop_the_laser_in_klipper() {
         .iter()
         .any(|i| i.level == Level::Error));
 }
+
+#[test]
+fn probe_macros_only_with_a_probe() {
+    let setup = KlipperSetup::default();
+    let mut z = ZAxis::default();
+    let mut facts = analyse(&voron(), None);
+    facts.has_probe = false;
+    let cfg = generate(&setup, &z, &facts, "test");
+    assert!(!cfg.contains("OPENLASER_PROBE_FOCUS"));
+    facts.has_probe = true;
+    z.probe_offset_mm = Some(-2.25);
+    let cfg = generate(&setup, &z, &facts, "test");
+    let m = &cfg[cfg.find("[gcode_macro OPENLASER_PROBE_FOCUS]").unwrap()..];
+    assert!(m.contains("cfg.bltouch if 'bltouch' in cfg"));
+    assert!(m.contains("G0 X{x - pr.x_offset} Y{y - pr.y_offset}"));
+    assert!(m.contains("PROBE\n  _OPENLASER_PROBE_FOCUS_Z OFFSET={params.OFFSET|default(-2.250)}"));
+    assert!(cfg.contains("RESPOND MSG=\"OPENLASER_PROBE_Z={printer.probe.last_z_result}\""));
+}

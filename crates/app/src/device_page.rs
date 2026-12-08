@@ -8,7 +8,7 @@ use openlaser_core::{Connection, Firmware};
 use openlaser_drivers::Command;
 
 use crate::app::{App, Link};
-use crate::i18n::tr;
+use crate::i18n::{tf, tr};
 use crate::{controls, theme, workflow};
 
 /// Mainsail/Fluidd usually run on the same host as Moonraker, on port 80.
@@ -47,7 +47,7 @@ fn page(app: &mut App, ui: &mut Ui) {
             app.status.state.clone()
         };
         ui.label(
-            RichText::new(format!("State: {state}")).color(if connected {
+            RichText::new(tf("State: {}", &[&state])).color(if connected {
                 theme::ok()
             } else {
                 theme::muted()
@@ -67,7 +67,7 @@ fn page(app: &mut App, ui: &mut Ui) {
             }
             if let Connection::Moonraker { url } = &prof.connection {
                 if ui
-                    .button("Open web interface")
+                    .button(tr("Open web interface"))
                     .on_hover_text(tr("Mainsail or Fluidd, in your browser"))
                     .clicked()
                 {
@@ -138,9 +138,9 @@ fn page(app: &mut App, ui: &mut Ui) {
                     }
                     if let Some(h) = &app.status.homed {
                         ui.label(
-                            RichText::new(format!(
+                            RichText::new(tf(
                                 "Homed: {}",
-                                if h.is_empty() { "none" } else { h }
+                                &[&if h.is_empty() { tr("none") } else { h.as_str() }],
                             ))
                             .color(theme::muted()),
                         );
@@ -211,7 +211,7 @@ fn temperatures(app: &mut App, ui: &mut Ui) {
             });
         ui.add_space(4.0);
         if ui
-            .button("Cool down: all heaters off")
+            .button(tr("Cool down: all heaters off"))
             .on_hover_text(tr("Useful before laser jobs on a toolchanger"))
             .clicked()
         {

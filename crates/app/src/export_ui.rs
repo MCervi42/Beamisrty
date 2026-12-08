@@ -167,7 +167,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
             {
                 match std::fs::write(&path, &d.gcode) {
                     Ok(()) => app.info(tr("G-code exported")),
-                    Err(e) => app.error(format!("Could not write the file: {e}")),
+                    Err(e) => app.error(tf("Could not write the file: {}", &[&e])),
                 }
             }
         }

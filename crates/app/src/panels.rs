@@ -10,7 +10,7 @@ use openlaser_core::{LayerMode, PALETTE};
 use std::time::{Duration, Instant};
 
 use crate::app::{App, Link, Tool};
-use crate::i18n::tr;
+use crate::i18n::{tf, tr};
 use crate::icons::{self, Icon};
 use crate::theme;
 
@@ -168,6 +168,12 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         }
                     }
                     ui.separator();
+                    if menu_item(ui, tr("Group"), Some((cmd, Key::G)), app.selection.len() >= 2) {
+                        app.group_selection();
+                    }
+                    if menu_item(ui, tr("Ungroup"), Some((cmd_shift, Key::G)), app.selection_grouped()) {
+                        app.ungroup_selection();
+                    }
                     ui.menu_button(tr("Align"), |ui| {
                         for a in crate::edit::Align::ALL {
                             if menu_item(ui, tr(a.label()), None, has_sel) {
@@ -271,6 +277,10 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     }
                 });
                 ui.menu_button(tr("Tools"), |ui| {
+                    if menu_item(ui, tr("Position the material…"), None, app.doc.output_bounds().is_some()) {
+                        crate::position_guide::open(app);
+                    }
+                    ui.separator();
                     if menu_item(ui, tr("Material test grid…"), None, true) {
                         app.tools = Some(crate::tools::ToolDialog::grid(app));
                     }
@@ -375,7 +385,9 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
                     "Edit points (N): drag points and handles, double-click a line to add a point",
                 ),
             ] {
-                if icons::button(ui, icon, app.tool == tool && !app.preview, size, tip).clicked() {
+                if icons::button(ui, icon, app.tool == tool && !app.preview, size, tr(tip))
+                    .clicked()
+                {
                     if tool == Tool::Node && app.tool != Tool::Node {
                         app.canvas.nodes.shape = app.selection.first().copied();
                         app.canvas.nodes.selected.clear();
@@ -387,11 +399,18 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
             ui.add_space(4.0);
             ui.separator();
             ui.add_space(4.0);
-            if icons::button(ui, Icon::Preview, app.preview, size, "Preview toolpath (P)").clicked()
+            if icons::button(
+                ui,
+                Icon::Preview,
+                app.preview,
+                size,
+                tr("Preview toolpath (P)"),
+            )
+            .clicked()
             {
                 app.preview = !app.preview;
             }
-            if icons::button(ui, Icon::Fit, false, size, "Zoom to fit (F)").clicked() {
+            if icons::button(ui, Icon::Fit, false, size, tr("Zoom to fit (F)")).clicked() {
                 app.canvas.fit_requested = true;
             }
         });
@@ -986,7 +1005,10 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
 
     if let Some(b) = app.selection_bounds() {
         ui.add_space(8.0);
-        theme::section_label(ui, &format!("Selection · {}", app.selection.len()));
+        theme::section_label(
+            ui,
+            &crate::i18n::tf("Selection · {}", &[&app.selection.len()]),
+        );
         theme::card().show(ui, |ui| {
             ui.set_width(ui.available_width());
             let (mut x, mut y, mut w, mut h) = (b.x0, b.y0, b.width(), b.height());
@@ -1008,22 +1030,35 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         changed = Some(Affine::translate((0.0, y - b.y0)));
                     }
                     ui.end_row();
+                    let lock = app.keep_ratio;
                     ui.label("W");
                     if field(ui, &mut w) && w > 0.01 && b.width() > 1e-9 {
                         let f = w / b.width();
-                        changed = Some(scale_about(b.origin(), f));
+                        changed = Some(if lock {
+                            scale_about(b.origin(), f)
+                        } else {
+                            scale_xy_about(b.origin(), f, 1.0)
+                        });
                     }
                     ui.label("H");
                     if field(ui, &mut h) && h > 0.01 && b.height() > 1e-9 {
                         let f = h / b.height();
-                        changed = Some(scale_about(b.origin(), f));
+                        changed = Some(if lock {
+                            scale_about(b.origin(), f)
+                        } else {
+                            scale_xy_about(b.origin(), 1.0, f)
+                        });
                     }
                     ui.end_row();
                 });
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut app.keep_ratio, tr("Keep proportions"))
+                    .on_hover_text(tr("Untick to change width and height separately (stretch)"));
+            });
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 if ui
-                    .button("Rotate left")
+                    .button(tr("Rotate left"))
                     .on_hover_text(tr("Rotate counter-clockwise"))
                     .clicked()
                 {
@@ -1032,7 +1067,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                     ));
                 }
                 if ui
-                    .button("Rotate right")
+                    .button(tr("Rotate right"))
                     .on_hover_text(tr("Rotate clockwise"))
                     .clicked()
                 {
@@ -1045,6 +1080,27 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                 }
                 if ui.button(tr("Flip V")).clicked() {
                     app.transform_selection_about_center(Affine::FLIP_Y);
+                }
+            });
+            ui.horizontal(|ui| {
+                if app.selection_grouped() {
+                    ui.label(
+                        RichText::new(tr("Grouped: moves as one"))
+                            .size(12.0)
+                            .color(theme::accent()),
+                    );
+                    if ui.small_button(tr("Ungroup")).clicked() {
+                        app.ungroup_selection();
+                    }
+                } else if app.selection.len() >= 2
+                    && ui
+                        .small_button(tr("Group"))
+                        .on_hover_text(tr(
+                            "Keep these together: they select and move as one (Ctrl/Cmd+G)",
+                        ))
+                        .clicked()
+                {
+                    app.group_selection();
                 }
             });
             if let Some(t) = changed {
@@ -1074,9 +1130,12 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                 }
             });
             ui.label(
-                RichText::new(format!(
-                    "Laser on {:.0} mm · travel {:.0} mm",
-                    stats.cut_mm, stats.travel_mm
+                RichText::new(tf(
+                    "Laser on {} mm · travel {} mm",
+                    &[
+                        &format!("{:.0}", stats.cut_mm),
+                        &format!("{:.0}", stats.travel_mm),
+                    ],
                 ))
                 .color(theme::muted())
                 .size(12.0),
@@ -1093,6 +1152,12 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
             }
         });
     }
+}
+
+fn scale_xy_about(o: kurbo::Point, fx: f64, fy: f64) -> Affine {
+    Affine::translate(o.to_vec2())
+        * Affine::scale_non_uniform(fx, fy)
+        * Affine::translate(-o.to_vec2())
 }
 
 fn scale_about(o: kurbo::Point, f: f64) -> Affine {
@@ -1124,12 +1189,12 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
                 "Turn on ventilation or air assist",
                 "Stay with the machine the whole time",
             ] {
-                ui.label(format!("•  {item}"));
+                ui.label(format!("•  {}", tr(item)));
             }
             ui.add_space(6.0);
             let est = app.planned().stats.est_seconds;
             ui.label(
-                RichText::new(format!("Estimated time: {}", format_duration(est)))
+                RichText::new(tf("Estimated time: {}", &[&format_duration(est)]))
                     .color(theme::muted()),
             );
             ui.add_space(10.0);
@@ -1165,7 +1230,7 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
             .unwrap_or_default();
         let modal = egui::Modal::new(egui::Id::unique("confirm-macro")).show(ctx, |ui| {
             ui.set_width(320.0);
-            ui.heading(format!("Run \"{name}\"?"));
+            ui.heading(tf("Run \"{}\"?", &[&name]));
             ui.add_space(8.0);
             let mut decision = None;
             ui.horizontal(|ui| {
@@ -1193,11 +1258,22 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
         let modal = egui::Modal::new(egui::Id::unique("about")).show(ctx, |ui| {
             ui.set_width(340.0);
             ui.heading(tr("OpenLaser"));
-            ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+            ui.label(tf("Version {}", &[&crate::update::current_version()]));
             ui.add_space(6.0);
             ui.label(tr(
-                "Free, open-source laser software for GRBL lasers and Klipper machines.",
+                "Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers. GRBL lasers work too.",
             ));
+            ui.horizontal(|ui| {
+                ui.label(tr("Developed by"));
+                ui.hyperlink_to("MCervi42", "https://github.com/MCervi42");
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.hyperlink_to(tr("Source code"), crate::update::REPO_URL);
+                ui.label("·");
+                ui.hyperlink_to(tr("Releases"), format!("{}/releases", crate::update::REPO_URL));
+                ui.label("·");
+                ui.hyperlink_to(tr("Report a problem"), format!("{}/issues", crate::update::REPO_URL));
+            });
             ui.label(RichText::new(tr("Licensed under GPL-3.0-or-later.")).color(theme::muted()));
             ui.add_space(8.0);
             ui.button(tr("Close")).clicked()
@@ -1335,9 +1411,9 @@ fn text_card(app: &mut App, ui: &mut Ui) {
             });
         if !installed && !scanning {
             ui.label(
-                RichText::new(format!(
+                RichText::new(tf(
                     "\"{}\" isn't installed on this computer. The saved outline is kept; editing uses the built-in font.",
-                    t.family
+                    &[&t.family],
                 ))
                 .color(theme::warn())
                 .size(12.0),

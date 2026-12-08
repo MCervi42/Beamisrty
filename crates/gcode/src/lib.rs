@@ -36,6 +36,9 @@ pub struct GcodeOptions {
     pub devices: Vec<openlaser_core::devices::Device>,
     /// The machine has a Z axis OpenLaser may move (for layer focus offsets).
     pub z_moves: bool,
+    /// Klipper: probe the material at the job's centre and focus from it,
+    /// with this offset (focus minus probe trigger height).
+    pub probe_offset_mm: Option<f64>,
 }
 
 impl GcodeOptions {
@@ -60,6 +63,9 @@ impl GcodeOptions {
             laser_offset: profile.laser_offset_mm,
             devices: profile.devices.clone(),
             z_moves: profile.z.present,
+            probe_offset_mm: (profile.firmware == Dialect::Klipper)
+                .then(|| profile.z.probe())
+                .flatten(),
         }
     }
 
@@ -92,6 +98,7 @@ impl Default for GcodeOptions {
             laser_offset: [0.0, 0.0],
             devices: Vec::new(),
             z_moves: false,
+            probe_offset_mm: None,
         }
     }
 }
@@ -188,6 +195,23 @@ fn write_marks(
     }
 }
 
+/// Middle of everything the laser burns, in design coordinates.
+fn job_centre(sections: &[(Option<f64>, &Toolpath)]) -> Option<kurbo::Point> {
+    let mut b: Option<kurbo::Rect> = None;
+    for (_, tp) in sections {
+        let mut prev: Option<kurbo::Point> = None;
+        for op in &tp.ops {
+            if let Op::Cut { to, .. } = *op {
+                for p in prev.into_iter().chain([to]) {
+                    b = Some(b.map_or(kurbo::Rect::from_points(p, p), |r| r.union_pt(p)));
+                }
+            }
+            prev = Some(op.to());
+        }
+    }
+    b.map(|r| r.center())
+}
+
 /// Like [`write`], with several toolpaths; each may first move Z to a height.
 pub fn write_sections(sections: &[(Option<f64>, &Toolpath)], opts: &GcodeOptions) -> String {
     let mut g = String::new();
@@ -228,6 +252,15 @@ pub fn write_sections(sections: &[(Option<f64>, &Toolpath)], opts: &GcodeOptions
                 "OPENLASER_START THICKNESS={}{focus} ; tool, focus, air assist",
                 num(opts.thickness_mm.max(0.0))
             );
+            if let (Some(off), Some(c)) = (opts.probe_offset_mm, job_centre(sections)) {
+                let _ = writeln!(
+                    w,
+                    "OPENLASER_PROBE_FOCUS X={} Y={} OFFSET={} ; touch the material, then focus",
+                    num(c.x),
+                    num(c.y),
+                    num(off)
+                );
+            }
         }
     }
 
@@ -522,6 +555,33 @@ mod tests {
             let g = write(&Toolpath::default(), &opts);
             assert!(g.contains("M5"));
         }
+    }
+
+    #[test]
+    fn probe_focus_at_the_job_centre() {
+        let mut opts = GcodeOptions {
+            dialect: Dialect::Klipper,
+            probe_offset_mm: Some(-1.5),
+            ..Default::default()
+        };
+        let g = write(&square_path(), &opts);
+        let probe = g
+            .find("OPENLASER_PROBE_FOCUS X=15 Y=5 OFFSET=-1.5")
+            .expect(&g);
+        assert!(g.find("OPENLASER_START").unwrap() < probe);
+        opts.dialect = Dialect::Grbl;
+        assert!(!write(&square_path(), &opts).contains("PROBE"));
+        let mut p = MachineProfile::default();
+        p.z.present = true;
+        p.z.probe_focus = true;
+        assert_eq!(
+            GcodeOptions::for_profile(&p).probe_offset_mm,
+            None,
+            "not calibrated"
+        );
+        p.z.probe_offset_mm = Some(2.0);
+        p.firmware = Dialect::Klipper;
+        assert_eq!(GcodeOptions::for_profile(&p).probe_offset_mm, Some(2.0));
     }
 
     #[test]

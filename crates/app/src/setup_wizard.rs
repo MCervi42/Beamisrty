@@ -14,7 +14,7 @@ use openlaser_drivers::setup::{Installed, KlipperState, PrinterConfig, Setup};
 use openlaser_klipper::{self as kl, Level, PauseHooks, PrinterFacts};
 
 use crate::app::{App, Phase};
-use crate::i18n::tr;
+use crate::i18n::{tf, tr};
 use crate::{theme, workflow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -612,7 +612,7 @@ fn analyse_step(app: &mut App, ui: &mut Ui) {
                 yes_no(f.already_installed).into(),
             );
         });
-    egui::CollapsingHeader::new(format!("Pins already in use ({})", f.used_pins.len()))
+    egui::CollapsingHeader::new(tf("Pins already in use ({})", &[&f.used_pins.len()]))
         .default_open(false)
         .show(ui, |ui| {
             for u in &f.used_pins {
@@ -1043,7 +1043,7 @@ fn review_step(app: &mut App, ui: &mut Ui) {
             );
         }
         if ui
-            .button("Save file instead…")
+            .button(tr("Save file instead…"))
             .on_hover_text(tr("Install it yourself"))
             .clicked()
         {
@@ -1123,7 +1123,7 @@ fn install_step(app: &mut App, ui: &mut Ui) {
         }
         (Some(state), _) => {
             ui.label(
-                RichText::new(format!("Klipper is {} after the restart:", state.state))
+                RichText::new(tf("Klipper is {} after the restart:", &[&state.state]))
                     .color(theme::danger())
                     .strong(),
             );

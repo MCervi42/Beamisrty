@@ -390,7 +390,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
         {
             match std::fs::write(&path, g) {
                 Ok(()) => app.info(tr("G-code saved")),
-                Err(e) => app.error(format!("Could not write the file: {e}")),
+                Err(e) => app.error(tf("Could not write the file: {}", &[&e])),
             }
         }
     };

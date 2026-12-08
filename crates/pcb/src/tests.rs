@@ -69,7 +69,31 @@ fn files() -> PcbFiles {
         copper: COPPER.into(),
         outline: Some(OUTLINE.into()),
         drills: Some(DRILLS.into()),
+        silkscreen: None,
     }
+}
+
+#[test]
+fn silkscreen_stays_on_the_board() {
+    let mut f = files();
+    // A line across the board and a pad far outside it.
+    f.silkscreen = Some(
+        "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.300000*%\n%ADD11C,1.000000*%\nD10*\nX2000000Y-2000000D02*\nX8000000Y-2000000D01*\nD11*\nX500000000Y500000000D03*\nM02*\n"
+            .into(),
+    );
+    let r = build(&f, &PcbSettings::default()).unwrap();
+    assert!(!r.silk.is_empty(), "the line is engraved");
+    for p in &r.silk {
+        let b = kurbo::Shape::bounding_box(p);
+        assert!(
+            b.x1 <= r.board.x1 + 0.1 && b.y1 <= r.board.y1 + 0.1,
+            "kept to the board: {b:?}"
+        );
+    }
+    assert!(build(&files(), &PcbSettings::default())
+        .unwrap()
+        .silk
+        .is_empty());
 }
 
 #[test]

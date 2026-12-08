@@ -276,6 +276,9 @@ pub struct Shape {
     /// outline, so the shape still works where the font isn't installed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<text::TextData>,
+    /// Shapes with the same group move and get selected together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<u32>,
 }
 
 impl Shape {
@@ -396,6 +399,7 @@ impl Document {
             path,
             image: None,
             text: None,
+            group: None,
         }))
     }
 
@@ -414,6 +418,7 @@ impl Document {
             path: outline,
             image: None,
             text: Some(text),
+            group: None,
         }))
     }
 
@@ -440,6 +445,7 @@ impl Document {
             path: primitives::rect(rect),
             image: Some(image),
             text: None,
+            group: None,
         }))
     }
 
@@ -455,18 +461,76 @@ impl Document {
             let mine = existing.unwrap_or_else(|| self.add_layer(l.clone()));
             map.insert(id, mine);
         }
+        let mut groups = std::collections::HashMap::new();
+        let mut next = self.next_group();
         other
             .shapes()
             .filter_map(|(_, s)| {
                 let layer = *map.get(&s.layer)?;
+                let group = s.group.map(|g| {
+                    *groups.entry(g).or_insert_with(|| {
+                        next += 1;
+                        next - 1
+                    })
+                });
                 Some(self.shapes.insert(Shape {
                     layer,
                     path: s.path.clone(),
                     image: s.image.clone(),
                     text: s.text.clone(),
+                    group,
                 }))
             })
             .collect()
+    }
+
+    /// A group number no shape uses yet.
+    pub fn next_group(&self) -> u32 {
+        self.shapes
+            .values()
+            .filter_map(|s| s.group)
+            .max()
+            .map_or(1, |g| g + 1)
+    }
+
+    /// Puts the shapes in one new group. Returns its number.
+    pub fn group(&mut self, ids: &[ShapeId]) -> u32 {
+        let g = self.next_group();
+        if ids.len() < 2 {
+            return g; // a group of one is no group
+        }
+        for id in ids {
+            if let Some(s) = self.shapes.get_mut(*id) {
+                s.group = Some(g);
+            }
+        }
+        g
+    }
+
+    pub fn ungroup(&mut self, ids: &[ShapeId]) {
+        for id in ids {
+            if let Some(s) = self.shapes.get_mut(*id) {
+                s.group = None;
+            }
+        }
+    }
+
+    /// The shapes plus every shape grouped with them.
+    pub fn with_groups(&self, ids: &[ShapeId]) -> Vec<ShapeId> {
+        let groups: std::collections::HashSet<u32> = ids
+            .iter()
+            .filter_map(|id| self.shapes.get(*id)?.group)
+            .collect();
+        if groups.is_empty() {
+            return ids.to_vec();
+        }
+        let mut out = ids.to_vec();
+        for (id, s) in &self.shapes {
+            if s.group.is_some_and(|g| groups.contains(&g)) && !out.contains(&id) {
+                out.push(id);
+            }
+        }
+        out
     }
 
     /// Whether any shape on the layer is an image.
@@ -543,10 +607,19 @@ impl Document {
             .iter()
             .filter_map(|&id| self.shapes.get(id).cloned())
             .collect();
+        // Copies of a group form a new group of their own.
+        let mut groups = std::collections::HashMap::new();
+        let mut next = self.next_group();
         copies
             .into_iter()
             .map(|mut s| {
                 s.apply(t);
+                s.group = s.group.map(|g| {
+                    *groups.entry(g).or_insert_with(|| {
+                        next += 1;
+                        next - 1
+                    })
+                });
                 self.shapes.insert(s)
             })
             .collect()
@@ -713,6 +786,36 @@ fn dist_to_segment(p: Point, a: Point, b: Point) -> f64 {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn groups_select_and_copy_together() {
+        let mut d = Document::new();
+        let l = d.layer_for_color(PALETTE[0]);
+        let a = d
+            .add_shape(l, primitives::rect(Rect::new(0.0, 0.0, 1.0, 1.0)))
+            .unwrap();
+        let b = d
+            .add_shape(l, primitives::rect(Rect::new(2.0, 0.0, 3.0, 1.0)))
+            .unwrap();
+        let c = d
+            .add_shape(l, primitives::rect(Rect::new(4.0, 0.0, 5.0, 1.0)))
+            .unwrap();
+        assert_eq!(d.with_groups(&[a]), vec![a]);
+        let g = d.group(&[a, b]);
+        let mut got = d.with_groups(&[b]);
+        got.sort();
+        let mut want = vec![a, b];
+        want.sort();
+        assert_eq!(got, want);
+        assert_eq!(d.with_groups(&[c]), vec![c]);
+        let copies = d.duplicate(&[a, b], 10.0, 0.0);
+        let cg = d.shape(copies[0]).unwrap().group.unwrap();
+        assert_ne!(cg, g, "copies get their own group");
+        assert_eq!(d.shape(copies[1]).unwrap().group, Some(cg));
+        d.ungroup(&[a, b]);
+        assert_eq!(d.with_groups(&[a]), vec![a]);
+    }
+
     use super::*;
 
     fn square(size: f64) -> BezPath {

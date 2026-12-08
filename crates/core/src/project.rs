@@ -44,7 +44,7 @@ pub struct Project {
     /// The machine it was made for.
     pub machine: Option<MachineProfile>,
     pub placement: Option<Placement>,
-    /// The marked material on the bed: x, y, width, height (mm).
+    /// The marked material on the bed: two opposite corners x0, y0, x1, y1 (mm).
     pub material_area: Option<[f64; 4]>,
     pub view: Option<ViewState>,
     pub notes: String,

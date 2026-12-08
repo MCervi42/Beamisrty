@@ -1138,3 +1138,184 @@ Deep engrave	深度雕刻
 Mark (no cut)	标记（不切穿）
 Fast cut	快速切割
 Polish	抛光
+
+# Groups, silkscreen, quick placement, positioning guide, probe, checklist, About
+"{}" isn't installed on this computer. The saved outline is kept; editing uses the built-in font.	此电脑未安装“{}”。已保存的轮廓保留；编辑时使用内置字体。
+A corner off? Nudge the piece, not the numbers: the numbers match the job.	某个角对不上？挪动材料，而不是改数字：数字与作业对应。
+A guide: what size of material to use, where to put it, and checking it under the laser.	向导：用多大的材料、放在哪里，以及在激光下检查。
+A margin leaves room for small placement errors and for burnt, uneven edges.	留边可容纳小的摆放误差以及烧焦、不平整的边缘。
+A spot on the bed	工作台上的位置
+Add copper outline as a reference layer (not cut)	将铜箔轮廓添加为参考图层（不切割）
+Add item	添加项目
+Add something to the design first: the guide sizes the material from the job.	请先在设计中添加内容：向导根据作业计算材料尺寸。
+Added {} shapes	已添加 {} 个图形
+Air assist on for cutting; check the lens is clean.	切割时打开气辅；检查镜片是否干净。
+All four corners checked.	四个角都已检查。
+At coordinates	按坐标
+At this spot the piece hangs off the bed.	在此位置材料超出工作台。
+Back to the built-in list	恢复内置列表
+Before you start:	开始之前：
+Board {} × {} mm · laser area {} mm² · {} drill marks	电路板 {} × {} 毫米 · 激光面积 {} 平方毫米 · {} 个钻孔标记
+Bottom of the screen is the front of the machine (Y 0).	屏幕底部是机器的前方（Y 0）。
+Bottom-left corner	左下角
+Calibrate the probe first (Settings › Machine).	请先校准探针（设置 › 机器）。
+Calibrate: probe the bare bed	校准：探测空工作台
+Checklist items	检查清单项目
+Choose the copper layer	请选择铜层
+Cool down: all heaters off	冷却：关闭所有加热器
+Could not open the project: {}	无法打开项目：{}
+Could not read the file: {}	无法读取文件：{}
+Could not save: {}	无法保存：{}
+Could not switch modes: {}	无法切换模式：{}
+Cut parts should not touch the edge of the piece: they may fall or tilt.	切割零件不要碰到材料边缘：它们可能掉落或倾斜。
+Developed by	开发者
+Disconnected: {}	已断开：{}
+Done	完成
+Estimated time: {}	预计时间：{}
+Extra pass along the edges (crisper traces)	沿边缘额外走一遍（走线更清晰）
+Fits, with {} mm spare in width and {} mm in height.	合适：宽度余 {} 毫米，高度余 {} 毫米。
+Fix the problem above first.	请先解决上面的问题。
+Focus at Z {} mm  =  focus height {} + material {}	焦点在 Z {} 毫米  =  焦点高度 {} + 材料 {}
+Focus height minus the height where the probe triggers, both on the bare bed.	焦点高度减去探针触发高度，两者都在空工作台上测得。
+Focus height set to {} mm (Z {} minus {} mm material)	焦点高度设为 {} 毫米（Z {} 减去 {} 毫米材料）
+Focus is here	焦点在此
+Frame the job	作业取框
+Group	编组
+Grouped: moves as one	已编组：整体移动
+Height (Y)	高度（Y）
+Hold the piece flat: tape, magnets or pins clear of the job's path.	将材料压平：胶带、磁铁或钉子避开作业路径。
+Homed: {}	已回零：{}
+If the piece sits askew, square it against a stop or a straight edge.	如果材料放歪了，靠着挡块或直边摆正。
+It fits, but with less margin than recommended: place and check it carefully.	能放下，但余量小于建议值：请仔细摆放并检查。
+Jog the laser over the piece's bottom-left corner first.	先把激光移到材料的左下角上方。
+Keep proportions	保持比例
+Keep these together: they select and move as one (Ctrl/Cmd+G)	放在一起：作为整体选择和移动（Ctrl/Cmd+G）
+Klipper is {} after the restart:	重启后 Klipper 状态为 {}：
+Laser now: {}	激光当前：{}
+Laser on {} mm · travel {} mm	出光 {} 毫米 · 空移 {} 毫米
+Last check: trace the job's outline on the piece.	最后检查：在材料上走一遍作业轮廓。
+Licence	许可证
+Margin all round	四周留边
+Mark the material first.	请先标记材料。
+Material placed: the canvas shows it on the bed.	材料已放置：画布上显示了它在工作台上的位置。
+Material thickness: {} mm.	材料厚度：{} 毫米。
+Measure the piece you have and enter its size.	测量你的材料并输入尺寸。
+Middle of the bed	工作台中央
+Middle of the material	材料中央
+Move the laser to that corner	将激光移到该角
+Move to focus height	移到焦点高度
+Moved by hand: start here	已手动移动：从这里开始
+No Z axis: set the focus by hand with your gauge or spacer, on top of the piece.	没有 Z 轴：用对焦规或垫块在材料表面手动对焦。
+No motorised Z: raise the laser by hand so it focuses on the top of the {} mm material.	没有电动 Z 轴：手动升高激光，使其对焦在 {} 毫米厚材料的表面。
+Not started	未开始
+Nothing under the piece that must not burn; leave the honeycomb or slats clear.	材料下方不要有不能烧的东西；保持蜂窝板或支撑条空着。
+On toolchangers, a check that the other tools are parked is added too.	在换刀机上，还会加上“其他工具已停放”的检查。
+Open web interface	打开网页界面
+OpenLaser	OpenLaser
+Pick a corner to push the piece against your stops, or the middle.	选择一个角，把材料靠在挡块上，或选中央。
+Pins already in use ({})	已占用的引脚（{}）
+Position the material	放置材料
+Position the material…	放置材料…
+Preview toolpath (P)	预览路径（P）
+Printer macros ({})	打印机宏（{}）
+Probe calibrated: offset {} mm (triggered at Z {}).	探针已校准：偏移 {} 毫米（在 Z {} 触发）。
+Probe offset	探针偏移
+Probe on the laser head (BLTouch)	激光头上的探针（BLTouch）
+Probe the material and focus	探测材料并对焦
+Probing the bed…	正在探测工作台…
+Put on the bed	放到工作台上
+Put the job's {} here	把作业的{}放在这里
+Put the {} × {} mm piece with its bottom-left corner at:	将 {} × {} 毫米的材料左下角放在：
+Quick: put the job at the bed's…	快速：把作业放到工作台的…
+Recommended piece	建议材料尺寸
+Reinstall the Klipper config after turning this on: it adds the probe macros.	开启后请重新安装 Klipper 配置：它会添加探针宏。
+Releases	发布版本
+Report a problem	报告问题
+Report a problem or suggest an idea	报告问题或提出建议
+Right in the middle of the bed	正好在工作台中央
+Rotate left	向左旋转
+Rotate right	向右旋转
+Rough time per pass at 1500 mm/min: {}	1500 毫米/分钟时每遍大约用时：{}
+Run "{}"?	运行“{}”？
+Running · {}%	运行中 · {}%
+Runs the laser around the piece's edge, beam off or at pointer power.	让激光沿材料边缘走一圈，不出光或以指示功率出光。
+Save file instead…	改为保存文件…
+Selection	选择
+Selection · {}	选择 · {}
+Send the laser to each corner and check it sits just inside the piece.	把激光移到每个角，检查它刚好在材料内侧。
+Set the focus height first. With nothing on the bed, the probe touches it where the laser is, and the offset is worked out.	请先设置焦点高度。工作台上不放东西，探针会在激光所在处触碰台面，并算出偏移。
+Show the whole bed, centred	居中显示整个工作台
+Show the whole design	显示整个设计
+Silkscreen (optional)	丝印层（可选）
+Silkscreen: engraved on its own layer after etching	丝印：蚀刻后在单独图层上雕刻
+Smallest margin to the edge: {} mm.	离边缘最小距离：{} 毫米。
+Smallest piece that works	可用的最小材料
+Source code	源代码
+State: {}	状态：{}
+Step by step…	分步引导…
+Step {} of {}	第 {} 步，共 {} 步
+Swap width and height	交换宽和高
+The design is empty.	设计为空。
+The frame should stay inside the piece on every side.	取框的每一边都应在材料内。
+The job measures {} × {} mm.	作业尺寸为 {} × {} 毫米。
+The job's {} goes at:	作业的{}放在：
+The piece is centred on the job as it sits on the canvas.	材料以画布上作业的当前位置为中心。
+The piece is too small this way round, but it fits turned 90°: turn the design or the piece.	这个方向材料太小，但转 90° 就能放下：旋转设计或材料。
+The piece is too small: {} mm short in width, {} mm in height.	材料太小：宽度差 {} 毫米，高度差 {} 毫米。
+Then go to Run: the checklist there covers the rest.	然后进入运行：其余事项在那里的检查清单中。
+Thickness sets the focus height for this job.	厚度决定此作业的焦点高度。
+Tick each corner once the laser is over it.	激光到达每个角上方后勾选该角。
+Touch the material with the probe at the start of each job and focus on it	每次作业开始时用探针触碰材料并据此对焦
+Touches the piece with the probe and sets the focus from what it finds.	用探针触碰材料，并据此设置焦点。
+Trace the whole outline	走完整轮廓
+Ungroup	取消编组
+Untick to change width and height separately (stretch)	取消勾选可分别修改宽和高（拉伸）
+Untitled	未命名
+Use a flat piece: warped material goes out of focus.	使用平整的材料：翘曲的材料会失焦。
+Use the laser's position	使用激光当前位置
+Use the recommended size	使用建议尺寸
+Version {}	版本 {}
+Visible pointer ({} % power)	可见指示光（{} % 功率）
+Wait for the job to finish before moving the laser.	请等作业结束后再移动激光。
+Where should the piece go?	材料放在哪里？
+Where the job is now	作业当前位置
+Whole bed	整个工作台
+Width (X)	宽度（X）
+Works with warped or unmeasured material: no thickness needed. Needs a [bltouch] or [probe] section in printer.cfg.	适用于翘曲或未测量的材料：无需厚度。需要 printer.cfg 中有 [bltouch] 或 [probe] 段。
+Zoom in	放大
+Zoom out	缩小
+Zoom to fit (F)	缩放以适应（F）
+Zoom to the selected shapes	缩放到所选图形
+[fan_generic]	[fan_generic]
+[output_pin]	[output_pin]
+copper (orange) · laser outline (yellow)	铜（橙色）· 激光轮廓（黄色）
+copper (orange) · laser outline (yellow) · silkscreen (white)	铜（橙色）· 激光轮廓（黄色）· 丝印（白色）
+e.g. board-F_Silkscreen.gbr: labels and part outlines, engraved on their own layer	例如 board-F_Silkscreen.gbr：标注和元件轮廓，在单独图层上雕刻
+front	前
+none	无
+not calibrated	未校准
+the selection	所选内容
+the whole design	整个设计
+{} of {}	{} / {}
+Material size	材料尺寸
+Your piece	你的材料
+Place it	放置
+Check the corners	检查四角
+Focus and hold-down	对焦与固定
+Frame and go	取框并开始
+Bottom-left	左下
+Bottom-right	右下
+Top-right	右上
+Top-left	左上
+Select and move (V)	选择并移动（V）
+Rectangle (R)	矩形（R）
+Ellipse (E)	椭圆（E）
+Text (T): click where the text starts	文字（T）：点击文字起点
+Wear safety glasses rated for your laser	佩戴适合你激光的防护眼镜
+Turn on ventilation or air assist	打开通风或气辅
+Stay with the machine the whole time	全程守在机器旁
+Safety glasses on, rated for this laser	已戴好适合此激光的防护眼镜
+Exhaust or ventilation running	排风或通风已开启
+Material flat, secured and in focus	材料平整、已固定并已对焦
+Fire extinguisher at hand; I'll stay with the machine	灭火器在手边；我会守在机器旁
+Other tools parked and hotends cooling	其他工具已停放，热端正在冷却

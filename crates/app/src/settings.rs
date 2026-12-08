@@ -921,6 +921,45 @@ fn machine(app: &mut App, ui: &mut Ui) {
             );
         }
     }
+    let mut calibrate_probe = false;
+    if fw == Firmware::Klipper {
+        ui.add_space(10.0);
+        theme::section_label(ui, t("Probe on the laser head (BLTouch)"));
+        let z = &mut p.z;
+        ui.add_enabled_ui(z.present, |ui| {
+            ui.checkbox(
+                &mut z.probe_focus,
+                t("Touch the material with the probe at the start of each job and focus on it"),
+            )
+            .on_hover_text(t("Works with warped or unmeasured material: no thickness needed. Needs a [bltouch] or [probe] section in printer.cfg."));
+            ui.add_enabled_ui(z.probe_focus, |ui| {
+                ui.horizontal(|ui| {
+                    let l = ui.label(t("Probe offset"));
+                    let mut off = z.probe_offset_mm.unwrap_or(0.0);
+                    if ui
+                        .add(DragValue::new(&mut off).range(-100.0..=100.0).speed(0.01).suffix(" mm"))
+                        .labelled_by(l.id)
+                        .on_hover_text(t("Focus height minus the height where the probe triggers, both on the bare bed."))
+                        .changed()
+                    {
+                        z.probe_offset_mm = Some(off);
+                    }
+                    if z.probe_offset_mm.is_none() {
+                        ui.label(RichText::new(t("not calibrated")).color(theme::warn()).size(12.0));
+                    }
+                });
+                calibrate_probe = ui
+                    .button(t("Calibrate: probe the bare bed"))
+                    .on_hover_text(t("Set the focus height first. With nothing on the bed, the probe touches it where the laser is, and the offset is worked out."))
+                    .clicked();
+                ui.label(
+                    RichText::new(t("Reinstall the Klipper config after turning this on: it adds the probe macros."))
+                        .color(theme::muted())
+                        .size(12.0),
+                );
+            });
+        });
+    }
     let saved = p.saved_points.clone();
     if !saved.is_empty() {
         ui.add_space(10.0);
@@ -937,6 +976,9 @@ fn machine(app: &mut App, ui: &mut Ui) {
         if let Some(n) = remove {
             app.settings.profiles[i].saved_points.remove(n);
         }
+    }
+    if calibrate_probe {
+        app.probe_calibrate();
     }
 }
 
@@ -1237,6 +1279,82 @@ fn macros(app: &mut App, ui: &mut Ui) {
         });
 }
 
+/// The pre-start checklist: edit, reorder, add and remove items.
+fn checklist_editor(app: &mut App, ui: &mut Ui) {
+    ui.label(RichText::new(t("Checklist items")).strong());
+    let mut items = app
+        .settings
+        .checklist_items
+        .clone()
+        .unwrap_or_else(crate::app::default_checklist);
+    let mut changed = false;
+    let mut act: Option<(usize, i32)> = None; // (row, -1 up / 1 down / 0 remove)
+    let n = items.len();
+    for (k, item) in items.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(format!("{}.", k + 1)).color(theme::muted()));
+            changed |= ui
+                .add(egui::TextEdit::singleline(item).desired_width(330.0))
+                .changed();
+            if crate::icons::mini(ui, crate::icons::Icon::Arrow(90), k > 0, t("Move up")).clicked()
+            {
+                act = Some((k, -1));
+            }
+            if crate::icons::mini(
+                ui,
+                crate::icons::Icon::Arrow(270),
+                k + 1 < n,
+                t("Move down"),
+            )
+            .clicked()
+            {
+                act = Some((k, 1));
+            }
+            if ui.small_button("×").on_hover_text(t("Remove")).clicked() {
+                act = Some((k, 0));
+            }
+        });
+    }
+    match act {
+        Some((k, 0)) => {
+            items.remove(k);
+            changed = true;
+        }
+        Some((k, d)) => {
+            items.swap(k, (k as i32 + d) as usize);
+            changed = true;
+        }
+        None => {}
+    }
+    ui.horizontal(|ui| {
+        if ui.button(t("Add item")).clicked() {
+            items.push(String::new());
+            changed = true;
+        }
+        if app.settings.checklist_items.is_some()
+            && ui.button(t("Back to the built-in list")).clicked()
+        {
+            app.settings.checklist_items = None;
+            app.checklist.iter_mut().for_each(|c| *c = false);
+            changed = false;
+        }
+    });
+    if app.is_toolchanger() {
+        ui.label(
+            RichText::new(t(
+                "On toolchangers, a check that the other tools are parked is added too.",
+            ))
+            .color(theme::muted())
+            .size(11.5),
+        );
+    }
+    if changed {
+        app.settings.checklist_items = Some(items);
+        // A changed list is checked again from the start.
+        app.checklist = vec![false; app.checklist_items().len()];
+    }
+}
+
 fn jobs(app: &mut App, ui: &mut Ui) {
     let s = &mut app.settings;
     theme::section_label(ui, t("Safety"));
@@ -1249,6 +1367,9 @@ fn jobs(app: &mut App, ui: &mut Ui) {
             .color(theme::muted())
             .size(11.5),
     );
+    ui.add_space(6.0);
+    checklist_editor(app, ui);
+    let s = &mut app.settings;
     ui.add_space(10.0);
     theme::section_label(ui, t("Jogging"));
     grid(ui, "jog", |ui| {
@@ -1345,10 +1466,26 @@ fn about(app: &mut App, ui: &mut Ui) {
         "Free and open-source. Licensed under the GNU GPL, version 3 or later.",
     ));
     ui.add_space(6.0);
-    ui.hyperlink_to(
-        t("Source code and releases"),
-        "https://github.com/MCervi42/OpenLaser",
-    );
+    ui.horizontal(|ui| {
+        ui.label(t("Developed by"));
+        ui.hyperlink_to("MCervi42", "https://github.com/MCervi42");
+    });
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.hyperlink_to(t("Source code"), crate::update::REPO_URL);
+        ui.label("·");
+        ui.hyperlink_to(
+            t("Releases"),
+            format!("{}/releases", crate::update::REPO_URL),
+        );
+        ui.label("·");
+        ui.hyperlink_to(
+            t("Report a problem or suggest an idea"),
+            format!("{}/issues", crate::update::REPO_URL),
+        );
+        ui.label("·");
+        ui.hyperlink_to(t("Licence"), "https://www.gnu.org/licenses/gpl-3.0.html");
+    });
 
     ui.add_space(12.0);
     theme::section_label(ui, t("Updates"));

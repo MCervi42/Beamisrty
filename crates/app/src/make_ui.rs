@@ -942,6 +942,8 @@ fn add(app: &mut App, d: &MakeDialog) {
             l.cut.kerf_mm = d.box_kerf;
         }
     }
+    // A made part stays together until the user ungroups it.
+    app.doc.group(&ids);
     app.selection = ids;
     app.touched();
     app.phase = Phase::Design;

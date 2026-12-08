@@ -21,6 +21,8 @@ use serde::Deserialize;
 
 /// Where releases are published.
 pub const REPO: &str = "MCervi42/OpenLaser";
+/// The project page on GitHub.
+pub const REPO_URL: &str = "https://github.com/MCervi42/OpenLaser";
 
 /// This build's version: the release tag when built by the release
 /// workflow, otherwise the version in Cargo.toml.
