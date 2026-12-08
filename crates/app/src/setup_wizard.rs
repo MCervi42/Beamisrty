@@ -237,12 +237,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(
                 RichText::new(if editing {
-                    "Edit machine"
+                    tr("Edit machine")
                 } else {
-                    "Add a machine"
+                    tr("Add a machine")
                 })
                 .strong()
                 .size(16.0),
@@ -285,7 +285,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         if let Some(w) = app.wizard.as_ref() {
             if let Some((label, _)) = &w.task {
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.spinner();
                     ui.label(label);
                 });
@@ -308,7 +308,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
         ui.add_space(8.0);
         ui.separator();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui.button(tr("Cancel")).clicked() {
                 app.wizard = None;
             }
@@ -479,10 +479,10 @@ fn machine_step(app: &mut App, ui: &mut Ui) {
         });
     ui.checkbox(
         &mut w.draft.z.present,
-        "Has a motorised Z axis (OpenLaser moves it to focus)",
+        tr("Has a motorised Z axis (OpenLaser moves it to focus)"),
     );
     if w.draft.z.present {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let l = ui.label(tr("Focus height"));
             ui.add(
                 DragValue::new(&mut w.draft.z.focus_height_mm)
@@ -522,7 +522,7 @@ fn machine_step(app: &mut App, ui: &mut Ui) {
         .size(12.0),
     );
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(tr("Back")).clicked() {
             w.step = Step::Connection;
         }
@@ -624,7 +624,7 @@ fn analyse_step(app: &mut App, ui: &mut Ui) {
             }
         });
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(tr("Back")).clicked() {
             w.step = Step::Connection;
         }
@@ -712,7 +712,7 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
             });
             field(ui, tr("Klipper mode"), |ui| {
                 use openlaser_core::LaserOutput;
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut k.output, LaserOutput::PwmTool, tr("Fast (pwm_tool)"))
                         .on_hover_text(
                             tr("Power changes are timed with the moves. Needs Klipper from 2024 or \
@@ -759,7 +759,7 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
             field(ui, tr("Automatic focus"), |ui| {
                 ui.checkbox(
                     &mut z.auto_focus,
-                    "Move Z to focus at the start of each job",
+                    tr("Move Z to focus at the start of each job"),
                 )
             });
             if z.auto_focus {
@@ -885,7 +885,7 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
     }
     show_issues(ui, &w.issues(), false);
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(tr("Back")).clicked() {
             w.step = Step::Analyse;
         }
@@ -954,7 +954,7 @@ fn review_step(app: &mut App, ui: &mut Ui) {
             ))
             .color(theme::muted()),
         );
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr("Which head is fitted right now?")).strong());
             ui.radio_value(&mut w.laser_fitted, true, tr("Laser head"));
             ui.radio_value(&mut w.laser_fitted, false, tr("Print head"));
@@ -974,7 +974,7 @@ fn review_step(app: &mut App, ui: &mut Ui) {
     } else {
         ui.checkbox(
             &mut w.add_include,
-            "Add [include openlaser.cfg] to printer.cfg",
+            tr("Add [include openlaser.cfg] to printer.cfg"),
         );
     }
     ui.label(
@@ -987,7 +987,7 @@ fn review_step(app: &mut App, ui: &mut Ui) {
     );
     ui.add_space(6.0);
     let mut save_file = false;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(tr("Back")).clicked() {
             w.step = Step::Laser;
         }
@@ -1104,14 +1104,14 @@ fn install_step(app: &mut App, ui: &mut Ui) {
                 } else {
                     ("Missing", theme::danger())
                 };
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(mark).strong().color(color));
                     ui.label(name);
                 });
             }
             let all_ok = checks.iter().all(|(_, ok)| *ok);
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(all_ok, theme::primary_button(tr("Finish")))
                     .clicked()
@@ -1161,7 +1161,7 @@ fn install_step(app: &mut App, ui: &mut Ui) {
             ui.label(tr(
                 "Check the pin names, then try again, or restore your previous configuration.",
             ));
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button(tr("Back to wiring")).clicked() {
                     w.step = Step::Laser;
                 }
@@ -1169,7 +1169,7 @@ fn install_step(app: &mut App, ui: &mut Ui) {
             });
         }
         _ => {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button(tr("Back to review")).clicked() {
                     w.step = Step::Review;
                 }

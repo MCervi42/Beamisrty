@@ -134,15 +134,15 @@ fn summary(app: &mut App, ui: &mut Ui) {
 pub fn window(app: &mut App, ctx: &egui::Context) {
     if let Some(m) = app.project_machine.clone() {
         let mut keep = true;
-        egui::Window::new(tr("Machine from the project"))
+        crate::theme::dialog(ctx, tr("Machine from the project"))
             .collapsible(false)
             .resizable(false)
             .pivot(egui::Align2::CENTER_CENTER)
             .default_pos(ctx.content_rect().center())
-            .show(ctx, |ui| {
+            .show(ctx, |ui| crate::theme::fit_body(ui, |ui| {
                 ui.label(tf("This project was made for \"{}\", which isn't set up here.", &[&m.name]));
                 ui.label(RichText::new(tr("Adding it brings its bed size, connection, devices and macros. You can change it afterwards.")).color(theme::muted()));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.add(theme::primary_button(tr("Add this machine"))).clicked() {
                         app.settings.profiles.push(m.clone());
                         app.settings.active_profile = app.settings.profiles.len() - 1;
@@ -152,7 +152,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                         keep = false;
                     }
                 });
-            });
+            }));
         if !keep {
             app.project_machine = None;
         }
@@ -161,14 +161,14 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
         return;
     }
     let mut open = true;
-    egui::Window::new(tr("Project info"))
+    crate::theme::dialog(ctx, tr("Project info"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
-        .show(ctx, |ui| {
-            ui.set_width(460.0);
+        .show(ctx, |ui| crate::theme::fit_body(ui, |ui| {
+            ui.set_width(crate::theme::fit_width(ui.ctx(), 460.0));
             summary(app, ui);
             ui.add_space(8.0);
             theme::section_label(ui, tr("Notes"));
@@ -191,7 +191,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                 .small()
                 .color(theme::muted()),
             );
-        });
+        }));
     if !open {
         app.project_info_open = false;
     }

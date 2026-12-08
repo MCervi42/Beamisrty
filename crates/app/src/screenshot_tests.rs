@@ -149,8 +149,12 @@ fn voron_config() -> PrinterConfig {
 }
 
 fn shoot(name: &str, setup: impl FnOnce(&mut App)) {
+    shoot_at("screenshots", egui::vec2(1440.0, 900.0), name, setup);
+}
+
+fn shoot_at(folder: &str, size: egui::Vec2, name: &str, setup: impl FnOnce(&mut App)) {
     let mut harness = Harness::builder()
-        .with_size(egui::vec2(1440.0, 900.0))
+        .with_size(size)
         .wgpu()
         .build_eframe(|cc| {
             let mut app = App::new(cc);
@@ -170,10 +174,254 @@ fn shoot(name: &str, setup: impl FnOnce(&mut App)) {
         harness.run_steps(1);
     }
     harness.run_steps(3);
+    // Report windows that don't fit on the screen.
+    if folder == "stress" {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        harness.ctx.memory(|m| {
+            for l in m.layer_ids() {
+                if let Some(r) = m.area_rect(l.id) {
+                    if !screen.expand(1.0).contains_rect(r) && l.order != egui::Order::Background {
+                        println!("OVERFLOW {name}: {:?} {r:?}", l.order);
+                    }
+                }
+            }
+        });
+        use egui_kittest::kittest::NodeT;
+        let mut seen = 0;
+        for n in harness.root().children_recursive() {
+            let Some(b) = n.accesskit_node().bounding_box() else {
+                continue;
+            };
+            let r = egui::Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            );
+            if (r.right() > size.x + 1.0 || r.left() < -1.0) && r.width() < size.x && seen < 6 {
+                seen += 1;
+                let label = n.accesskit_node().label().unwrap_or_default();
+                let v = n.accesskit_node().value().unwrap_or_default();
+                println!(
+                    "WIDE {name}: {:?} {r:?} {label:.50} {v:.60}",
+                    n.accesskit_node().role()
+                );
+            }
+        }
+    }
     let img = harness.render().expect("render");
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/screenshots");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target")
+        .join(folder);
     std::fs::create_dir_all(&dir).unwrap();
     img.save(dir.join(format!("{name}.png"))).unwrap();
+}
+
+/// Long names everywhere, to catch text that doesn't fit.
+fn long_names(app: &mut App) {
+    let p = &mut app.settings.profiles[0];
+    p.name = "Voron 2.4 350 with Hermit Crab V2 manual head swap and a 10 W diode".into();
+    p.connection = Connection::Moonraker {
+        url: "http://voron-24-350-hermit-crab-workshop-printer.local:7125/very/long/path".into(),
+    };
+    p.devices[0].name = "Enclosure exhaust fan behind the printer, left side".into();
+    p.macros[0].name = "Park the head at the back right and cool everything down".into();
+    p.saved_points.push(openlaser_core::placement::NamedPoint {
+        name: "Corner of the aluminium jig for coasters, second version".into(),
+        x: 12.5,
+        y: 40.0,
+    });
+    for m in &mut app.settings.materials {
+        m.name = format!(
+            "{} — birch, from the hardware shop, sanded both sides",
+            m.name
+        );
+    }
+    if let Some(m) = app.doc.material.as_mut() {
+        m.name = format!(
+            "{} — birch, from the hardware shop, sanded both sides",
+            m.name
+        );
+    }
+    let ids: Vec<_> = app.doc.layers().map(|(id, _)| id).collect();
+    for (i, id) in ids.into_iter().enumerate() {
+        if let Some(l) = app.doc.layer_mut(id) {
+            l.name = format!("Layer {i}: outer contour cut through with two passes and tabs");
+        }
+    }
+}
+
+/// Every page and dialog with long names, in Russian (long words) and
+/// English, at the smallest window size the app allows. Review the images
+/// in `target/stress/`.
+#[test]
+#[ignore]
+fn stress() {
+    type Setup = fn(&mut App);
+    let pages: Vec<(&str, Setup)> = vec![
+        ("machine", |app| app.phase = Phase::Machine),
+        ("material", |app| app.phase = Phase::Material),
+        ("material-editor", |app| {
+            app.phase = Phase::Material;
+            app.material_edit = Some((app.settings.materials[0].clone(), false));
+        }),
+        ("design", |app| app.phase = Phase::Design),
+        ("design-one-selected", |app| {
+            app.phase = Phase::Design;
+            let id = app.doc.shape_ids()[0];
+            app.selection = vec![id];
+        }),
+        ("design-layer-line", |app| {
+            app.phase = Phase::Design;
+            app.selected_layer = app.doc.used_layers().first().map(|(id, _)| *id);
+        }),
+        ("design-layer-fill", |app| {
+            app.phase = Phase::Design;
+            app.selected_layer = app.doc.used_layers().last().map(|(id, _)| *id);
+        }),
+        ("prepare", |app| {
+            app.phase = Phase::Prepare;
+            app.selection.clear();
+            app.link = Link::Connected(
+                "Klipper ready on voron-24-350-hermit-crab-workshop-printer".into(),
+            );
+            app.status.position = Some([120.0, 90.0, 22.5]);
+        }),
+        ("prepare-at-point", |app| {
+            use openlaser_core::placement::PlaceMode;
+            app.phase = Phase::Prepare;
+            app.selection.clear();
+            app.settings.placement.mode = PlaceMode::AtPoint;
+            app.settings.placement.point = Some([175.0, 175.0]);
+            app.settings.material_area = Some([60.0, 60.0, 330.0, 290.0]);
+        }),
+        ("run", |app| {
+            app.phase = Phase::Run;
+            app.link = Link::Connected("Klipper ready".into());
+            app.job_running = true;
+            app.status.progress = Some(0.42);
+        }),
+        ("device", |app| {
+            app.phase = Phase::Device;
+            app.link = Link::Connected(
+                "Klipper ready on voron-24-350-hermit-crab-workshop-printer".into(),
+            );
+        }),
+        ("settings-general", |app| {
+            app.settings_open = true;
+            app.settings_tab = crate::settings::Tab::General;
+        }),
+        ("settings-appearance", |app| {
+            app.settings_open = true;
+            app.settings_tab = crate::settings::Tab::Appearance;
+        }),
+        ("settings-machine", |app| {
+            app.settings_open = true;
+            app.settings_tab = crate::settings::Tab::Machine;
+        }),
+        ("settings-devices", |app| {
+            app.settings_open = true;
+            app.settings_tab = crate::settings::Tab::Devices;
+        }),
+        ("settings-macros", |app| {
+            app.settings_open = true;
+            app.settings_tab = crate::settings::Tab::Macros;
+        }),
+        ("settings-jobs", |app| {
+            app.settings_open = true;
+            app.settings_tab = crate::settings::Tab::Jobs;
+        }),
+        ("settings-about", |app| {
+            app.settings_open = true;
+            app.settings_tab = crate::settings::Tab::About;
+        }),
+        ("guide", |app| {
+            app.phase = Phase::Prepare;
+            app.position_guide = Some(crate::position_guide::Guide::new(app));
+        }),
+        ("guide-place", |app| {
+            app.phase = Phase::Prepare;
+            let mut g = crate::position_guide::Guide::new(app);
+            g.step = 2;
+            app.position_guide = Some(g);
+        }),
+        ("make-box", |app| {
+            app.make = Some(crate::make_ui::MakeDialog::new(
+                crate::make_ui::Kind::Box,
+                3.0,
+            ));
+        }),
+        ("make-foam", |app| {
+            app.make = Some(crate::make_ui::MakeDialog::new(
+                crate::make_ui::Kind::Foam,
+                3.0,
+            ));
+        }),
+        ("focus-cal", |app| {
+            app.focus_cal = Some(crate::focus_cal::FocusCal::new(app))
+        }),
+        ("offset-cal", |app| {
+            app.offset_cal = Some(crate::calibrate::OffsetCal::new(app))
+        }),
+        ("export", |app| {
+            app.phase = Phase::Prepare;
+            app.export_gcode();
+        }),
+        ("macro-builder", |app| {
+            app.phase = Phase::Device;
+            app.macro_editor = Some(crate::macro_builder::MacroEditor::new());
+        }),
+        ("pcb", |app| app.pcb = Some(Default::default())),
+        ("tools-grid", |app| {
+            app.tools = Some(crate::tools::ToolDialog::grid(app))
+        }),
+        ("history", |app| {
+            for i in 0..3 {
+                app.settings.history.push(crate::history::JobRecord {
+                    name: "coasters-for-the-cafe-second-batch-slower-cut-final-v3".into(),
+                    machine: app.settings.profile().name.clone(),
+                    material: Some(
+                        "Basswood plywood 3 mm — birch, sanded both sides · 3 mm".into(),
+                    ),
+                    started: 1_765_000_000 - i * 86_400,
+                    seconds: 2410.0,
+                    finished: i != 1,
+                });
+            }
+            app.settings_open = true;
+            app.settings_tab = crate::settings::Tab::Jobs;
+        }),
+        ("project-info", |app| app.project_info_open = true),
+        ("wizard", |app| {
+            app.phase = Phase::Machine;
+            let ctx = egui::Context::default();
+            let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
+            let cfg = voron_config();
+            w.facts = Some(openlaser_klipper::analyse(&cfg.settings, None));
+            w.printer = Some(cfg);
+            w.step = Step::Review;
+            app.wizard = Some(w);
+        }),
+    ];
+    let small = egui::vec2(960.0, 600.0);
+    let mid = egui::vec2(1280.0, 760.0);
+    let only = std::env::var("STRESS_ONLY").unwrap_or_default();
+    for (lang, tag) in [
+        (crate::i18n::Lang::Russian, "ru"),
+        (crate::i18n::Lang::English, "en"),
+    ] {
+        for (name, setup) in &pages {
+            if !only.is_empty() && !name.contains(only.as_str()) {
+                continue;
+            }
+            for (size, sz) in [(small, "small"), (mid, "mid")] {
+                shoot_at("stress", size, &format!("{tag}-{sz}-{name}"), |app| {
+                    long_names(app);
+                    app.settings.language = lang;
+                    setup(app);
+                });
+            }
+        }
+    }
+    crate::i18n::set_language(crate::i18n::Lang::English);
 }
 
 #[test]
@@ -458,6 +706,32 @@ fn screenshots() {
         app.settings_open = true;
         app.settings_tab = crate::settings::Tab::About;
     });
+    shoot("34-follow-up-passes", |app| {
+        use openlaser_core::{FollowUp, LayerMode};
+        app.phase = Phase::Design;
+        app.selection.clear();
+        let id = app
+            .doc
+            .used_layers()
+            .into_iter()
+            .find(|(_, l)| l.mode == LayerMode::Fill)
+            .map(|(id, _)| id)
+            .expect("a fill layer");
+        let l = app.doc.layer_mut(id).unwrap();
+        l.follow_ups = vec![FollowUp::clean_up(), FollowUp::outline()];
+        app.selected_layer = Some(id);
+        app.preview = true;
+        app.touched();
+    });
+    shoot("34b-follow-ups-in-material", |app| {
+        use openlaser_core::{FollowUp, LayerMode};
+        app.phase = Phase::Material;
+        let mut m = app.settings.materials[0].clone();
+        m.ops.retain(|o| o.mode == LayerMode::Fill);
+        m.ops.truncate(1);
+        m.ops[0].follow_ups = vec![FollowUp::clean_up(), FollowUp::outline()];
+        app.material_edit = Some((m, false));
+    });
     shoot("4-prepare", |app| {
         app.selection.clear();
         app.phase = Phase::Prepare;
@@ -683,7 +957,8 @@ fn test_grid_adds_layers() {
     harness.run_steps(2);
     harness.state_mut().phase = Phase::Design;
     harness.state_mut().tools = Some(crate::tools::ToolDialog::grid(harness.state()));
-    harness.run_steps(2);
+    // Dialogs size themselves over the first frames.
+    harness.run_steps(5);
     harness.get_by_label("Add to design").click();
     harness.run_steps(3);
     let app = harness.state();

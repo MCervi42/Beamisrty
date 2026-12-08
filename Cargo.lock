@@ -2695,7 +2695,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "openlaser"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "eframe",
  "egui",
@@ -2720,7 +2720,7 @@ dependencies = [
 
 [[package]]
 name = "openlaser-cli"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "anyhow",
  "clap",
@@ -2734,7 +2734,7 @@ dependencies = [
 
 [[package]]
 name = "openlaser-core"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "i_overlay",
  "kurbo",
@@ -2748,7 +2748,7 @@ dependencies = [
 
 [[package]]
 name = "openlaser-drivers"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "openlaser-core",
  "openlaser-klipper",
@@ -2760,7 +2760,7 @@ dependencies = [
 
 [[package]]
 name = "openlaser-gcode"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "kurbo",
  "openlaser-core",
@@ -2769,7 +2769,7 @@ dependencies = [
 
 [[package]]
 name = "openlaser-import"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "image",
  "kurbo",
@@ -2780,7 +2780,7 @@ dependencies = [
 
 [[package]]
 name = "openlaser-klipper"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "openlaser-core",
  "serde_json",
@@ -2788,7 +2788,7 @@ dependencies = [
 
 [[package]]
 name = "openlaser-pcb"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "kurbo",
  "thiserror 2.0.21",
@@ -2796,7 +2796,7 @@ dependencies = [
 
 [[package]]
 name = "openlaser-plan"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "kurbo",
  "openlaser-core",

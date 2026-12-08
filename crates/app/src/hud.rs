@@ -180,7 +180,8 @@ pub fn status_pills(app: &App, ui: &Ui, r: Rect) {
         })
         .collect();
     let total: f32 = widths.iter().sum::<f32>() + 8.0 * (pills.len() as f32 - 1.0);
-    let mut x = r.center().x - total / 2.0;
+    // Centred, but clear of the problems chip at the top left.
+    let mut x = (r.center().x - total / 2.0).max(r.left() + 180.0);
     for ((text, color, dot), w) in pills.iter().zip(widths) {
         pill(
             p,

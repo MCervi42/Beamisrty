@@ -675,9 +675,12 @@ impl App {
         let eps = 1e-6;
         if b.x0 < -eps || b.y0 < -eps || b.x1 > p.bed_width_mm + eps || b.y1 > p.bed_height_mm + eps
         {
-            Some(format!(
-                "The design reaches outside the {:.0} × {:.0} mm work area.",
-                p.bed_width_mm, p.bed_height_mm
+            Some(tf(
+                "The design reaches outside the {} × {} mm work area.",
+                &[
+                    &format!("{:.0}", p.bed_width_mm),
+                    &format!("{:.0}", p.bed_height_mm),
+                ],
             ))
         } else {
             None
@@ -956,6 +959,7 @@ impl App {
                             z_offset_mm: 0.0,
                             outputs: Vec::new(),
                             op_id: None,
+                            follow_ups: Vec::new(),
                         });
                         let _ = doc.add_image(layer, kurbo::Rect::new(0.0, 0.0, w, h), img);
                         Ok(doc)

@@ -208,73 +208,75 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     let connected = app.is_connected();
     let has_z = app.settings.profile().z.present;
     let mut close = false;
-    egui::Window::new(tr("Position the material"))
+    crate::theme::dialog(ctx, tr("Position the material"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
         .show(ctx, |ui| {
-            ui.set_width(520.0);
-            steps_header(ui, g.step);
-            ui.add_space(8.0);
-            let Some(j) = job else {
-                ui.label(tr("The design is empty."));
-                return;
-            };
-            let piece = g.piece_size();
-            let at = material_spot(g.spot, bed, piece, job);
-            // The job as it will run: centred on the piece unless it stays.
-            let job_at = if g.spot == Spot::AroundJob {
-                j
-            } else {
-                Rect::from_center_size(at.center(), j.size())
-            };
-            let problems = fit_problems(j.size(), piece, g.margin, bed, at);
-            let blocked = problems.iter().any(|(bad, _)| *bad);
-            if g.step >= 2 {
-                apply(app, &g, at);
-            }
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(300.0);
-                    match g.step {
-                        0 => step_size(ui, &mut g, j.size()),
-                        1 => step_piece(app, ui, &mut g, j.size(), &problems),
-                        2 => step_place(app, ui, &mut g, at, connected, &problems),
-                        3 => step_corners(app, ui, &mut g, at, connected),
-                        4 => step_focus(app, ui, connected, has_z),
-                        _ => step_frame(app, ui, connected, job_at, at),
-                    }
-                });
+            crate::theme::fit_body(ui, |ui| {
+                ui.set_width(crate::theme::fit_width(ui.ctx(), 520.0));
+                steps_header(ui, g.step);
                 ui.add_space(8.0);
-                mini_map(ui, bed, at, job_at, g.step >= 2, matches!(g.step, 2 | 3));
-            });
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                if g.step > 0 && ui.button(tr("Back")).clicked() {
-                    g.step -= 1;
+                let Some(j) = job else {
+                    ui.label(tr("The design is empty."));
+                    return;
+                };
+                let piece = g.piece_size();
+                let at = material_spot(g.spot, bed, piece, job);
+                // The job as it will run: centred on the piece unless it stays.
+                let job_at = if g.spot == Spot::AroundJob {
+                    j
+                } else {
+                    Rect::from_center_size(at.center(), j.size())
+                };
+                let problems = fit_problems(j.size(), piece, g.margin, bed, at);
+                let blocked = problems.iter().any(|(bad, _)| *bad);
+                if g.step >= 2 {
+                    apply(app, &g, at);
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if g.step + 1 < STEPS.len() {
-                        let stop = blocked && (1..=2).contains(&g.step);
-                        if ui
-                            .add_enabled(!stop, theme::primary_button(tr("Next")))
-                            .on_disabled_hover_text(tr("Fix the problem above first."))
-                            .clicked()
-                        {
-                            g.step += 1;
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(300.0);
+                        match g.step {
+                            0 => step_size(ui, &mut g, j.size()),
+                            1 => step_piece(app, ui, &mut g, j.size(), &problems),
+                            2 => step_place(app, ui, &mut g, at, connected, &problems),
+                            3 => step_corners(app, ui, &mut g, at, connected),
+                            4 => step_focus(app, ui, connected, has_z),
+                            _ => step_frame(app, ui, connected, job_at, at),
                         }
-                    } else if ui.add(theme::primary_button(tr("Done"))).clicked() {
-                        close = true;
-                    }
-                    ui.label(
-                        RichText::new(tf("Step {} of {}", &[&(g.step + 1), &STEPS.len()]))
-                            .size(12.0)
-                            .color(theme::muted()),
-                    );
+                    });
+                    ui.add_space(8.0);
+                    mini_map(ui, bed, at, job_at, g.step >= 2, matches!(g.step, 2 | 3));
                 });
-            });
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if g.step > 0 && ui.button(tr("Back")).clicked() {
+                        g.step -= 1;
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if g.step + 1 < STEPS.len() {
+                            let stop = blocked && (1..=2).contains(&g.step);
+                            if ui
+                                .add_enabled(!stop, theme::primary_button(tr("Next")))
+                                .on_disabled_hover_text(tr("Fix the problem above first."))
+                                .clicked()
+                            {
+                                g.step += 1;
+                            }
+                        } else if ui.add(theme::primary_button(tr("Done"))).clicked() {
+                            close = true;
+                        }
+                        ui.label(
+                            RichText::new(tf("Step {} of {}", &[&(g.step + 1), &STEPS.len()]))
+                                .size(12.0)
+                                .color(theme::muted()),
+                        );
+                    });
+                });
+            })
         });
     if close {
         app.info(tr("Material placed: the canvas shows it on the bed."));
@@ -286,7 +288,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
 fn steps_header(ui: &mut Ui, step: usize) {
     // Numbers for every step, the name only for the current one: fits on
     // one line in every language.
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         for (i, name) in STEPS.iter().enumerate() {
             let (fill, text) = if i == step {
@@ -347,7 +349,7 @@ fn step_size(ui: &mut Ui, g: &mut Guide, job: Size) {
     ui.label(tr("Recommended piece"));
     let r = recommended(job, g.margin);
     big(ui, format!("{} × {} mm", mm(r.width), mm(r.height)));
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let l = ui.label(tr("Margin all round"));
         ui.add(
             DragValue::new(&mut g.margin)
@@ -483,7 +485,7 @@ fn step_place(
             );
         }
         Spot::Corner(c) => {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Bottom-left corner"));
                 ui.add(
                     DragValue::new(&mut c[0])

@@ -99,6 +99,9 @@ pub struct MaterialOp {
     /// Beam width for kerf compensation, mm (Line).
     pub kerf_mm: f64,
     pub notes: String,
+    /// Passes after this one with other settings (clean-up, outline…).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub follow_ups: Vec<crate::FollowUp>,
 }
 
 impl Default for MaterialOp {
@@ -117,6 +120,7 @@ impl Default for MaterialOp {
             outputs: Vec::new(),
             kerf_mm: 0.0,
             notes: String::new(),
+            follow_ups: Vec::new(),
         }
     }
 }
@@ -194,6 +198,7 @@ impl MaterialOp {
         }
         layer.z_offset_mm = self.z_offset_mm;
         layer.outputs = self.outputs.clone();
+        layer.follow_ups = self.follow_ups.clone();
         layer.op_id = Some(self.id.clone());
     }
 
@@ -211,6 +216,7 @@ impl MaterialOp {
         }
         self.z_offset_mm = layer.z_offset_mm;
         self.outputs = layer.outputs.clone();
+        self.follow_ups = layer.follow_ups.clone();
     }
 
     /// One-line summary: "40 % · 3000 mm/min · ×2 · Z +3".
@@ -221,6 +227,10 @@ impl MaterialOp {
         }
         if self.z_offset_mm.abs() > 1e-9 {
             s.push_str(&format!(" · Z {:+}", self.z_offset_mm));
+        }
+        let more = self.follow_ups.iter().filter(|f| f.enabled).count();
+        if more > 0 {
+            s.push_str(&format!(" · +{more}"));
         }
         s
     }

@@ -147,6 +147,135 @@ pub struct Layer {
     /// The material operation this layer's settings came from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub op_id: Option<String>,
+    /// Extra passes over the same shapes after the layer's own, each with
+    /// its own settings: a low-power clean-up after engraving, a score
+    /// around a fill, a defocused polish…
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub follow_ups: Vec<FollowUp>,
+}
+
+/// A pass over a layer's shapes after its own passes, with other settings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FollowUp {
+    pub name: String,
+    pub enabled: bool,
+    /// Outlines (Line) or areas (Fill): a Fill layer can be outlined
+    /// afterwards, and the other way round.
+    pub mode: LayerMode,
+    pub power_pct: f64,
+    pub speed_mm_min: f64,
+    pub passes: u32,
+    /// Distance between fill lines, mm (Fill).
+    pub interval_mm: f64,
+    /// Turn the fill lines by this much against the layer's own, degrees:
+    /// cleaning across the first lines lifts more residue.
+    pub angle_offset_deg: f64,
+    /// Focus offset, mm (+ = laser higher, softer and wider). Needs Z.
+    pub z_offset_mm: f64,
+    pub air: AirMode,
+}
+
+impl Default for FollowUp {
+    fn default() -> Self {
+        Self::clean_up()
+    }
+}
+
+impl FollowUp {
+    /// Low power and fast, at right angles: lifts soot and residue left by
+    /// an engraving without marking deeper.
+    pub fn clean_up() -> Self {
+        Self {
+            name: "Clean-up".into(),
+            enabled: true,
+            mode: LayerMode::Fill,
+            power_pct: 10.0,
+            speed_mm_min: 6000.0,
+            passes: 1,
+            interval_mm: 0.2,
+            angle_offset_deg: 90.0,
+            z_offset_mm: 0.0,
+            air: AirMode::On,
+        }
+    }
+
+    /// A crisp outline around an engraved area.
+    pub fn outline() -> Self {
+        Self {
+            name: "Outline".into(),
+            mode: LayerMode::Line,
+            power_pct: 30.0,
+            speed_mm_min: 1500.0,
+            angle_offset_deg: 0.0,
+            air: AirMode::Machine,
+            ..Self::clean_up()
+        }
+    }
+
+    /// Out of focus and gentle: evens out and polishes the surface.
+    pub fn polish() -> Self {
+        Self {
+            name: "Polish".into(),
+            power_pct: 12.0,
+            speed_mm_min: 5000.0,
+            angle_offset_deg: 45.0,
+            z_offset_mm: 3.0,
+            ..Self::clean_up()
+        }
+    }
+
+    /// The layer as this pass runs it: same shapes, these settings.
+    pub fn as_layer(&self, base: &Layer) -> Layer {
+        let mut l = base.clone();
+        l.mode = self.mode;
+        l.settings = CutSettings {
+            speed_mm_min: self.speed_mm_min,
+            power_pct: self.power_pct,
+            passes: self.passes,
+            interval_mm: self.interval_mm,
+        };
+        l.fill.angle_deg = base.fill.angle_deg + self.angle_offset_deg;
+        l.fill.crosshatch = false;
+        l.z_offset_mm = self.z_offset_mm;
+        // Retrace the outlines as drawn: no kerf, tabs, lead-in or overcut.
+        l.cut = CutOptions {
+            air: self.air,
+            inside_first: base.cut.inside_first,
+            ..CutOptions::default()
+        };
+        l.follow_ups = Vec::new();
+        l
+    }
+
+    /// "10 % · 6000 mm/min · ×2 · Z +3".
+    pub fn summary(&self) -> String {
+        let mut s = format!("{:.0} % · {:.0} mm/min", self.power_pct, self.speed_mm_min);
+        if self.passes > 1 {
+            s.push_str(&format!(" · ×{}", self.passes));
+        }
+        if self.z_offset_mm.abs() > 1e-9 {
+            s.push_str(&format!(" · Z {:+}", self.z_offset_mm));
+        }
+        s
+    }
+}
+
+impl Layer {
+    /// The layer's own run, then each switched-on follow-up, in order.
+    pub fn runs(&self) -> Vec<Layer> {
+        let mut out = vec![Layer {
+            follow_ups: Vec::new(),
+            ..self.clone()
+        }];
+        out.extend(
+            self.follow_ups
+                .iter()
+                .filter(|f| f.enabled)
+                .map(|f| f.as_layer(self)),
+        );
+        out
+    }
 }
 
 /// A device (by its name in the machine's device list) at a level.
@@ -255,6 +384,7 @@ impl Layer {
             z_offset_mm: 0.0,
             outputs: Vec::new(),
             op_id: None,
+            follow_ups: Vec::new(),
         }
     }
 }

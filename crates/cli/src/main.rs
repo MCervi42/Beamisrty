@@ -174,6 +174,7 @@ fn load(path: &PathBuf) -> Result<Document> {
                 z_offset_mm: 0.0,
                 outputs: Vec::new(),
                 op_id: None,
+                follow_ups: Vec::new(),
             });
             doc.add_image(layer, kurbo::Rect::new(0.0, 0.0, w, h), img)?;
             Ok(doc)

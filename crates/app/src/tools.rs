@@ -119,8 +119,8 @@ fn row(
     ui.end_row();
 }
 
-fn row_n(ui: &mut Ui, label: &str, v: &mut usize, range: std::ops::RangeInclusive<usize>) {
-    let lbl = ui.label(label);
+fn row_n(ui: &mut Ui, label: &'static str, v: &mut usize, range: std::ops::RangeInclusive<usize>) {
+    let lbl = ui.label(tr(label));
     ui.add(DragValue::new(v).range(range)).labelled_by(lbl.id);
     ui.end_row();
 }
@@ -166,7 +166,7 @@ fn form(d: &mut ToolDialog, ui: &mut Ui) {
                 );
                 row_n(ui, "Power steps", &mut p.power_steps, 1..=10);
                 ui.label(tr("Squares"));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut p.mode, LayerMode::Fill, tr("Filled (engrave)"));
                     ui.selectable_value(&mut p.mode, LayerMode::Line, tr("Outline (cut)"));
                 });
@@ -284,10 +284,10 @@ fn design(d: &ToolDialog) -> Option<openlaser_core::Document> {
 
 pub fn window(app: &mut App, ctx: &egui::Context) {
     let Some(d) = app.tools.as_ref() else { return };
-    let title = d.title();
+    let title = tr(d.title());
     let mut open = true;
     let mut action: Option<&'static str> = None;
-    egui::Window::new(title)
+    crate::theme::dialog(ctx, title)
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
@@ -295,38 +295,40 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
         .show(ctx, |ui| {
-            let connected = app.is_connected();
-            let Some(d) = app.tools.as_mut() else { return };
-            ui.label(RichText::new(d.help()).color(theme::muted()));
-            ui.add_space(8.0);
-            form(d, ui);
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                if d.is_design() {
-                    if ui
-                        .add(egui::Button::new(
-                            RichText::new(tr("Add to design")).strong(),
-                        ))
-                        .clicked()
-                    {
-                        action = Some("add");
+            crate::theme::fit_body(ui, |ui| {
+                let connected = app.is_connected();
+                let Some(d) = app.tools.as_mut() else { return };
+                ui.label(RichText::new(tr(d.help())).color(theme::muted()));
+                ui.add_space(8.0);
+                form(d, ui);
+                ui.add_space(10.0);
+                ui.horizontal_wrapped(|ui| {
+                    if d.is_design() {
+                        if ui
+                            .add(egui::Button::new(
+                                RichText::new(tr("Add to design")).strong(),
+                            ))
+                            .clicked()
+                        {
+                            action = Some("add");
+                        }
+                    } else {
+                        if ui
+                            .add_enabled(
+                                connected,
+                                egui::Button::new(RichText::new(tr("Run now")).strong()),
+                            )
+                            .on_disabled_hover_text(tr("Connect to the machine first"))
+                            .clicked()
+                        {
+                            action = Some("run");
+                        }
+                        if ui.button(tr("Save G-code…")).clicked() {
+                            action = Some("save");
+                        }
                     }
-                } else {
-                    if ui
-                        .add_enabled(
-                            connected,
-                            egui::Button::new(RichText::new(tr("Run now")).strong()),
-                        )
-                        .on_disabled_hover_text(tr("Connect to the machine first"))
-                        .clicked()
-                    {
-                        action = Some("run");
-                    }
-                    if ui.button(tr("Save G-code…")).clicked() {
-                        action = Some("save");
-                    }
-                }
-            });
+                });
+            })
         });
     match action {
         Some("add") => {

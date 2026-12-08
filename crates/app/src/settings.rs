@@ -169,8 +169,9 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     }
     let mut open = true;
     let screen = ctx.content_rect();
-    egui::Window::new(t("Settings"))
+    crate::theme::window(ctx, t("Settings"))
         .open(&mut open)
+        .vscroll(false)
         .default_size(vec2(860.0, 600.0).min(screen.size() - vec2(40.0, 60.0)))
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(screen.center())
@@ -479,7 +480,7 @@ fn appearance(app: &mut App, ui: &mut Ui) {
             ui,
             t("Interface size"),
             |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     for (v, l) in [(0.9, "S"), (1.0, "M"), (1.15, "L"), (1.3, "XL")] {
                         if ui.selectable_label((a.scale - v).abs() < 0.01, l).clicked() {
                             a.scale = v;
@@ -499,7 +500,7 @@ fn appearance(app: &mut App, ui: &mut Ui) {
             ui,
             t("Density"),
             |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut a.density, Density::Compact, t("Compact"));
                     ui.selectable_value(&mut a.density, Density::Comfortable, t("Comfortable"));
                     ui.selectable_value(&mut a.density, Density::Spacious, t("Spacious"))
@@ -619,7 +620,7 @@ fn appearance(app: &mut App, ui: &mut Ui) {
             ui,
             t("Grid"),
             |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut c.grid, t("Show"));
                     ui.add_enabled_ui(c.grid, |ui| {
                         ui.selectable_value(&mut c.grid_mm, 0.0, t("Auto"));
@@ -702,15 +703,22 @@ fn machine(app: &mut App, ui: &mut Ui) {
             .map(|p| p.name.clone())
             .collect();
         let cur = app.settings.active_profile;
-        egui::ComboBox::from_id_salt("set-machine")
-            .selected_text(names.get(cur).cloned().unwrap_or_default())
-            .show_ui(ui, |ui| {
-                for (n, name) in names.iter().enumerate() {
-                    ui.selectable_value(&mut app.settings.active_profile, n, name);
-                }
-            })
-            .response
-            .labelled_by(l.id);
+        let combo_w = (ui.available_width() - 200.0).clamp(140.0, 320.0);
+        ui.scope(|ui| {
+            ui.set_max_width(combo_w);
+            egui::ComboBox::from_id_salt("set-machine")
+                .width(combo_w)
+                .truncate()
+                .selected_text(names.get(cur).cloned().unwrap_or_default())
+                .show_ui(ui, |ui| {
+                    for (n, name) in names.iter().enumerate() {
+                        ui.selectable_value(&mut app.settings.active_profile, n, name);
+                    }
+                })
+                .response
+                .labelled_by(l.id)
+                .on_hover_text(names.get(cur).cloned().unwrap_or_default());
+        });
         if ui
             .button(t("Setup assistant…"))
             .on_hover_text(t(
@@ -753,7 +761,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
             ui,
             t("Work area"),
             |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.add(
                         DragValue::new(&mut p.bed_width_mm)
                             .range(10.0..=3000.0)
@@ -814,7 +822,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
             ui,
             t("Laser offset"),
             |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("X");
                     ui.add(DragValue::new(&mut p.laser_offset_mm[0]).range(-200.0..=200.0).speed(0.05).suffix(" mm"));
                     ui.label("Y");
@@ -933,7 +941,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
             )
             .on_hover_text(t("Works with warped or unmeasured material: no thickness needed. Needs a [bltouch] or [probe] section in printer.cfg."));
             ui.add_enabled_ui(z.probe_focus, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let l = ui.label(t("Probe offset"));
                     let mut off = z.probe_offset_mm.unwrap_or(0.0);
                     if ui
@@ -966,7 +974,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
         theme::section_label(ui, t("Saved points"));
         let mut remove = None;
         for (n, sp) in saved.iter().enumerate() {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(format!("{}  ({:.1}, {:.1})", sp.name, sp.x, sp.y));
                 if ui.small_button(t("Remove")).clicked() {
                     remove = Some(n);
@@ -1018,7 +1026,7 @@ fn devices(app: &mut App, ui: &mut Ui) {
                 }
             });
             control_editor(ui, n, &mut d.control);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.checkbox(&mut d.during_job, tr("Auto: on during jobs"));
                 if d.dimmable() && d.during_job {
                     let mut pct = d.job_level * 100.0;
@@ -1167,7 +1175,7 @@ fn macros(app: &mut App, ui: &mut Ui) {
             .color(theme::muted()),
     );
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui
             .add(theme::primary_button(tr("+ New macro from cards")))
             .clicked()
@@ -1191,7 +1199,8 @@ fn macros(app: &mut App, ui: &mut Ui) {
     for (n, m) in list.iter_mut().enumerate() {
         theme::card().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
+            // Wraps on a narrow window instead of running under the buttons.
+            ui.horizontal_wrapped(|ui| {
                 let l = ui.label(tr("Name"));
                 ui.add(
                     egui::TextEdit::singleline(&mut m.name)
@@ -1214,19 +1223,17 @@ fn macros(app: &mut App, ui: &mut Ui) {
                     .response
                     .labelled_by(l.id);
                 ui.checkbox(&mut m.confirm, tr("Ask first"));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button(tr("Remove")).clicked() {
-                        remove = Some(n);
-                    }
-                    let label = if m.cards.is_some() {
-                        tr("Edit cards…")
-                    } else {
-                        tr("Turn into cards…")
-                    };
-                    if ui.small_button(label).clicked() {
-                        open_builder = Some(n);
-                    }
-                });
+                let label = if m.cards.is_some() {
+                    tr("Edit cards…")
+                } else {
+                    tr("Turn into cards…")
+                };
+                if ui.small_button(label).clicked() {
+                    open_builder = Some(n);
+                }
+                if ui.small_button(tr("Remove")).clicked() {
+                    remove = Some(n);
+                }
             });
             match &m.cards {
                 Some(cards) => {
@@ -1326,7 +1333,7 @@ fn checklist_editor(app: &mut App, ui: &mut Ui) {
         }
         None => {}
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(t("Add item")).clicked() {
             items.push(String::new());
             changed = true;
@@ -1390,7 +1397,7 @@ fn jobs(app: &mut App, ui: &mut Ui) {
             ui,
             t("Jog step"),
             |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     for v in [0.1, 1.0, 10.0, 50.0] {
                         ui.selectable_value(&mut s.jog_step_mm, v, format!("{v} mm"));
                     }
@@ -1466,7 +1473,7 @@ fn about(app: &mut App, ui: &mut Ui) {
         "Free and open-source. Licensed under the GNU GPL, version 3 or later.",
     ));
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(t("Developed by"));
         ui.hyperlink_to("MCervi42", "https://github.com/MCervi42");
     });
@@ -1520,7 +1527,7 @@ fn about(app: &mut App, ui: &mut Ui) {
             }
         }
         State::Checking => {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.spinner();
                 ui.label(t("Checking…"));
             });
@@ -1547,7 +1554,7 @@ fn about(app: &mut App, ui: &mut Ui) {
                     });
             }
             let blocker = crate::update::self_update_blocker();
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(
                         blocker.is_none() && !app.job_running,

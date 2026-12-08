@@ -38,8 +38,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 fn page(app: &mut App, ui: &mut Ui) {
     let prof = app.settings.profile().clone();
     let connected = app.is_connected();
+    // Name and state on one line (a long name is cut short), the buttons
+    // on the next, so neither covers the other.
     ui.horizontal(|ui| {
-        ui.heading(RichText::new(&prof.name).size(22.0));
+        theme::label_fit(ui, RichText::new(&prof.name).size(22.0).strong(), 220.0);
         ui.label(RichText::new(prof.firmware.label()).color(theme::muted()));
         let state = if app.status.state.is_empty() {
             "-".to_string()
@@ -53,7 +55,17 @@ fn page(app: &mut App, ui: &mut Ui) {
                 theme::muted()
             }),
         );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    });
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button(tf("‹ Back to {}", &[&app.last_flow_phase.label()]))
+            .clicked()
+        {
+            let back = app.last_flow_phase;
+            workflow::go(app, back);
+        }
+        {
             if ui
                 .add_enabled(connected, theme::danger_button(tr("EMERGENCY STOP")))
                 .on_hover_text(tr(
@@ -80,14 +92,7 @@ fn page(app: &mut App, ui: &mut Ui) {
                     app.machine.send(Command::FirmwareRestart);
                 }
             }
-            if ui
-                .button(format!("‹ Back to {}", app.last_flow_phase.label()))
-                .clicked()
-            {
-                let back = app.last_flow_phase;
-                workflow::go(app, back);
-            }
-        });
+        }
     });
     ui.add_space(12.0);
 
@@ -128,7 +133,7 @@ fn page(app: &mut App, ui: &mut Ui) {
                 theme::section_label(ui, tr("Position"));
                 controls::position_card(app, ui);
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.button(tr("Home all")).clicked() {
                         app.run_now(if prof.firmware == Firmware::Grbl {
                             "$H".into()

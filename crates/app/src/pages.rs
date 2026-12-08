@@ -90,7 +90,8 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
         );
         ui.add_space(16.0);
 
-        let cols = 3;
+        // Three cards a row, two on a narrow window.
+        let cols = if ui.available_width() < 820.0 { 2 } else { 3 };
         let gap = 12.0;
         let card_w = (ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32;
         let mut use_idx = None;
@@ -109,7 +110,11 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                         let idx = i;
                         let resp = choice_card(ui, card_w, active, |ui| {
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(&p.name).strong().size(15.0));
+                                theme::label_fit(
+                                    ui,
+                                    RichText::new(&p.name).strong().size(15.0),
+                                    if active { 70.0 } else { 0.0 },
+                                );
                                 if active {
                                     ui.label(
                                         RichText::new(tr("IN USE"))
@@ -132,14 +137,14 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                             let conn = match &p.connection {
                                 Connection::Serial { port, .. } => {
                                     if port.is_empty() {
-                                        "USB port not set".into()
+                                        tr("USB port not set").into()
                                     } else {
                                         port.clone()
                                     }
                                 }
                                 Connection::Moonraker { url } => url.clone(),
                             };
-                            ui.label(RichText::new(conn).color(theme::muted()).size(12.0));
+                            theme::label_fit(ui, RichText::new(conn).color(theme::muted()).size(12.0), 0.0);
                             if p.firmware == Firmware::Klipper && p.klipper.is_none() {
                                 ui.label(
                                     RichText::new(tr("Laser not set up yet"))
@@ -148,7 +153,7 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                                 );
                             }
                             ui.add_space(4.0);
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 if !active && ui.add(theme::primary_button(tr("Use"))).clicked() {
                                     use_idx = Some(idx);
                                 }
@@ -164,8 +169,8 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                         && add_card(
                             ui,
                             card_w,
-                            "Add a Klipper machine (recommended)",
-                            "Printer, toolchanger or laser running Klipper, through Moonraker. Full setup assistant, safety in the firmware, camera, macros.",
+                            tr("Add a Klipper machine (recommended)"),
+                            tr("Printer, toolchanger or laser running Klipper, through Moonraker. Full setup assistant, safety in the firmware, camera, macros."),
                         )
                         .clicked()
                     {
@@ -174,8 +179,8 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                         && add_card(
                             ui,
                             card_w,
-                            "Add a GRBL laser",
-                            "Diode laser engravers on GRBL, over USB",
+                            tr("Add a GRBL laser"),
+                            tr("Diode laser engravers on GRBL, over USB"),
                         )
                         .clicked()
                     {
@@ -206,7 +211,7 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
 
         if app.settings.has_machine() {
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui
                     .add(theme::primary_button(tr("Continue: choose material ›")))
                     .clicked()
@@ -215,7 +220,7 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                 }
                 ui.checkbox(
                     &mut app.settings.start_in_design,
-                    "Next time, open straight into Design",
+                    tr("Next time, open straight into Design"),
                 );
             });
         }

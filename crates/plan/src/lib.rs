@@ -94,132 +94,139 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
     let mut z_now = 0.0;
     let mut pos = Point::ORIGIN;
 
-    for (id, layer) in doc.layers() {
-        if !layer.enabled {
+    for (id, base) in doc.layers() {
+        if !base.enabled {
             continue;
         }
-        let settings = layer.settings.sanitized();
-        let polylines: Vec<Polyline> = doc
-            .shapes_on(id)
-            .filter(|s| s.image.is_none())
-            .flat_map(|s| flatten(&s.path, opts.tolerance_mm))
-            .collect();
-        let images: Vec<_> = doc
-            .shapes()
-            .filter(|(_, s)| s.layer == id)
-            .filter_map(|(sid, s)| Some((sid, s.image.as_ref()?, s.image_rect()?)))
-            .collect();
-        if polylines.is_empty() && images.is_empty() {
-            continue;
-        }
-        let cut = |to: Point| Op::Cut {
-            to,
-            power: settings.power_pct / 100.0,
-            speed_mm_min: settings.speed_mm_min,
-            color: layer.color,
-        };
-        let at = ops.len();
-        for d in active
-            .iter()
-            .filter(|d| !layer.outputs.iter().any(|o| &o.device == *d))
-        {
-            marks.push((at, Mark::Restore { device: d.clone() }));
-        }
-        for o in &layer.outputs {
-            marks.push((
-                at,
-                Mark::Output {
-                    device: o.device.clone(),
-                    level: (o.level_pct / 100.0).clamp(0.0, 1.0),
-                },
-            ));
-        }
-        active = layer.outputs.iter().map(|o| o.device.clone()).collect();
-        if (layer.z_offset_mm - z_now).abs() > 1e-9 {
-            marks.push((at, Mark::Z(layer.z_offset_mm)));
-            z_now = layer.z_offset_mm;
-        }
-        match layer.cut.air {
-            AirMode::Machine => {}
-            AirMode::On => air.push((ops.len(), true)),
-            AirMode::Off => air.push((ops.len(), false)),
-        }
-        let cuts = if layer.mode == LayerMode::Line {
-            prepare_cuts(
-                doc.shapes_on(id)
-                    .filter(|s| s.image.is_none())
-                    .map(|s| &s.path),
-                &layer.cut,
-                opts.tolerance_mm,
-            )
-        } else {
-            Vec::new()
-        };
-        for _ in 0..settings.passes {
-            for (sid, img, rect) in &images {
-                let start = ops.len();
-                raster::engrave(
-                    img,
-                    *rect,
-                    &settings,
-                    &layer.image,
-                    layer.color,
-                    &mut ops,
-                    &mut pos,
-                );
-                rasters.push(RasterSpan {
-                    ops: start..ops.len(),
-                    shape: *sid,
-                });
-            }
-            if polylines.is_empty() {
+        // The layer's own passes, then its follow-ups (clean-up, outline…).
+        for (k, layer) in base.runs().into_iter().enumerate() {
+            let layer = &layer;
+            // A follow-up that outlines doesn't burn the pictures again.
+            let skip_images = k > 0 && layer.mode == LayerMode::Line;
+            let settings = layer.settings.sanitized();
+            let polylines: Vec<Polyline> = doc
+                .shapes_on(id)
+                .filter(|s| s.image.is_none())
+                .flat_map(|s| flatten(&s.path, opts.tolerance_mm))
+                .collect();
+            let images: Vec<_> = doc
+                .shapes()
+                .filter(|(_, s)| s.layer == id)
+                .filter_map(|(sid, s)| Some((sid, s.image.as_ref()?, s.image_rect()?)))
+                .filter(|_| !skip_images)
+                .collect();
+            if polylines.is_empty() && images.is_empty() {
                 continue;
             }
-            match layer.mode {
-                LayerMode::Line => {
-                    for c in order_cuts(cuts.clone(), pos, layer.cut.inside_first) {
-                        emit_cut(&c, &layer.cut, &cut, &mut ops, &mut pos);
-                    }
+            let cut = |to: Point| Op::Cut {
+                to,
+                power: settings.power_pct / 100.0,
+                speed_mm_min: settings.speed_mm_min,
+                color: layer.color,
+            };
+            let at = ops.len();
+            for d in active
+                .iter()
+                .filter(|d| !layer.outputs.iter().any(|o| &o.device == *d))
+            {
+                marks.push((at, Mark::Restore { device: d.clone() }));
+            }
+            for o in &layer.outputs {
+                marks.push((
+                    at,
+                    Mark::Output {
+                        device: o.device.clone(),
+                        level: (o.level_pct / 100.0).clamp(0.0, 1.0),
+                    },
+                ));
+            }
+            active = layer.outputs.iter().map(|o| o.device.clone()).collect();
+            if (layer.z_offset_mm - z_now).abs() > 1e-9 {
+                marks.push((at, Mark::Z(layer.z_offset_mm)));
+                z_now = layer.z_offset_mm;
+            }
+            match layer.cut.air {
+                AirMode::Machine => {}
+                AirMode::On => air.push((ops.len(), true)),
+                AirMode::Off => air.push((ops.len(), false)),
+            }
+            let cuts = if layer.mode == LayerMode::Line {
+                prepare_cuts(
+                    doc.shapes_on(id)
+                        .filter(|s| s.image.is_none())
+                        .map(|s| &s.path),
+                    &layer.cut,
+                    opts.tolerance_mm,
+                )
+            } else {
+                Vec::new()
+            };
+            for _ in 0..settings.passes {
+                for (sid, img, rect) in &images {
+                    let start = ops.len();
+                    raster::engrave(
+                        img,
+                        *rect,
+                        &settings,
+                        &layer.image,
+                        layer.color,
+                        &mut ops,
+                        &mut pos,
+                    );
+                    rasters.push(RasterSpan {
+                        ops: start..ops.len(),
+                        shape: *sid,
+                    });
                 }
-                LayerMode::Fill => {
-                    let f = &layer.fill;
-                    let groups = match f.grouping {
-                        FillGrouping::Together => vec![polylines.clone()],
-                        FillGrouping::ShapeByShape => {
-                            order_groups(group_by_overlap(&polylines), pos)
+                if polylines.is_empty() {
+                    continue;
+                }
+                match layer.mode {
+                    LayerMode::Line => {
+                        for c in order_cuts(cuts.clone(), pos, layer.cut.inside_first) {
+                            emit_cut(&c, &layer.cut, &cut, &mut ops, &mut pos);
                         }
-                    };
-                    let mut angles = vec![f.angle_deg];
-                    if f.crosshatch {
-                        angles.push(f.angle_deg + 90.0);
                     }
-                    let over = f.overscan_mm.max(0.0);
-                    for group in &groups {
-                        for &angle in &angles {
-                            for (a, b) in hatch_at(group, &settings, f, angle) {
-                                let dir = (b - a).normalize();
-                                if over > 0.0 && dir.is_finite() {
-                                    let lead = a - dir * over;
-                                    ops.push(Op::Travel { to: lead });
-                                    ops.push(Op::Cut {
-                                        to: a,
-                                        power: 0.0,
-                                        speed_mm_min: settings.speed_mm_min,
-                                        color: layer.color,
-                                    });
-                                    ops.push(cut(b));
-                                    let tail = b + dir * over;
-                                    ops.push(Op::Cut {
-                                        to: tail,
-                                        power: 0.0,
-                                        speed_mm_min: settings.speed_mm_min,
-                                        color: layer.color,
-                                    });
-                                    pos = tail;
-                                } else {
-                                    ops.push(Op::Travel { to: a });
-                                    ops.push(cut(b));
-                                    pos = b;
+                    LayerMode::Fill => {
+                        let f = &layer.fill;
+                        let groups = match f.grouping {
+                            FillGrouping::Together => vec![polylines.clone()],
+                            FillGrouping::ShapeByShape => {
+                                order_groups(group_by_overlap(&polylines), pos)
+                            }
+                        };
+                        let mut angles = vec![f.angle_deg];
+                        if f.crosshatch {
+                            angles.push(f.angle_deg + 90.0);
+                        }
+                        let over = f.overscan_mm.max(0.0);
+                        for group in &groups {
+                            for &angle in &angles {
+                                for (a, b) in hatch_at(group, &settings, f, angle) {
+                                    let dir = (b - a).normalize();
+                                    if over > 0.0 && dir.is_finite() {
+                                        let lead = a - dir * over;
+                                        ops.push(Op::Travel { to: lead });
+                                        ops.push(Op::Cut {
+                                            to: a,
+                                            power: 0.0,
+                                            speed_mm_min: settings.speed_mm_min,
+                                            color: layer.color,
+                                        });
+                                        ops.push(cut(b));
+                                        let tail = b + dir * over;
+                                        ops.push(Op::Cut {
+                                            to: tail,
+                                            power: 0.0,
+                                            speed_mm_min: settings.speed_mm_min,
+                                            color: layer.color,
+                                        });
+                                        pos = tail;
+                                    } else {
+                                        ops.push(Op::Travel { to: a });
+                                        ops.push(cut(b));
+                                        pos = b;
+                                    }
                                 }
                             }
                         }
@@ -885,6 +892,51 @@ mod tests {
         assert!((s.cut_mm - 40.0).abs() < 1e-6);
         // 40 mm at 600 mm/min = 4 s
         assert!((s.est_seconds - 4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn follow_ups_run_after_the_layer_with_their_own_settings() {
+        use openlaser_core::FollowUp;
+        let mut doc = doc_with_squares(&[(0.0, 0.0)], LayerMode::Fill, 1);
+        let base = plan(&doc, &PlanOptions::default());
+        let id = doc.layers().next().unwrap().0;
+        let layer = doc.layer_mut(id).unwrap();
+        layer.cut.kerf_mm = 0.5;
+        layer.cut.tabs = 3;
+        layer.follow_ups = vec![
+            FollowUp::clean_up(),
+            FollowUp::outline(),
+            FollowUp {
+                enabled: false,
+                ..FollowUp::polish()
+            },
+        ];
+        let tp = plan(&doc, &PlanOptions::default());
+        // The engraving first, exactly as before.
+        assert_eq!(tp.ops[..base.ops.len()], base.ops[..]);
+        let after = &tp.ops[base.ops.len()..];
+        let powers: Vec<f64> = after
+            .iter()
+            .filter_map(|o| match o {
+                Op::Cut { power, .. } if *power > 0.0 => Some(*power),
+                _ => None,
+            })
+            .collect();
+        // Clean-up at 10 %, at right angles: 10 mm square, 0.2 mm apart.
+        let clean = powers.iter().filter(|p| (**p - 0.10).abs() < 1e-9).count();
+        assert!((45..=55).contains(&clean), "{clean}");
+        // Then the outline at 30 %: four sides, no tabs or kerf.
+        let outline: Vec<_> = after
+            .iter()
+            .filter(|o| matches!(o, Op::Cut { power, .. } if (*power - 0.30).abs() < 1e-9))
+            .collect();
+        assert_eq!(outline.len(), 4);
+        // The switched-off polish adds nothing.
+        assert!(powers
+            .iter()
+            .all(|p| (*p - 0.10).abs() < 1e-9 || (*p - 0.30).abs() < 1e-9));
+        // Air on for the clean-up only.
+        assert!(tp.air.iter().any(|(i, on)| *i == base.ops.len() && *on));
     }
 
     #[test]

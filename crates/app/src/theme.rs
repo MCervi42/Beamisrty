@@ -718,6 +718,76 @@ pub fn apply(ctx: &egui::Context, a: &Appearance) {
 }
 
 /// A rounded card that groups related controls.
+/// A dialog window that always fits on the screen: centred, never wider
+/// or taller than the window, scrolling when the content is taller.
+pub fn window<'a>(ctx: &egui::Context, title: impl Into<egui::WidgetText>) -> egui::Window<'a> {
+    let screen = ctx.content_rect();
+    egui::Window::new(title)
+        .collapsible(false)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .default_pos(screen.center())
+        .constrain(true)
+        .max_width((screen.width() - 32.0).max(200.0))
+        .max_height((screen.height() - 56.0).max(200.0))
+}
+
+/// A dialog that sizes to its content (up to the screen); put the content
+/// in [`fit_body`] so a tall one scrolls.
+pub fn dialog<'a>(ctx: &egui::Context, title: impl Into<egui::WidgetText>) -> egui::Window<'a> {
+    window(ctx, title).auto_sized()
+}
+
+/// A dialog's body: its natural height, scrolling once it would be taller
+/// than the screen. (A window's own scrolling never grows past its first
+/// height, so dialogs that size to their content use this instead.)
+pub fn fit_body<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let max_h = (ui.ctx().content_rect().height() - 130.0).max(160.0);
+    egui::ScrollArea::vertical()
+        .max_height(max_h)
+        .auto_shrink([true, true])
+        .show(ui, add)
+        .inner
+}
+
+/// A width for dialog content: `want`, or less on a small window.
+pub fn fit_width(ctx: &egui::Context, want: f32) -> f32 {
+    want.min(ctx.content_rect().width() - 64.0).max(240.0)
+}
+
+/// Paints one line of text, cut short with "…" if wider than `max_w`.
+/// Returns the painted rectangle.
+pub fn text_elided(
+    p: &egui::Painter,
+    pos: egui::Pos2,
+    align: egui::Align2,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    max_w: f32,
+) -> Rect {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(max_w.max(8.0));
+    let galley = p.layout_job(job);
+    let rect = align.anchor_size(pos, galley.size());
+    p.galley(rect.min, galley, color);
+    rect
+}
+
+/// A one-line label cut short with "…" so that `reserve` points stay free
+/// to its right (for buttons on the same row). Hovering shows it all.
+pub fn label_fit(
+    ui: &mut egui::Ui,
+    text: impl Into<egui::WidgetText>,
+    reserve: f32,
+) -> egui::Response {
+    let w = (ui.available_width() - reserve).max(24.0);
+    ui.scope(|ui| {
+        ui.set_max_width(w);
+        ui.add(egui::Label::new(text).truncate())
+    })
+    .inner
+}
+
 pub fn card() -> egui::Frame {
     let dark = is_dark();
     egui::Frame::new()

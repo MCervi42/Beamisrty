@@ -142,12 +142,14 @@ pub fn section(app: &mut App, ui: &mut Ui) {
                 .size(18.0)
                 .color(theme::accent()),
         );
-        ui.label(
+        theme::label_fit(
+            ui,
             RichText::new(tf(
                 "laser time on {} · {} jobs finished",
                 &[&machine, &done],
             ))
             .color(theme::muted()),
+            0.0,
         );
     });
     ui.add_space(4.0);
@@ -164,6 +166,18 @@ pub fn section(app: &mut App, ui: &mut Ui) {
                 .striped(true)
                 .spacing(egui::vec2(14.0, 6.0))
                 .show(ui, |ui| {
+                    // Name and material get a share of the width each and
+                    // are cut short; hovering shows them in full.
+                    // Fixed caps: sizing from the available width fed back
+                    // into a wider window every frame.
+                    let name_w = 200.0;
+                    let mat_w = 160.0;
+                    let cell = |ui: &mut Ui, text: &str, w: f32, tip: &str| {
+                        ui.scope(|ui| {
+                            ui.set_max_width(w);
+                            ui.add(egui::Label::new(text).truncate()).on_hover_text(tip);
+                        });
+                    };
                     for h in [
                         tr("Started (UTC)"),
                         tr("Job"),
@@ -176,8 +190,9 @@ pub fn section(app: &mut App, ui: &mut Ui) {
                     ui.end_row();
                     for r in &app.settings.history {
                         ui.label(RichText::new(when(r.started)).monospace().small());
-                        ui.label(&r.name).on_hover_text(&r.machine);
-                        ui.label(r.material.as_deref().unwrap_or("—"));
+                        cell(ui, &r.name, name_w, &format!("{}\n{}", r.name, r.machine));
+                        let m = r.material.as_deref().unwrap_or("—");
+                        cell(ui, m, mat_w, m);
                         ui.label(duration(r.seconds));
                         if r.finished {
                             ui.label(RichText::new(tr("Finished")).color(theme::ok()));
@@ -188,7 +203,7 @@ pub fn section(app: &mut App, ui: &mut Ui) {
                     }
                 });
         });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui
             .button(tr("Copy as CSV"))
             .on_hover_text(tr("Paste into a spreadsheet"))

@@ -1319,3 +1319,60 @@ Exhaust or ventilation running	排风或通风已开启
 Material flat, secured and in focus	材料平整、已固定并已对焦
 Fire extinguisher at hand; I'll stay with the machine	灭火器在手边；我会守在机器旁
 Other tools parked and hotends cooling	其他工具已停放，热端正在冷却
+
+# UI pass: fitting text, follow-up passes
+Add [include openlaser.cfg] to printer.cfg	在 printer.cfg 中添加 [include openlaser.cfg]
+Add a GRBL laser	添加 GRBL 激光器
+Add a Klipper machine (recommended)	添加 Klipper 机器（推荐）
+Add a pass:	添加一遍：
+Air	气辅
+Automatic focus is off: move to focus before starting.	自动对焦已关闭：开始前请先移到焦点。
+Built-in single-stroke font: one pass per letter, best for scoring on Line layers.	内置单线字体：每个字母走一遍，最适合在“线条”图层上划线。
+Checklist {}/{}	检查清单 {}/{}
+Choose the copper layer, then Generate preview	选择铜层，然后点击“生成预览”
+Choose your machine	选择你的机器
+Clean-up	清理
+Clear all non-copper	清除所有非铜区域
+Copper areas (negative)	铜区域（负片）
+Diode laser engravers on GRBL, over USB	GRBL 二极管激光雕刻机，经 USB 连接
+Draw new shapes on this layer	在此图层上绘制新图形
+Edit machine	编辑机器
+Exhaust	排风
+Extra passes over the same shapes after these settings, each with its own: clean-up, outline, polish…	在这些设置之后，对相同图形额外走几遍，每遍有自己的设置：清理、描边、抛光…
+Fan	风扇
+Focus	焦点
+Focus offset: + lifts the laser (softer, wider)	焦点偏移：+ 抬高激光（更柔和、更宽）
+Follows the outlines	沿轮廓走
+Goes over the areas line by line	逐行扫过区域
+Has a motorised Z axis (OpenLaser moves it to focus)	有电动 Z 轴（OpenLaser 会移动它来对焦）
+Import or draw	导入或绘制
+Isolation (fast)	隔离（快速）
+Low power and fast, across the first lines: lifts soot and residue without marking deeper	低功率、高速、与第一遍线条交叉：去除烟灰和残留，而不会刻得更深
+Material test grid	材料测试网格
+Move Z to focus at the start of each job	每次作业开始时将 Z 移到焦点
+Move the selection to this layer	将所选内容移到此图层
+Next time, open straight into Design	下次直接打开“设计”
+No address set	未设置地址
+No port chosen	未选择端口
+Optional	可选
+Out of focus and gentle: evens out the surface	离焦且轻柔：使表面平整
+Outline	描边
+PCB dot-size test	PCB 光斑尺寸测试
+Paused	已暂停
+Printer, toolchanger or laser running Klipper, through Moonraker. Full setup assistant, safety in the firmware, camera, macros.	运行 Klipper 的打印机、换刀机或激光器，通过 Moonraker 连接。完整设置向导、固件内安全保护、摄像头、宏。
+Raster speed test	光栅速度测试
+Resume	继续
+Running	运行中
+Squares at every combination of speed and power, each on its own layer. Run it on a scrap of the material and copy the best square's settings.	每种速度与功率组合各一个方块，每个在单独图层上。在材料边角料上运行，然后复制效果最好的方块的设置。
+The design reaches outside the {} × {} mm work area.	设计超出了 {} × {} 毫米的工作区域。
+Then	然后
+Traces the shapes' edges once: a crisp border around an engraving	沿图形边缘走一遍：为雕刻加上清晰的边框
+Turned against the layer's own fill lines: 90° crosses them	相对图层自身填充线的旋转角度：90° 即交叉
+USB port not set	未设置 USB 端口
+Untick to skip this pass without losing its settings	取消勾选可跳过此遍，但保留其设置
+Z moves there automatically when the job starts.	作业开始时 Z 会自动移到那里。
+not chosen	未选择
+{} shapes · {} layers	{} 个图形 · {} 个图层
+‹ Back to {}	‹ 返回{}
+Filled squares at different line intervals. The largest interval that still clears the paint completely is about your laser's dot size: enter it as "Laser dot size" in PCB mode.	不同线间距的填充方块。仍能完全去除涂层的最大间距约等于激光光斑尺寸：在 PCB 模式中将其填为“激光光斑尺寸”。
+Rows of on/off dots at rising speeds, the hardest pattern to stream. Where the head stutters or the dots smear, the machine can't keep up: engrave images slower than that, or with a larger interval. Mostly useful with Klipper.	逐渐加速的开/关点阵，是最难传输的图案。在激光头卡顿或点变模糊处，说明机器跟不上：雕刻图片时要比这更慢，或用更大的间距。主要对 Klipper 有用。

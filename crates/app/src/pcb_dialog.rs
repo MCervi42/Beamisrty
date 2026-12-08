@@ -53,7 +53,7 @@ fn file_name(p: &Option<PathBuf>) -> String {
     p.as_ref()
         .and_then(|p| p.file_name())
         .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "none".into())
+        .unwrap_or_else(|| tr("not chosen").into())
 }
 
 fn pick(filters: &[&str]) -> Option<PathBuf> {
@@ -69,73 +69,75 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     }
     let mut open = true;
     let mut add = false;
-    egui::Window::new(tr("PCB mode"))
+    crate::theme::dialog(ctx, tr("PCB mode"))
         .open(&mut open)
         .default_size(vec2(760.0, 600.0))
         .collapsible(false)
         .show(ctx, |ui| {
-            let Some(d) = app.pcb.as_mut() else { return };
-            if let Some(rx) = &d.task {
-                if let Ok(r) = rx.try_recv() {
-                    d.task = None;
-                    match r {
-                        Ok(res) => {
-                            d.result = Some(res);
-                            d.error = None;
+            crate::theme::fit_body(ui, |ui| {
+                let Some(d) = app.pcb.as_mut() else { return };
+                if let Some(rx) = &d.task {
+                    if let Ok(r) = rx.try_recv() {
+                        d.task = None;
+                        match r {
+                            Ok(res) => {
+                                d.result = Some(res);
+                                d.error = None;
+                            }
+                            Err(e) => d.error = Some(e),
                         }
-                        Err(e) => d.error = Some(e),
                     }
                 }
-            }
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(330.0);
-                    form(d, ui);
-                });
-                ui.separator();
-                ui.vertical(|ui| {
-                    preview(d, ui);
-                    if let Some(r) = &d.result {
-                        let iso_time =
-                            r.ablate_area_mm2 / (d.settings.spot_mm * 0.85) / 1500.0 * 60.0;
-                        ui.label(tf(
-                            "Board {} × {} mm · laser area {} mm² · {} drill marks",
-                            &[
-                                &format!("{:.1}", r.board.width()),
-                                &format!("{:.1}", r.board.height()),
-                                &format!("{:.0}", r.ablate_area_mm2),
-                                &if d.settings.drill_marks {
-                                    r.drill_count
-                                } else {
-                                    0
-                                }
-                                .to_string(),
-                            ],
-                        ));
-                        if !r.silk.is_empty() {
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(330.0);
+                        form(d, ui);
+                    });
+                    ui.separator();
+                    ui.vertical(|ui| {
+                        preview(d, ui);
+                        if let Some(r) = &d.result {
+                            let iso_time =
+                                r.ablate_area_mm2 / (d.settings.spot_mm * 0.85) / 1500.0 * 60.0;
+                            ui.label(tf(
+                                "Board {} × {} mm · laser area {} mm² · {} drill marks",
+                                &[
+                                    &format!("{:.1}", r.board.width()),
+                                    &format!("{:.1}", r.board.height()),
+                                    &format!("{:.0}", r.ablate_area_mm2),
+                                    &if d.settings.drill_marks {
+                                        r.drill_count
+                                    } else {
+                                        0
+                                    }
+                                    .to_string(),
+                                ],
+                            ));
+                            if !r.silk.is_empty() {
+                                ui.label(
+                                    RichText::new(tr(
+                                        "Silkscreen: engraved on its own layer after etching",
+                                    ))
+                                    .color(theme::muted())
+                                    .size(12.0),
+                                );
+                            }
                             ui.label(
-                                RichText::new(tr(
-                                    "Silkscreen: engraved on its own layer after etching",
+                                RichText::new(tf(
+                                    "Rough time per pass at 1500 mm/min: {}",
+                                    &[&crate::panels::format_duration(iso_time)],
                                 ))
                                 .color(theme::muted())
                                 .size(12.0),
                             );
+                            ui.add_space(6.0);
+                            if ui.add(theme::primary_button(tr("Add to design"))).clicked() {
+                                add = true;
+                            }
                         }
-                        ui.label(
-                            RichText::new(tf(
-                                "Rough time per pass at 1500 mm/min: {}",
-                                &[&crate::panels::format_duration(iso_time)],
-                            ))
-                            .color(theme::muted())
-                            .size(12.0),
-                        );
-                        ui.add_space(6.0);
-                        if ui.add(theme::primary_button(tr("Add to design"))).clicked() {
-                            add = true;
-                        }
-                    }
+                    });
                 });
-            });
+            })
         });
     if add {
         add_to_design(app);
@@ -149,7 +151,7 @@ fn form(d: &mut PcbDialog, ui: &mut Ui) {
     theme::section_label(ui, tr("Files from your PCB tool"));
     let row =
         |ui: &mut Ui, label: &str, path: &mut Option<PathBuf>, filters: &[&str], hint: &str| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let l = ui.label(RichText::new(label).strong());
                 if ui
                     .button(tr("Choose…"))
@@ -199,12 +201,12 @@ fn form(d: &mut PcbDialog, ui: &mut Ui) {
 
     ui.add_space(8.0);
     theme::section_label(ui, tr("Process"));
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.selectable_value(&mut d.bottom, false, tr("Top side"));
         ui.selectable_value(&mut d.bottom, true, tr("Bottom side (mirrored)"));
     });
     for p in Process::ALL {
-        ui.radio_value(&mut d.settings.process, p, p.label());
+        ui.radio_value(&mut d.settings.process, p, tr(p.label()));
     }
     let s = &mut d.settings;
     egui::Grid::new("pcb-settings").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
@@ -241,7 +243,7 @@ fn form(d: &mut PcbDialog, ui: &mut Ui) {
         start(d, ui.ctx().clone());
     }
     if d.task.is_some() {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.spinner();
             ui.label(tr("Working out the laser paths…"));
         });
@@ -306,7 +308,7 @@ fn preview(d: &PcbDialog, ui: &mut Ui) {
         p.text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            "Choose the copper layer, then Generate preview",
+            tr("Choose the copper layer, then Generate preview"),
             egui::FontId::proportional(13.0),
             Color32::from_white_alpha(170),
         );

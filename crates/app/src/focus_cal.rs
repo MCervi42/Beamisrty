@@ -241,20 +241,20 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     let connected = app.is_connected();
     let z_now = app.status.position.map(|p| p[2]);
     let mut action: Option<&str> = None;
-    egui::Window::new(tr("Focus calibration"))
+    crate::theme::dialog(ctx, tr("Focus calibration"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
-        .show(ctx, |ui| {
-            ui.set_width(500.0);
-            ui.horizontal(|ui| {
+        .show(ctx, |ui| crate::theme::fit_body(ui, |ui| {
+            ui.set_width(crate::theme::fit_width(ui.ctx(), 500.0));
+            ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut c.method, Method::Ladder, tr("Height ladder (Z axis)"));
                 ui.selectable_value(&mut c.method, Method::Slope, tr("Slope test (any laser)"));
             });
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let l = ui.label(tr("Power"));
                 ui.add(DragValue::new(&mut c.power).range(1.0..=100.0).suffix(" %")).labelled_by(l.id);
                 let l = ui.label(tr("Speed"));
@@ -272,7 +272,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                         "Burns {} short lines, each at a different height around the focus now ({} mm on the bed, plus the material).",
                         &[&c.offsets().len(), &format!("{:.2}", prof.z.focus_height_mm)],
                     ));
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.selectable_value(&mut c.fine, false, tr("Coarse"));
                         ui.selectable_value(&mut c.fine, true, tr("Fine"));
                         if !c.fine {
@@ -285,7 +285,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                         let l = ui.label(tr("step"));
                         ui.add(DragValue::new(&mut c.step).range(0.05..=5.0).speed(0.05).suffix(" mm")).labelled_by(l.id);
                     });
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if ui.add_enabled(connected, theme::primary_button(tr("Burn ladder"))).on_disabled_hover_text(tr("Connect to the machine first")).clicked() {
                             action = Some("burn-ladder");
                         }
@@ -302,7 +302,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                             }
                         }
                     });
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if ui
                             .button(tr("Refine around it"))
                             .on_hover_text(tr("A second, finer ladder: ±1 mm in 0.2 mm steps around your pick"))
@@ -325,14 +325,14 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                 Method::Slope => {
                     slope_diagram(ui, &c);
                     ui.label(tr("1. Lay a strip of scrap on the bed under the laser, running left to right. Put a block under its right end, so it rises evenly."));
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         let l = ui.label(tr("Strip length (low end to block)"));
                         ui.add(DragValue::new(&mut c.length).range(30.0..=400.0).suffix(" mm")).labelled_by(l.id);
                         let l = ui.label(tr("Block height"));
                         ui.add(DragValue::new(&mut c.raise).range(1.0..=60.0).speed(0.1).suffix(" mm")).labelled_by(l.id);
                     });
                     ui.label(tr("2. Burn a line along it, with a scale. It starts at the low end, centred on the bed: move the strip to match (frame it first if you like)."));
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if ui.add_enabled(connected, theme::primary_button(tr("Burn the line"))).on_disabled_hover_text(tr("Connect to the machine first")).clicked() {
                             action = Some("burn-slope");
                         }
@@ -341,7 +341,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                         }
                     });
                     ui.label(tr("3. Where is the line thinnest? Read it off the scale."));
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         let l = ui.label(tr("Thinnest at"));
                         ui.add(egui::Slider::new(&mut c.at, 0.0..=c.length).suffix(" mm")).labelled_by(l.id);
                     });
@@ -367,7 +367,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                             "For {} mm material, set the laser {} mm higher than it is now.",
                             &[&format!("{t:.1}"), &format!("{:+.2}", t - zf)],
                         ));
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             let l = ui.label(tr("Laser to bed now (optional)"));
                             ui.add(DragValue::new(&mut c.lens_to_bed).range(0.0..=200.0).speed(0.1).suffix(" mm")).labelled_by(l.id);
                         });
@@ -381,7 +381,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                     }
                 }
             }
-        });
+        }));
     let save = |app: &mut App, name: &str, g: String| {
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("G-code", &["gcode", "nc"])

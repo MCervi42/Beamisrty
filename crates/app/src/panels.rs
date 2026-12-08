@@ -96,7 +96,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                             ui.label(RichText::new(tr("No templates yet: use File › Save as template.")).color(theme::muted()));
                         }
                         for n in names {
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 if ui.button(&n).clicked() {
                                     crate::templates::open(app, &n);
                                     ui.close();
@@ -236,7 +236,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     let sn = &mut app.settings.snap;
                     ui.checkbox(&mut sn.objects, tr("Snap to shapes and bed"));
                     ui.checkbox(&mut sn.guides, tr("Snap to guides"));
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.checkbox(&mut sn.grid, tr("Snap to grid"));
                         ui.add_enabled(
                             sn.grid,
@@ -440,9 +440,9 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
                         p.rect_stroke(r, 5.0, Stroke::new(1.0, theme::muted()), StrokeKind::Inside);
                     }
                     let tip = if app.selection.is_empty() {
-                        "Draw new shapes on this layer"
+                        tr("Draw new shapes on this layer")
                     } else {
-                        "Move the selection to this layer"
+                        tr("Move the selection to this layer")
                     };
                     if resp.on_hover_text(tip).clicked() {
                         app.set_selection_color(color);
@@ -467,11 +467,18 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
 
 // ---- right ----------------------------------------------------------------
 
+/// The widest a side panel may get: long names never push the canvas
+/// off the screen.
+pub fn side_max(ui: &Ui) -> f32 {
+    (ui.ctx().content_rect().width() * 0.42).clamp(320.0, 560.0)
+}
+
 pub fn right_panel(app: &mut App, ui: &mut Ui) {
     egui::Panel::right("side")
         .resizable(true)
         .default_size(340.0)
         .min_size(300.0)
+        .max_size(side_max(ui))
         .frame(
             egui::Frame::new()
                 .fill(theme::panel())
@@ -507,7 +514,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                 .color(theme::muted()),
             );
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.add(theme::primary_button(tr("Import SVG…"))).clicked() {
                     app.import();
                 }
@@ -549,12 +556,6 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                     let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
                     ui.painter()
                         .rect_filled(r, 3.0, theme::color32(layer.color));
-                    ui.label(RichText::new(&layer.name).strong());
-                    ui.label(
-                        RichText::new(layer.mode.label())
-                            .size(11.0)
-                            .color(theme::muted()),
-                    );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let mut enabled = layer.enabled;
                         if ui
@@ -568,6 +569,22 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             }
                             app.touched();
                         }
+                        // "+1" when follow-up passes run after this layer.
+                        let more = layer.follow_ups.iter().filter(|f| f.enabled).count();
+                        if more > 0 {
+                            let names: Vec<&str> = layer
+                                .follow_ups
+                                .iter()
+                                .filter(|f| f.enabled)
+                                .map(|f| f.name.as_str())
+                                .collect();
+                            ui.label(
+                                RichText::new(format!("+{more}"))
+                                    .size(11.0)
+                                    .color(theme::accent()),
+                            )
+                            .on_hover_text(names.join(", "));
+                        }
                         ui.label(
                             RichText::new(format!(
                                 "{:.0} mm/min · {:.0}%",
@@ -576,6 +593,17 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             .size(11.5)
                             .color(theme::muted()),
                         );
+                        ui.label(
+                            RichText::new(tr(layer.mode.label()))
+                                .size(11.0)
+                                .color(theme::muted()),
+                        );
+                        // The name takes what's left, cut short with "…".
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.add(
+                                egui::Label::new(RichText::new(&layer.name).strong()).truncate(),
+                            );
+                        });
                     });
                 });
             })
@@ -624,7 +652,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         ui.end_row();
 
                         ui.label(tr("Mode"));
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.selectable_value(&mut l.mode, LayerMode::Line, tr("Line"));
                             ui.selectable_value(&mut l.mode, LayerMode::Fill, tr("Fill"));
                         });
@@ -685,7 +713,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         ui.end_row();
 
                         let lbl = ui.label(tr("Power"));
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().slider_width = 110.0;
                             ui.add(
                                 egui::Slider::new(&mut l.settings.power_pct, 0.0..=100.0)
@@ -726,7 +754,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         if l.mode == LayerMode::Fill && has_vectors {
                             use openlaser_core::FillGrouping;
                             let lbl = ui.label(tr("Angle"));
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.add(
                                     DragValue::new(&mut l.fill.angle_deg)
                                         .range(-180.0..=180.0)
@@ -747,7 +775,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                 .on_hover_text(tr("A second fill at right angles: darker, more even results."));
                             ui.end_row();
                             ui.label(tr("Direction"));
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.selectable_value(&mut l.fill.bidirectional, true, tr("Both ways"))
                                     .on_hover_text(tr("Faster: burns on the way back too."));
                                 ui.selectable_value(&mut l.fill.bidirectional, false, tr("One way"))
@@ -755,7 +783,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             });
                             ui.end_row();
                             ui.label(tr("Fill shapes"));
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.selectable_value(&mut l.fill.grouping, FillGrouping::Together, tr("Together"))
                                     .on_hover_text(tr("One sweep over everything: best for text and shapes side by side."));
                                 ui.selectable_value(&mut l.fill.grouping, FillGrouping::ShapeByShape, tr("One by one"))
@@ -786,7 +814,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                 .on_hover_text(tr("Cuts shapes that sit inside others first, so a part doesn't move once it's cut free."));
                             ui.end_row();
                             let lbl = ui.label(tr("Tabs"));
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.add(DragValue::new(&mut c.tabs).range(0..=50))
                                     .labelled_by(lbl.id)
                                     .on_hover_text(tr("Small uncut bridges on each part's outline, so parts stay in the sheet. 0 = none."));
@@ -808,7 +836,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         {
                             use openlaser_core::AirMode;
                             ui.label(tr("Air assist"));
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.selectable_value(&mut l.cut.air, AirMode::Machine, tr("As set"))
                                     .on_hover_text(tr("Leave air assist as the machine's job settings have it."));
                                 ui.selectable_value(&mut l.cut.air, AirMode::On, tr("On"));
@@ -862,7 +890,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         if has_images {
                             use openlaser_core::ImageMode;
                             ui.label(tr("Image"));
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.selectable_value(&mut l.image.mode, ImageMode::Dither, tr("Dither"))
                                     .on_hover_text(tr("Dots at full power; best for diode lasers and photos"));
                                 ui.selectable_value(&mut l.image.mode, ImageMode::Grayscale, tr("Grayscale"))
@@ -921,7 +949,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                 .on_hover_text(tr("Above 1 opens up dark areas; below 1 deepens them."));
                             ui.end_row();
                             ui.label("");
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 if ui.small_button(tr("Reset adjustments")).clicked() {
                                     l.image.brightness = 0.0;
                                     l.image.contrast = 0.0;
@@ -933,14 +961,14 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             ui.checkbox(&mut l.image.invert, tr("Invert (burn light areas)"));
                             ui.end_row();
                             ui.label(tr("Direction"));
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.selectable_value(&mut l.image.bidirectional, true, tr("Both ways"));
                                 ui.selectable_value(&mut l.image.bidirectional, false, tr("One way"))
                                     .on_hover_text(tr("Slower, but no offset between lines on machines with backlash."));
                             });
                             ui.end_row();
                             ui.label(tr("Show"));
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.selectable_value(&mut show_result, false, tr("Original"));
                                 ui.selectable_value(&mut show_result, true, tr("Result"))
                                     .on_hover_text(tr("How the engraving will look with these settings."));
@@ -963,7 +991,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         ui.end_row();
 
                         ui.label(tr("Order"));
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             if ui.small_button(tr("Run earlier")).clicked() {
                                 move_dir = Some(true);
                             }
@@ -973,6 +1001,8 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         });
                         ui.end_row();
                     });
+                ui.add_space(6.0);
+                crate::follow_ui::editor(ui, ("layer", id), &mut l.follow_ups, has_z);
             });
             app.show_image_result = show_result;
             if l != layer {
@@ -1051,12 +1081,12 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                     }
                     ui.end_row();
                 });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.checkbox(&mut app.keep_ratio, tr("Keep proportions"))
                     .on_hover_text(tr("Untick to change width and height separately (stretch)"));
             });
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui
                     .button(tr("Rotate left"))
                     .on_hover_text(tr("Rotate counter-clockwise"))
@@ -1082,7 +1112,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                     app.transform_selection_about_center(Affine::FLIP_Y);
                 }
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if app.selection_grouped() {
                     ui.label(
                         RichText::new(tr("Grouped: moves as one"))
@@ -1118,7 +1148,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
         let planning = app.planning();
         theme::card().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(
                     RichText::new(format_duration(stats.est_seconds))
                         .size(18.0)
@@ -1199,7 +1229,7 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
             );
             ui.add_space(10.0);
             let mut decision = None;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.add(theme::primary_button(tr("Start job"))).clicked() {
                     decision = Some(true);
                 }
@@ -1233,7 +1263,7 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
             ui.heading(tf("Run \"{}\"?", &[&name]));
             ui.add_space(8.0);
             let mut decision = None;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.add(theme::primary_button(tr("Run"))).clicked() {
                     decision = Some(true);
                 }
@@ -1263,7 +1293,7 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
             ui.label(tr(
                 "Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers. GRBL lasers work too.",
             ));
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Developed by"));
                 ui.hyperlink_to("MCervi42", "https://github.com/MCervi42");
             });
@@ -1343,7 +1373,7 @@ fn text_card(app: &mut App, ui: &mut Ui) {
                             let f = filter.to_lowercase();
                             for fam in families.iter().filter(|x| x.to_lowercase().contains(&f)) {
                                 let tip = if fam == SINGLE_LINE {
-                                    "Built-in single-stroke font: one pass per letter, best for scoring on Line layers."
+                                    tr("Built-in single-stroke font: one pass per letter, best for scoring on Line layers.")
                                 } else {
                                     ""
                                 };
@@ -1402,7 +1432,7 @@ fn text_card(app: &mut App, ui: &mut Ui) {
                 .labelled_by(lbl.id);
                 ui.end_row();
                 ui.label(tr("Align"));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut t.align, TextAlign::Left, tr("Left"));
                     ui.selectable_value(&mut t.align, TextAlign::Center, tr("Centre"));
                     ui.selectable_value(&mut t.align, TextAlign::Right, tr("Right"));
