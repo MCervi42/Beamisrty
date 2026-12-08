@@ -63,6 +63,7 @@ fn machines(app: &mut App) {
                 gcode: "G0 X{bed_w} Y{bed_h}".into(),
                 trigger: MacroTrigger::Manual,
                 confirm: false,
+                cards: None,
             }],
             ..Default::default()
         },
@@ -98,20 +99,24 @@ fn sample(app: &mut App) {
     if let Some(l) = app.doc.layer_mut(fill) {
         l.mode = LayerMode::Fill;
     }
-    let ply = materials::UserMaterial {
+    let mut ply = materials::UserMaterial {
         name: "Basswood plywood 3 mm".into(),
         notes: "Air assist on. Tested 08.12.".into(),
         ..Default::default()
     };
-    let slate = materials::UserMaterial {
+    let mut polish = openlaser_core::MaterialOp::presets()[0].clone();
+    polish.outputs.push(openlaser_core::OutputLevel {
+        device: "Exhaust".into(),
+        level_pct: 60.0,
+    });
+    polish.air = openlaser_core::AirMode::Off;
+    ply.ops.push(polish);
+    let mut slate = materials::UserMaterial {
         name: "Slate coaster".into(),
         thickness_mm: 5.0,
-        cut: materials::OpSettings {
-            enabled: false,
-            ..Default::default()
-        },
         ..Default::default()
     };
+    slate.op_by_id_mut("cut").unwrap().enabled = false;
     app.settings.materials = vec![ply.clone(), slate];
     app.apply_material(&ply, 3.0);
     if let Some(l) = app.doc.layer_mut(fill) {
@@ -215,7 +220,7 @@ fn screenshots() {
         app.phase = Phase::Design;
         app.selection.clear();
         if let Some(d) = app.material_draft.as_mut() {
-            d.engrave.speed_mm_min = 2400.0;
+            d.op_by_id_mut("engrave").unwrap().speed_mm_min = 2400.0;
         }
     });
     shoot("3-design", |app| {
@@ -334,6 +339,88 @@ fn screenshots() {
         app.selection.clear();
         app.preview = true;
         app.touched();
+    });
+    shoot("23-storage-tray", |app| {
+        app.phase = Phase::Design;
+        let mut d = crate::make_ui::MakeDialog::new(crate::make_ui::Kind::Box, 3.0);
+        d.store.style = openlaser_core::make::BoxStyle::Tray;
+        d.store.rows = 2;
+        d.store.cols = 3;
+        app.make = Some(d);
+    });
+    shoot("23b-storage-cubby", |app| {
+        app.phase = Phase::Design;
+        let mut d = crate::make_ui::MakeDialog::new(crate::make_ui::Kind::Box, 3.0);
+        d.store.style = openlaser_core::make::BoxStyle::Cubby;
+        d.store.width = 240.0;
+        d.store.height = 160.0;
+        d.store.rows = 2;
+        d.store.cols = 2;
+        app.make = Some(d);
+    });
+    shoot("24-foam-insert", |app| {
+        app.phase = Phase::Design;
+        app.make = Some(crate::make_ui::MakeDialog::new(
+            crate::make_ui::Kind::Foam,
+            3.0,
+        ));
+    });
+    shoot("25-focus-slope", |app| {
+        app.phase = Phase::Design;
+        let mut c = crate::focus_cal::FocusCal::new(app);
+        c.method = crate::focus_cal::Method::Slope;
+        c.at = 35.0;
+        app.focus_cal = Some(c);
+    });
+    shoot("25b-focus-ladder", |app| {
+        app.phase = Phase::Design;
+        app.focus_cal = Some(crate::focus_cal::FocusCal::new(app));
+    });
+    shoot("26-macro-builder", |app| {
+        app.phase = Phase::Device;
+        use openlaser_core::cards::{Axes, Card, Spot};
+        let mut e = crate::macro_builder::MacroEditor::new();
+        e.name = "Cool down and park".into();
+        e.cards = vec![
+            Card::LaserOff,
+            Card::Device {
+                device: "Exhaust".into(),
+                level_pct: 100.0,
+            },
+            Card::Repeat {
+                times: 2,
+                cards: vec![
+                    Card::Message {
+                        text: "Cooling…".into(),
+                    },
+                    Card::Wait { seconds: 30.0 },
+                ],
+            },
+            Card::WaitTemp {
+                sensor: "temperature_sensor chamber".into(),
+                below: true,
+                value: 35.0,
+            },
+            Card::Home { axes: Axes::Xy },
+            Card::Park {
+                spot: Spot::BackRight,
+            },
+        ];
+        e.target = vec![2];
+        app.macro_editor = Some(e);
+    });
+    shoot("27-material-ops", |app| {
+        app.phase = Phase::Material;
+        app.material_edit = Some((app.settings.materials[0].clone(), false));
+    });
+    shoot("28-export", |app| {
+        app.phase = Phase::Prepare;
+        app.export_gcode();
+    });
+    shoot("29-project-info", |app| {
+        app.phase = Phase::Design;
+        app.project_notes = "Coasters for the café. Second batch: 10 % slower on the cut.".into();
+        app.project_info_open = true;
     });
     shoot("4-prepare", |app| {
         app.selection.clear();

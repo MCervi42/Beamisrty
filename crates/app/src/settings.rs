@@ -1121,23 +1121,31 @@ fn macros(app: &mut App, ui: &mut Ui) {
     }
     let i = app.settings.active_profile;
     ui.label(
-        RichText::new(tr("Macros are buttons that send G-code. They can also run at the start or end of every job."))
+        RichText::new(tr("Macros are buttons that do several things at once. They can also run at the start or end of every job. Build them from cards (no G-code needed), or type G-code."))
             .color(theme::muted()),
     );
-    egui::CollapsingHeader::new(tr("Variables you can use"))
-        .default_open(false)
-        .show(ui, |ui| {
-            egui::Grid::new("vars").num_columns(2).show(ui, |ui| {
-                for (v, d) in MACRO_VARIABLES {
-                    ui.label(RichText::new(v).monospace());
-                    ui.label(RichText::new(d).color(theme::muted()));
-                    ui.end_row();
-                }
-            });
-        });
     ui.add_space(6.0);
-    let list = &mut app.settings.profiles[i].macros;
+    ui.horizontal(|ui| {
+        if ui
+            .add(theme::primary_button(tr("+ New macro from cards")))
+            .clicked()
+        {
+            app.macro_editor = Some(crate::macro_builder::MacroEditor::new());
+        }
+        if ui.button(tr("+ New G-code macro")).clicked() {
+            app.settings.profiles[i].macros.push(UserMacro {
+                name: "New macro".into(),
+                gcode: "G0 X{bed_w} Y{bed_h} ; park in the far corner".into(),
+                trigger: MacroTrigger::Manual,
+                confirm: false,
+                cards: None,
+            });
+        }
+    });
+    ui.add_space(6.0);
     let mut remove = None;
+    let mut open_builder = None;
+    let list = &mut app.settings.profiles[i].macros;
     for (n, m) in list.iter_mut().enumerate() {
         theme::card().show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1151,56 +1159,82 @@ fn macros(app: &mut App, ui: &mut Ui) {
                 .labelled_by(l.id);
                 let l = ui.label(tr("Runs"));
                 egui::ComboBox::from_id_salt(("trig", n))
-                    .selected_text(m.trigger.label())
+                    .selected_text(tr(m.trigger.label()))
                     .show_ui(ui, |ui| {
                         for t in [
                             MacroTrigger::Manual,
                             MacroTrigger::JobStart,
                             MacroTrigger::JobEnd,
                         ] {
-                            ui.selectable_value(&mut m.trigger, t, t.label());
+                            ui.selectable_value(&mut m.trigger, t, tr(t.label()));
                         }
                     })
                     .response
                     .labelled_by(l.id);
                 ui.checkbox(&mut m.confirm, tr("Ask first"));
-                if ui.small_button(tr("Remove")).clicked() {
-                    remove = Some(n);
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button(tr("Remove")).clicked() {
+                        remove = Some(n);
+                    }
+                    let label = if m.cards.is_some() {
+                        tr("Edit cards…")
+                    } else {
+                        tr("Turn into cards…")
+                    };
+                    if ui.small_button(label).clicked() {
+                        open_builder = Some(n);
+                    }
+                });
             });
-            let l = ui.label(tr("G-code"));
-            ui.add(
-                egui::TextEdit::multiline(&mut m.gcode)
-                    .code_editor()
-                    .desired_rows(3)
-                    .desired_width(f32::INFINITY)
-                    .id_salt(("mgcode", n)),
-            )
-            .labelled_by(l.id);
+            match &m.cards {
+                Some(cards) => {
+                    let names: Vec<String> = cards
+                        .iter()
+                        .take(6)
+                        .map(|c| tr(c.group()).to_string())
+                        .collect();
+                    ui.label(
+                        RichText::new(crate::i18n::tf(
+                            "{} cards: {}",
+                            &[&cards.len() as &dyn std::fmt::Display, &names.join(" · ")],
+                        ))
+                        .color(theme::muted())
+                        .size(12.0),
+                    );
+                }
+                None => {
+                    let l = ui.label(tr("G-code"));
+                    ui.add(
+                        egui::TextEdit::multiline(&mut m.gcode)
+                            .code_editor()
+                            .desired_rows(3)
+                            .desired_width(f32::INFINITY)
+                            .id_salt(("mgcode", n)),
+                    )
+                    .labelled_by(l.id);
+                }
+            }
         });
         ui.add_space(4.0);
     }
     if let Some(n) = remove {
         list.remove(n);
     }
-    ui.horizontal(|ui| {
-        if ui.button(tr("+ Add macro")).clicked() {
-            list.push(UserMacro {
-                name: "New macro".into(),
-                gcode: "G0 X{bed_w} Y{bed_h} ; park in the far corner".into(),
-                trigger: MacroTrigger::Manual,
-                confirm: false,
+    if let Some(n) = open_builder {
+        let m = app.settings.profiles[i].macros[n].clone();
+        app.macro_editor = Some(crate::macro_builder::MacroEditor::edit(n, &m));
+    }
+    egui::CollapsingHeader::new(tr("Variables for G-code macros"))
+        .default_open(false)
+        .show(ui, |ui| {
+            egui::Grid::new("vars").num_columns(2).show(ui, |ui| {
+                for (v, d) in MACRO_VARIABLES {
+                    ui.label(RichText::new(v).monospace());
+                    ui.label(RichText::new(d).color(theme::muted()));
+                    ui.end_row();
+                }
             });
-        }
-        if ui.button(tr("+ Focus test example")).clicked() {
-            list.push(UserMacro {
-                name: "Go to focus".into(),
-                gcode: "G90\nG0 Z{focus_z}".into(),
-                trigger: MacroTrigger::Manual,
-                confirm: false,
-            });
-        }
-    });
+        });
 }
 
 fn jobs(app: &mut App, ui: &mut Ui) {
@@ -1305,7 +1339,10 @@ fn about(app: &mut App, ui: &mut Ui) {
             .strong(),
     );
     ui.label(t(
-        "Free and open-source laser software. Licensed under the GNU GPL, version 3 or later.",
+        "Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers. GRBL lasers work too.",
+    ));
+    ui.label(t(
+        "Free and open-source. Licensed under the GNU GPL, version 3 or later.",
     ));
     ui.add_space(6.0);
     ui.hyperlink_to(

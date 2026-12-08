@@ -5,9 +5,12 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{CutSettings, LayerMode};
+use crate::{AirMode, CutSettings, Layer, LayerMode, OutputLevel};
 
-/// What a layer is meant to do to the material.
+/// The three built-in operations. Materials can have any number of their
+/// own besides (polishing, photo engraving, marking…); these are the ones
+/// the app reaches for by itself (cutting outlines, scoring labels,
+/// engraving fills).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Operation {
@@ -30,6 +33,15 @@ impl Operation {
         }
     }
 
+    /// The id of the material operation that plays this part.
+    pub fn id(self) -> &'static str {
+        match self {
+            Operation::Cut => "cut",
+            Operation::Score => "score",
+            Operation::Engrave => "engrave",
+        }
+    }
+
     pub fn mode(self) -> LayerMode {
         match self {
             Operation::Engrave => LayerMode::Fill,
@@ -38,16 +50,14 @@ impl Operation {
     }
 }
 
-/// Settings for one operation of a material.
+/// Settings for one operation (old format, read when loading older files).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OpSettings {
-    /// This material can be used for this operation.
     pub enabled: bool,
     pub power_pct: f64,
     pub speed_mm_min: f64,
     pub passes: u32,
-    /// Line interval for fills, mm.
     pub interval_mm: f64,
 }
 
@@ -63,7 +73,107 @@ impl Default for OpSettings {
     }
 }
 
-impl OpSettings {
+/// One way of working a material: a name the user chooses ("Cut",
+/// "Polish", "Photo") and everything the laser and machine do for it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MaterialOp {
+    /// Stable id: "cut", "score" and "engrave" for the built-in parts,
+    /// generated for the user's own.
+    pub id: String,
+    pub name: String,
+    /// Outlines (Line) or areas (Fill).
+    pub mode: LayerMode,
+    /// Untick when this material can't be worked this way.
+    pub enabled: bool,
+    pub power_pct: f64,
+    pub speed_mm_min: f64,
+    pub passes: u32,
+    /// Distance between fill lines, mm (Fill).
+    pub interval_mm: f64,
+    /// Focus offset, mm: + lifts the laser out of focus (softer, wider).
+    pub z_offset_mm: f64,
+    pub air: AirMode,
+    /// Fans, lights and other devices, at a level while this runs.
+    pub outputs: Vec<OutputLevel>,
+    /// Beam width for kerf compensation, mm (Line).
+    pub kerf_mm: f64,
+    pub notes: String,
+}
+
+impl Default for MaterialOp {
+    fn default() -> Self {
+        Self {
+            id: new_id(),
+            name: String::new(),
+            mode: LayerMode::Line,
+            enabled: true,
+            power_pct: 50.0,
+            speed_mm_min: 1000.0,
+            passes: 1,
+            interval_mm: 0.1,
+            z_offset_mm: 0.0,
+            air: AirMode::Machine,
+            outputs: Vec::new(),
+            kerf_mm: 0.0,
+            notes: String::new(),
+        }
+    }
+}
+
+impl MaterialOp {
+    fn builtin(op: Operation, power: f64, speed: f64, passes: u32) -> Self {
+        Self {
+            id: op.id().into(),
+            name: op.label().into(),
+            mode: op.mode(),
+            power_pct: power,
+            speed_mm_min: speed,
+            passes,
+            ..Default::default()
+        }
+    }
+
+    fn from_legacy(op: Operation, o: &OpSettings) -> Self {
+        Self {
+            enabled: o.enabled,
+            interval_mm: o.interval_mm,
+            ..Self::builtin(op, o.power_pct, o.speed_mm_min, o.passes)
+        }
+    }
+
+    /// Names of [`MaterialOp::presets`], in the same order.
+    pub const PRESET_NAMES: [&'static str; 6] = [
+        "Polish",
+        "Photo engrave",
+        "Deep engrave",
+        "Mark (no cut)",
+        "Fast cut",
+        "Custom",
+    ];
+
+    /// Ready-made starting points for new operations.
+    pub fn presets() -> Vec<MaterialOp> {
+        let p = |name: &str, mode, power, speed, passes, z, interval| MaterialOp {
+            name: name.into(),
+            mode,
+            power_pct: power,
+            speed_mm_min: speed,
+            passes,
+            z_offset_mm: z,
+            interval_mm: interval,
+            ..Default::default()
+        };
+        vec![
+            p("Polish", LayerMode::Fill, 12.0, 6000.0, 1, 3.0, 0.2),
+            p("Photo engrave", LayerMode::Fill, 35.0, 4000.0, 1, 0.0, 0.08),
+            p("Deep engrave", LayerMode::Fill, 70.0, 1500.0, 3, 0.0, 0.1),
+            p("Mark (no cut)", LayerMode::Line, 20.0, 2500.0, 1, 0.0, 0.1),
+            p("Fast cut", LayerMode::Line, 100.0, 600.0, 1, 0.0, 0.1),
+            p("Custom", LayerMode::Line, 50.0, 1000.0, 1, 0.0, 0.1),
+        ]
+    }
+
     pub fn cut_settings(&self) -> CutSettings {
         CutSettings {
             speed_mm_min: self.speed_mm_min,
@@ -74,21 +184,52 @@ impl OpSettings {
         .sanitized()
     }
 
-    pub fn from_cut(c: &CutSettings) -> Self {
-        Self {
-            enabled: true,
-            power_pct: c.power_pct,
-            speed_mm_min: c.speed_mm_min,
-            passes: c.passes,
-            interval_mm: c.interval_mm,
+    /// Gives a layer this operation's settings.
+    pub fn apply_to(&self, layer: &mut Layer) {
+        layer.settings = self.cut_settings();
+        layer.mode = self.mode;
+        layer.cut.air = self.air;
+        if self.mode == LayerMode::Line {
+            layer.cut.kerf_mm = self.kerf_mm;
         }
+        layer.z_offset_mm = self.z_offset_mm;
+        layer.outputs = self.outputs.clone();
+        layer.op_id = Some(self.id.clone());
+    }
+
+    /// Takes a layer's settings (keeps id, name and notes).
+    pub fn take_from(&mut self, layer: &Layer) {
+        let s = &layer.settings;
+        self.power_pct = s.power_pct;
+        self.speed_mm_min = s.speed_mm_min;
+        self.passes = s.passes;
+        self.interval_mm = s.interval_mm;
+        self.mode = layer.mode;
+        self.air = layer.cut.air;
+        if layer.mode == LayerMode::Line {
+            self.kerf_mm = layer.cut.kerf_mm;
+        }
+        self.z_offset_mm = layer.z_offset_mm;
+        self.outputs = layer.outputs.clone();
+    }
+
+    /// One-line summary: "40 % · 3000 mm/min · ×2 · Z +3".
+    pub fn summary(&self) -> String {
+        let mut s = format!("{:.0} % · {:.0} mm/min", self.power_pct, self.speed_mm_min);
+        if self.passes > 1 {
+            s.push_str(&format!(" · ×{}", self.passes));
+        }
+        if self.z_offset_mm.abs() > 1e-9 {
+            s.push_str(&format!(" · Z {:+}", self.z_offset_mm));
+        }
+        s
     }
 }
 
 /// A material the user made, with their own settings: there are no
 /// built-in presets, because every laser, lens and batch differs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(from = "RawMaterial")]
 pub struct UserMaterial {
     /// Unique and stable, so projects can refer to it.
     pub id: String,
@@ -96,9 +237,62 @@ pub struct UserMaterial {
     /// Usual thickness, mm (can be changed per job).
     pub thickness_mm: f64,
     pub notes: String,
-    pub cut: OpSettings,
-    pub score: OpSettings,
-    pub engrave: OpSettings,
+    /// What can be done with it, in the order shown.
+    pub ops: Vec<MaterialOp>,
+}
+
+/// Reads both the current format and the older one with fixed
+/// cut / score / engrave settings.
+#[derive(Deserialize)]
+#[serde(default)]
+struct RawMaterial {
+    id: String,
+    name: String,
+    thickness_mm: f64,
+    notes: String,
+    ops: Option<Vec<MaterialOp>>,
+    cut: Option<OpSettings>,
+    score: Option<OpSettings>,
+    engrave: Option<OpSettings>,
+}
+
+impl Default for RawMaterial {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            thickness_mm: 3.0,
+            notes: String::new(),
+            ops: None,
+            cut: None,
+            score: None,
+            engrave: None,
+        }
+    }
+}
+
+impl From<RawMaterial> for UserMaterial {
+    fn from(r: RawMaterial) -> Self {
+        let ops = match r.ops {
+            Some(ops) => ops,
+            None if r.cut.is_some() || r.score.is_some() || r.engrave.is_some() => [
+                (Operation::Cut, r.cut),
+                (Operation::Score, r.score),
+                (Operation::Engrave, r.engrave),
+            ]
+            .into_iter()
+            .map(|(op, o)| MaterialOp::from_legacy(op, &o.unwrap_or_default()))
+            .collect(),
+            None => UserMaterial::default().ops,
+        };
+        Self {
+            id: if r.id.is_empty() { new_id() } else { r.id },
+            name: r.name,
+            thickness_mm: r.thickness_mm,
+            notes: r.notes,
+            ops,
+        }
+    }
 }
 
 impl Default for UserMaterial {
@@ -108,52 +302,37 @@ impl Default for UserMaterial {
             name: String::new(),
             thickness_mm: 3.0,
             notes: String::new(),
-            cut: OpSettings {
-                enabled: true,
-                power_pct: 100.0,
-                speed_mm_min: 300.0,
-                passes: 2,
-                interval_mm: 0.1,
-            },
-            score: OpSettings {
-                enabled: true,
-                power_pct: 40.0,
-                speed_mm_min: 1500.0,
-                passes: 1,
-                interval_mm: 0.1,
-            },
-            engrave: OpSettings {
-                enabled: true,
-                power_pct: 40.0,
-                speed_mm_min: 3000.0,
-                passes: 1,
-                interval_mm: 0.1,
-            },
+            ops: vec![
+                MaterialOp::builtin(Operation::Cut, 100.0, 300.0, 2),
+                MaterialOp::builtin(Operation::Score, 40.0, 1500.0, 1),
+                MaterialOp::builtin(Operation::Engrave, 40.0, 3000.0, 1),
+            ],
         }
     }
 }
 
 impl UserMaterial {
-    pub fn op(&self, op: Operation) -> &OpSettings {
-        match op {
-            Operation::Cut => &self.cut,
-            Operation::Score => &self.score,
-            Operation::Engrave => &self.engrave,
-        }
+    pub fn op_by_id(&self, id: &str) -> Option<&MaterialOp> {
+        self.ops.iter().find(|o| o.id == id)
     }
 
-    pub fn op_mut(&mut self, op: Operation) -> &mut OpSettings {
-        match op {
-            Operation::Cut => &mut self.cut,
-            Operation::Score => &mut self.score,
-            Operation::Engrave => &mut self.engrave,
-        }
+    pub fn op_by_id_mut(&mut self, id: &str) -> Option<&mut MaterialOp> {
+        self.ops.iter_mut().find(|o| o.id == id)
     }
 
-    /// Layer settings for `op`, if the material has that operation.
+    /// The operation playing a built-in part, if it's usable.
+    pub fn op(&self, op: Operation) -> Option<&MaterialOp> {
+        self.op_by_id(op.id()).filter(|o| o.enabled)
+    }
+
+    /// Layer settings for a built-in part, if the material has it.
     pub fn settings(&self, op: Operation) -> Option<CutSettings> {
-        let o = self.op(op);
-        o.enabled.then(|| o.cut_settings())
+        self.op(op).map(|o| o.cut_settings())
+    }
+
+    /// The usable operations for a layer of this mode, best first.
+    pub fn ops_for(&self, mode: LayerMode) -> impl Iterator<Item = &MaterialOp> {
+        self.ops.iter().filter(move |o| o.enabled && o.mode == mode)
     }
 }
 
@@ -226,18 +405,23 @@ mod tests {
             ..Default::default()
         };
         assert!(m.settings(Operation::Cut).is_some());
-        m.cut.enabled = false;
+        m.op_by_id_mut("cut").unwrap().enabled = false;
         assert!(m.settings(Operation::Cut).is_none());
-        m.engrave.speed_mm_min = 2500.0;
+        m.op_by_id_mut("engrave").unwrap().speed_mm_min = 2500.0;
         assert_eq!(m.settings(Operation::Engrave).unwrap().speed_mm_min, 2500.0);
     }
 
     #[test]
     fn export_import_round_trip_without_overwriting() {
-        let a = UserMaterial {
+        let mut a = UserMaterial {
             name: "Slate".into(),
             ..Default::default()
         };
+        a.ops.push(MaterialOp {
+            name: "Polish".into(),
+            z_offset_mm: 3.0,
+            ..MaterialOp::presets()[0].clone()
+        });
         let text = export(std::slice::from_ref(&a));
         let fresh = import(&text, &[]).unwrap();
         assert_eq!(fresh, vec![a.clone()]);
@@ -246,5 +430,42 @@ mod tests {
         assert_eq!(again[0].name, "Slate");
         assert!(import("{}", &[]).is_err());
         assert!(new_id() != new_id());
+    }
+
+    #[test]
+    fn old_files_become_three_operations() {
+        let old = r#"{"id":"m1","name":"Ply","thickness_mm":3.0,"notes":"",
+            "cut":{"enabled":true,"power_pct":90.0,"speed_mm_min":350.0,"passes":2,"interval_mm":0.1},
+            "score":{"enabled":false,"power_pct":30.0,"speed_mm_min":1500.0,"passes":1,"interval_mm":0.1},
+            "engrave":{"enabled":true,"power_pct":35.0,"speed_mm_min":3000.0,"passes":1,"interval_mm":0.08}}"#;
+        let m: UserMaterial = serde_json::from_str(old).unwrap();
+        assert_eq!(m.ops.len(), 3);
+        assert_eq!(m.settings(Operation::Cut).unwrap().power_pct, 90.0);
+        assert!(m.settings(Operation::Score).is_none());
+        assert_eq!(m.op(Operation::Engrave).unwrap().mode, LayerMode::Fill);
+        assert_eq!(m.op(Operation::Engrave).unwrap().interval_mm, 0.08);
+        // And it saves in the new format.
+        let back: UserMaterial = serde_json::from_str(&serde_json::to_string(&m).unwrap()).unwrap();
+        assert_eq!(back, m);
+    }
+
+    #[test]
+    fn operations_carry_everything_to_layers() {
+        let mut op = MaterialOp::presets()[0].clone();
+        op.outputs.push(OutputLevel {
+            device: "Cooling fan".into(),
+            level_pct: 60.0,
+        });
+        op.air = AirMode::Off;
+        let mut layer = Layer::new([0, 0, 0]);
+        op.apply_to(&mut layer);
+        assert_eq!(layer.mode, LayerMode::Fill);
+        assert_eq!(layer.z_offset_mm, 3.0);
+        assert_eq!(layer.outputs[0].level_pct, 60.0);
+        assert_eq!(layer.op_id.as_deref(), Some(op.id.as_str()));
+        let mut back = MaterialOp::default();
+        back.take_from(&layer);
+        assert_eq!(back.outputs, op.outputs);
+        assert_eq!(back.air, AirMode::Off);
     }
 }

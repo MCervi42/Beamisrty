@@ -8,6 +8,7 @@ use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 use serde::{Deserialize, Serialize};
 use slotmap::{new_key_type, SlotMap};
 
+pub mod cards;
 pub mod devices;
 pub mod export;
 pub mod font;
@@ -17,12 +18,13 @@ mod machine;
 pub mod make;
 pub mod materials;
 pub mod placement;
+pub mod project;
 pub mod testgen;
 pub mod text;
 pub use devices::{Device, DeviceControl, DeviceKind, MacroTrigger, UserMacro, ZAxis};
 pub use image::{DitherKind, ImageData, ImageMode, ImageSettings};
 pub use machine::{Connection, Firmware, KlipperSetup, LaserOutput, MachineProfile};
-pub use materials::{MaterialChoice, Operation};
+pub use materials::{MaterialChoice, MaterialOp, Operation};
 
 new_key_type! {
     /// Stable ID of a layer. The UI refers to layers by ID only.
@@ -135,6 +137,24 @@ pub struct Layer {
     /// Kerf, order, tabs, lead-in and air for Line layers.
     #[serde(default)]
     pub cut: CutOptions,
+    /// Focus offset for this layer, mm: + moves the laser up (out of
+    /// focus: softer, wider marks, e.g. for polishing). Needs a Z axis.
+    #[serde(default)]
+    pub z_offset_mm: f64,
+    /// Devices set to a level while this layer runs (fans, lights…).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<OutputLevel>,
+    /// The material operation this layer's settings came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op_id: Option<String>,
+}
+
+/// A device (by its name in the machine's device list) at a level.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OutputLevel {
+    pub device: String,
+    /// 0–100 %.
+    pub level_pct: f64,
 }
 
 /// Air assist for one layer.
@@ -232,6 +252,9 @@ impl Layer {
             image: ImageSettings::default(),
             fill: FillSettings::default(),
             cut: CutOptions::default(),
+            z_offset_mm: 0.0,
+            outputs: Vec::new(),
+            op_id: None,
         }
     }
 }

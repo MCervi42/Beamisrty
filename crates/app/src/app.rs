@@ -10,7 +10,7 @@ use kurbo::{Affine, Point, Rect};
 use openlaser_core::materials::UserMaterial;
 use openlaser_core::{
     Document, History, LayerId, LayerMode, MachineProfile, MaterialChoice, Operation, ShapeId,
-    PALETTE, PROJECT_EXTENSION,
+    PALETTE,
 };
 use openlaser_drivers::{Command, Event, MachineHandle, MachineStatus};
 use openlaser_plan::{PlanOptions, Stats, Toolpath};
@@ -280,6 +280,14 @@ pub struct App {
     /// The Make window.
     pub make: Option<crate::make_ui::MakeDialog>,
     pub offset_cal: Option<crate::calibrate::OffsetCal>,
+    pub export: Option<crate::export_ui::ExportDialog>,
+    pub focus_cal: Option<crate::focus_cal::FocusCal>,
+    /// The user's notes about this project (saved in the project file).
+    pub project_notes: String,
+    pub project_info_open: bool,
+    pub macro_editor: Option<crate::macro_builder::MacroEditor>,
+    /// A machine from an opened project that isn't set up here.
+    pub project_machine: Option<MachineProfile>,
     /// The "Save as template" name being typed.
     pub template_name: Option<String>,
     pub camera: crate::webcam::Camera,
@@ -335,6 +343,14 @@ impl App {
         if app.settings.appearance.splash && !cfg!(test) {
             app.splash = Some(crate::splash::Splash::new());
         }
+        // A project given on the command line (double-clicked on Windows/Linux).
+        if !cfg!(test) {
+            if let Some(path) = std::env::args_os().nth(1).map(std::path::PathBuf::from) {
+                if path.is_file() {
+                    app.open_project_path(&path);
+                }
+            }
+        }
         // Tests build the app too; they must not go online.
         if app.settings.check_updates && !cfg!(test) {
             app.updater.check(app.settings.update_prereleases);
@@ -363,6 +379,12 @@ impl App {
             make: None,
             offset_cal: None,
             template_name: None,
+            export: None,
+            focus_cal: None,
+            project_notes: String::new(),
+            project_info_open: false,
+            macro_editor: None,
+            project_machine: None,
             camera: Default::default(),
             history_open: None,
             issues_cache: None,
@@ -694,8 +716,8 @@ impl App {
             self.confirm_macro = Some(idx);
             return;
         }
-        let vars = self.settings.profile().macro_vars(self.thickness());
-        self.run_now(openlaser_core::devices::expand_macro(&m.gcode, &vars));
+        let code = self.settings.profile().macro_code(&m, self.thickness());
+        self.run_now(code);
     }
 
     /// Moves Z by `dz` mm.
@@ -767,41 +789,40 @@ impl App {
         self.history.clear();
         self.selection.clear();
         self.project_path = None;
+        self.project_notes.clear();
         self.rev += 1;
         self.saved_rev = self.rev;
     }
 
     pub fn open_project(&mut self) {
+        use openlaser_core::project::{EXTENSION, OLD_EXTENSION};
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("OpenLaser project", &[PROJECT_EXTENSION])
+            .add_filter("OpenLaser project", &[EXTENSION, OLD_EXTENSION])
             .pick_file()
         else {
             return;
         };
-        match std::fs::read_to_string(&path)
+        self.open_project_path(&path);
+    }
+
+    pub fn open_project_path(&mut self, path: &std::path::Path) {
+        match std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
-            .and_then(|t| Document::from_json(&t).map_err(|e| e.to_string()))
+            .and_then(|t| openlaser_core::project::Project::from_json(&t))
         {
-            Ok(doc) => {
-                self.doc = doc;
-                self.history.clear();
-                self.selection.clear();
-                self.project_path = Some(path);
-                self.rev += 1;
-                self.saved_rev = self.rev;
-                self.canvas.fit_requested = true;
-            }
+            Ok(p) => crate::project_ui::apply(self, p, path.to_path_buf()),
             Err(e) => self.error(format!("Could not open the project: {e}")),
         }
     }
 
     pub fn save_project(&mut self, save_as: bool) {
+        use openlaser_core::project::EXTENSION;
         let path = match (&self.project_path, save_as) {
             (Some(p), false) => p.clone(),
             _ => {
                 let Some(p) = rfd::FileDialog::new()
-                    .add_filter("OpenLaser project", &[PROJECT_EXTENSION])
-                    .set_file_name(format!("Untitled.{PROJECT_EXTENSION}"))
+                    .add_filter("OpenLaser project", &[EXTENSION])
+                    .set_file_name(format!("{}.{EXTENSION}", self.job_name()))
                     .save_file()
                 else {
                     return;
@@ -809,10 +830,8 @@ impl App {
                 p
             }
         };
-        let result = self
-            .doc
+        let result = crate::project_ui::build(self)
             .to_json()
-            .map_err(|e| e.to_string())
             .and_then(|json| std::fs::write(&path, json).map_err(|e| e.to_string()));
         match result {
             Ok(()) => {
@@ -875,6 +894,9 @@ impl App {
                             image: Default::default(),
                             fill: Default::default(),
                             cut: Default::default(),
+                            z_offset_mm: 0.0,
+                            outputs: Vec::new(),
+                            op_id: None,
                         });
                         let _ = doc.add_image(layer, kurbo::Rect::new(0.0, 0.0, w, h), img);
                         Ok(doc)
@@ -937,23 +959,7 @@ impl App {
     }
 
     pub fn export_gcode(&mut self) {
-        if self.doc.output_bounds().is_none() {
-            return self.error(tr(
-                "Nothing to export: the design is empty or every layer is off.",
-            ));
-        }
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter("G-code", &["gcode", "nc"])
-            .set_file_name(format!("{}.gcode", self.job_name()))
-            .save_file()
-        else {
-            return;
-        };
-        let g = self.gcode();
-        match std::fs::write(&path, g) {
-            Ok(()) => self.info(tr("G-code exported")),
-            Err(e) => self.error(format!("Could not write the file: {e}")),
-        }
+        self.export = crate::export_ui::ExportDialog::new(self);
     }
 
     pub fn job_name(&self) -> String {
@@ -1164,15 +1170,22 @@ impl App {
         self.material_draft = Some(m.clone());
         let ids: Vec<LayerId> = self.doc.layers().map(|(id, _)| id).collect();
         for id in ids {
-            let mode = self.doc.layer(id).map(|l| l.mode);
-            let ops: &[Operation] = match mode {
-                Some(LayerMode::Fill) => &[Operation::Engrave],
-                _ => &[Operation::Cut, Operation::Score],
+            let Some(layer) = self.doc.layer(id) else {
+                continue;
             };
-            if let Some(s) = ops.iter().find_map(|&op| m.settings(op)) {
-                if let Some(l) = self.doc.layer_mut(id) {
-                    l.settings = s;
-                }
+            let op = layer
+                .op_id
+                .as_deref()
+                .and_then(|o| m.op_by_id(o))
+                .filter(|o| o.enabled)
+                .or_else(|| match layer.mode {
+                    LayerMode::Fill => m.op(Operation::Engrave),
+                    LayerMode::Line => m.op(Operation::Cut).or_else(|| m.op(Operation::Score)),
+                })
+                .or_else(|| m.ops_for(layer.mode).next())
+                .cloned();
+            if let (Some(op), Some(l)) = (op, self.doc.layer_mut(id)) {
+                op.apply_to(l);
             }
         }
         self.touched();
@@ -1236,31 +1249,57 @@ impl App {
         self.material_draft = self.saved_material().cloned();
     }
 
-    /// Puts a layer's current settings into the draft material for `op`.
-    pub fn layer_to_material(&mut self, layer: LayerId, op: Operation) {
-        let Some(l) = self.doc.layer(layer) else {
+    /// Puts a layer's current settings into the draft material's operation
+    /// `op_id`, or into a new operation called `new_name`.
+    pub fn layer_to_material(
+        &mut self,
+        layer: LayerId,
+        op_id: Option<&str>,
+        new_name: Option<String>,
+    ) {
+        let Some(l) = self.doc.layer(layer).cloned() else {
             return;
         };
-        let o = openlaser_core::materials::OpSettings::from_cut(&l.settings);
-        if let Some(d) = self.material_draft.as_mut() {
-            *d.op_mut(op) = o;
+        let Some(d) = self.material_draft.as_mut() else {
+            return;
+        };
+        let id = match (op_id, new_name) {
+            (Some(id), _) => match d.op_by_id_mut(id) {
+                Some(o) => {
+                    o.take_from(&l);
+                    o.enabled = true;
+                    id.to_string()
+                }
+                None => return,
+            },
+            (None, Some(name)) => {
+                let mut o = openlaser_core::MaterialOp {
+                    name,
+                    ..Default::default()
+                };
+                o.take_from(&l);
+                let id = o.id.clone();
+                d.ops.push(o);
+                id
+            }
+            (None, None) => return,
+        };
+        if let Some(l) = self.doc.layer_mut(layer) {
+            l.op_id = Some(id);
         }
     }
 
-    /// Fills one layer with the material's settings for `op`.
-    pub fn apply_operation(&mut self, layer: LayerId, op: Operation) {
+    /// Fills one layer with the material's operation `op_id`.
+    pub fn apply_operation(&mut self, layer: LayerId, op_id: &str) {
         let Some(m) = self.material() else { return };
-        let Some(s) = m.settings(op) else {
-            return self.error(format!(
-                "{} has no {} settings. Edit the material to add them.",
-                m.name,
-                op.label().to_lowercase()
+        let Some(op) = m.op_by_id(op_id).filter(|o| o.enabled).cloned() else {
+            return self.error(tr(
+                "This material can't do that (the operation is switched off).",
             ));
         };
         self.checkpoint();
         if let Some(l) = self.doc.layer_mut(layer) {
-            l.settings = s;
-            l.mode = op.mode();
+            op.apply_to(l);
         }
         self.touched();
     }
@@ -1582,6 +1621,10 @@ impl eframe::App for App {
         crate::make_ui::window(self, &ctx);
         crate::calibrate::window(self, &ctx);
         crate::templates::window(self, &ctx);
+        crate::export_ui::window(self, &ctx);
+        crate::focus_cal::window(self, &ctx);
+        crate::project_ui::window(self, &ctx);
+        crate::macro_builder::window(self, &ctx);
         crate::history::track(self);
         if let Some(splash) = &mut self.splash {
             if !crate::splash::show(splash, &ctx) {
@@ -1598,6 +1641,16 @@ impl eframe::App for App {
                 .collect()
         });
         for path in dropped {
+            let ext = path
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if ext == openlaser_core::project::EXTENSION
+                || ext == openlaser_core::project::OLD_EXTENSION
+            {
+                self.open_project_path(&path);
+                continue;
+            }
             if self.phase != Phase::Design {
                 self.phase = Phase::Design;
             }

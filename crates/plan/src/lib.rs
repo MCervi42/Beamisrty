@@ -44,6 +44,21 @@ pub struct Toolpath {
     /// Air assist switched on (true) or off before the op at this index.
     #[serde(default)]
     pub air: Vec<(usize, bool)>,
+    /// Device levels and focus offsets, before the op at this index (an
+    /// index equal to the number of ops means "after the last one").
+    #[serde(default)]
+    pub marks: Vec<(usize, Mark)>,
+}
+
+/// Something set between layers.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum Mark {
+    /// A device (by name) to a level, 0–1.
+    Output { device: String, level: f64 },
+    /// A device back to its usual level for jobs.
+    Restore { device: String },
+    /// Focus offset from the job's focus height, mm.
+    Z(f64),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -74,6 +89,9 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
     let mut ops = Vec::new();
     let mut rasters = Vec::new();
     let mut air = Vec::new();
+    let mut marks: Vec<(usize, Mark)> = Vec::new();
+    let mut active: Vec<String> = Vec::new();
+    let mut z_now = 0.0;
     let mut pos = Point::ORIGIN;
 
     for (id, layer) in doc.layers() {
@@ -100,6 +118,27 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
             speed_mm_min: settings.speed_mm_min,
             color: layer.color,
         };
+        let at = ops.len();
+        for d in active
+            .iter()
+            .filter(|d| !layer.outputs.iter().any(|o| &o.device == *d))
+        {
+            marks.push((at, Mark::Restore { device: d.clone() }));
+        }
+        for o in &layer.outputs {
+            marks.push((
+                at,
+                Mark::Output {
+                    device: o.device.clone(),
+                    level: (o.level_pct / 100.0).clamp(0.0, 1.0),
+                },
+            ));
+        }
+        active = layer.outputs.iter().map(|o| o.device.clone()).collect();
+        if (layer.z_offset_mm - z_now).abs() > 1e-9 {
+            marks.push((at, Mark::Z(layer.z_offset_mm)));
+            z_now = layer.z_offset_mm;
+        }
         match layer.cut.air {
             AirMode::Machine => {}
             AirMode::On => air.push((ops.len(), true)),
@@ -189,7 +228,19 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
             }
         }
     }
-    Toolpath { ops, rasters, air }
+    let end = ops.len();
+    for d in active {
+        marks.push((end, Mark::Restore { device: d }));
+    }
+    if z_now.abs() > 1e-9 {
+        marks.push((end, Mark::Z(0.0)));
+    }
+    Toolpath {
+        ops,
+        rasters,
+        air,
+        marks,
+    }
 }
 
 /// One outline or line to cut, with how many closed outlines surround it.
@@ -555,6 +606,7 @@ pub fn translate(path: &Toolpath, by: kurbo::Vec2) -> Toolpath {
         ops,
         rasters: path.rasters.clone(),
         air: path.air.clone(),
+        marks: path.marks.clone(),
     }
 }
 

@@ -22,12 +22,6 @@ pub enum ToolDialog {
         speed: f64,
         power: f64,
     },
-    Focus {
-        range: f64,
-        step: f64,
-        speed: f64,
-        power: f64,
-    },
     Raster {
         speed_min: f64,
         speed_max: f64,
@@ -61,15 +55,6 @@ impl ToolDialog {
         }
     }
 
-    pub fn focus(_app: &App) -> Self {
-        Self::Focus {
-            range: 3.0,
-            step: 0.5,
-            speed: 1500.0,
-            power: 50.0,
-        }
-    }
-
     pub fn raster() -> Self {
         Self::Raster {
             speed_min: 1000.0,
@@ -84,7 +69,6 @@ impl ToolDialog {
         match self {
             Self::Grid(_) => "Material test grid",
             Self::Dots { .. } => "PCB dot-size test",
-            Self::Focus { .. } => "Focus test",
             Self::Raster { .. } => "Raster speed test",
         }
     }
@@ -99,11 +83,6 @@ impl ToolDialog {
                 "Filled squares at different line intervals. The largest interval that still \
                  clears the paint completely is about your laser's dot size: enter it as \
                  \"Laser dot size\" in PCB mode."
-            }
-            Self::Focus { .. } => {
-                "Short lines, each with the head at a different height around the current \
-                 focus height. The thinnest, sharpest line is in focus: add its offset to the \
-                 focus height in Settings › Machine."
             }
             Self::Raster { .. } => {
                 "Rows of on/off dots at rising speeds, the hardest pattern to stream. Where the \
@@ -236,17 +215,6 @@ fn form(d: &mut ToolDialog, ui: &mut Ui) {
                 row(ui, tr("Speed"), speed, 10.0..=60_000.0, 10.0, " mm/min");
                 row(ui, tr("Power"), power, 1.0..=100.0, 0.5, " %");
             }
-            ToolDialog::Focus {
-                range,
-                step,
-                speed,
-                power,
-            } => {
-                row(ui, tr("Range ±"), range, 0.5..=10.0, 0.1, " mm");
-                row(ui, tr("Step"), step, 0.1..=2.0, 0.05, " mm");
-                row(ui, tr("Speed"), speed, 10.0..=60_000.0, 10.0, " mm/min");
-                row(ui, tr("Power"), power, 1.0..=100.0, 0.5, " %");
-            }
             ToolDialog::Raster {
                 speed_min,
                 speed_max,
@@ -281,20 +249,6 @@ fn form(d: &mut ToolDialog, ui: &mut Ui) {
 fn gcode(app: &App, d: &ToolDialog) -> Option<String> {
     let opts = app.gcode_options();
     match *d {
-        ToolDialog::Focus {
-            range,
-            step,
-            speed,
-            power,
-        } => {
-            let prof = app.settings.profile();
-            let focus = prof.z.focus_z(app.thickness());
-            let n = (range / step.max(0.05)).round() as i64;
-            let offsets: Vec<f64> = (-n..=n).map(|i| i as f64 * step).collect();
-            Some(openlaser_gcode::focus_test(
-                &opts, focus, &offsets, power, speed,
-            ))
-        }
         ToolDialog::Raster {
             speed_min,
             speed_max,

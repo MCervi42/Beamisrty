@@ -937,3 +937,204 @@ optional, e.g. ^!PG12	необязательно, напр. ^!PG12
 {} points selected	Выбрано точек: {}
 {} shapes were too small to shrink that far.	Фигур слишком малы для такого уменьшения: {}.
 Edit points (N): drag points and handles, double-click a line to add a point	Точки (N): тяните точки и рычаги, двойной щелчок по линии добавляет точку
+
+# Material operations, storage, foam, focus, export, projects, macro cards
+(resume from the app or the printer)	(продолжить из приложения или с принтера)
++ Add cards in here	+ Добавлять карточки сюда
++ Add operation	+ Добавить операцию
++ Circle	+ Круг
++ Fan or device level	+ Вентилятор или устройство
++ From selected shapes	+ Из выбранных фигур
++ New G-code macro	+ Новый макрос G-code
++ New macro from cards	+ Новый макрос из карточек
++ Rectangle	+ Прямоугольник
++ lifts the laser out of focus for this layer: softer, wider marks (polishing, shading). 0 = in focus.	+ поднимает лазер из фокуса для этого слоя: мягче и шире след (полировка, тени). 0 = в фокусе.
++ lifts the laser out of focus: softer, wider marks (polishing, shading). Needs a Z axis.	+ поднимает лазер из фокуса: мягче и шире след (полировка, тени). Нужна ось Z.
+1. Lay a strip of scrap on the bed under the laser, running left to right. Put a block under its right end, so it rises evenly.	1. Положите полоску обрезка на стол под лазер, слева направо. Подложите брусок под правый конец, чтобы она равномерно поднималась.
+2. Burn a line along it, with a scale. It starts at the low end, centred on the bed: move the strip to match (frame it first if you like).	2. Прожгите вдоль неё линию со шкалой. Она начинается с низкого конца, по центру стола: сдвиньте полоску под неё (можно сначала обвести).
+3. Where is the line thinnest? Read it off the scale.	3. Где линия тоньше всего? Посмотрите по шкале.
+A [gcode_macro] to paste into printer.cfg, so it also shows in Mainsail/Fluidd	[gcode_macro] для вставки в printer.cfg, чтобы он был виден и в Mainsail/Fluidd
+A case insert cut from stacked foam sheets: each pocket goes as deep as you set, sheet by sheet. Add pockets by size, or from shapes you selected (traced tools, for example).	Вкладыш для кейса из нескольких листов поролона: каждое гнездо идёт на заданную глубину, лист за листом. Добавляйте гнёзда по размеру или из выбранных фигур (например, трассированных инструментов).
+A project file (.openlaser) keeps the design with its images and text, the layers, guides, the material and its settings, the machine, where the job goes on the bed, the view and these notes.	Файл проекта (.openlaser) хранит макет с изображениями и текстом, слои, направляющие, материал и его настройки, станок, положение работы на столе, вид и эти заметки.
+A second, finer ladder: ±1 mm in 0.2 mm steps around your pick	Вторая, более точная лесенка: ±1 мм с шагом 0,2 мм вокруг выбранного
+Add	Добавить
+Add devices in Settings › Devices	Добавьте устройства в Настройки › Устройства
+Add fans and other devices in Settings › Devices to set them per layer.	Добавьте вентиляторы и другие устройства в Настройки › Устройства, чтобы задавать их для слоёв.
+Add this card	Добавить эту карточку
+Add this machine	Добавить этот станок
+Adding it brings its bed size, connection, devices and macros. You can change it afterwards.	Будут добавлены размер стола, подключение, устройства и макросы. Потом их можно изменить.
+Anything to remember: settings that worked, the customer, the next batch…	Всё, что стоит запомнить: удачные настройки, заказчик, следующая партия…
+Around	Вокруг
+Ask before running	Спрашивать перед запуском
+At job end	В конце работы
+At job start	В начале работы
+Beam width, for parts that come out the size you drew. 0 = off.	Ширина луча, чтобы детали получались нарисованного размера. 0 = выкл.
+Bins for a drawer	Ячейки для ящика
+Block height	Высота бруска
+Boxes and storage	Коробки и хранение
+Burn ladder	Прожечь лесенку
+Burn the line	Прожечь линию
+Burns {} short lines, each at a different height around the focus now ({} mm on the bed, plus the material).	Прожигает {} коротких линий, каждую на своей высоте вокруг текущего фокуса ({} мм над столом плюс материал).
+Button only	Только кнопкой
+Clearance	Зазор
+Click cards on the left to build your macro.	Нажимайте карточки слева, чтобы собрать макрос.
+Closed box	Закрытая коробка
+Coarse	Грубо
+Connect so OpenLaser knows the Z height of the test.	Подключитесь, чтобы OpenLaser знал высоту Z во время теста.
+Connect to a Klipper printer to list its macros, or type one	Подключитесь к принтеру Klipper, чтобы увидеть его макросы, или введите имя
+Copy all the G-code	Скопировать весь G-code
+Copy as Klipper macro	Копировать как макрос Klipper
+Couldn't send	Не удалось отправить
+Cubby / shelf	Ячейки / полка
+Divider height	Высота перегородок
+Dividers only	Только перегородки
+Drawer	Выдвижной ящик
+Drawer depth (inside)	Глубина ящика (внутри)
+Drawer width (inside)	Ширина ящика (внутри)
+Each is a way of working this material, with its own settings. Name them as you like: Cut, Polish, Photo…	Каждая — способ обработки материала со своими настройками. Называйте как угодно: Резка, Полировка, Фото…
+Each layer gets its operation (or, for new layers: Fill engraves, Line cuts)	Каждый слой получает свою операцию (для новых слоёв: заливка — гравировка, линия — резка)
+Each selected shape becomes a pocket, keeping their layout (trace a photo of your tools first)	Каждая выбранная фигура станет гнездом с сохранением расположения (сначала трассируйте фото инструментов)
+Edit cards…	Изменить карточки…
+Estimated time	Расчётное время
+Export G-code	Экспорт G-code
+Fans, lights and pumps added in Settings › Devices can be set here, e.g. cooling at 60 %.	Вентиляторы, свет и насосы из Настройки › Устройства можно задать здесь, напр. охлаждение на 60 %.
+File name	Имя файла
+Fills areas line by line: engraving, polishing	Заполняет области строка за строкой: гравировка, полировка
+Fine	Точно
+Finger cut-out at the side	Выемка для пальца сбоку
+Finger notch in the front	Выемка для пальца спереди
+Finger-jointed boxes, drawers, cubbies, trays with dividers and drawer bins, laid out flat. Set the kerf (from the kerf test) so the joints are snug.	Коробки на шипах, ящики, полки с ячейками, лотки с перегородками и ячейки для ящиков, разложенные на плоскости. Укажите ширину реза (из теста), чтобы соединения были плотными.
+Finish moves	Завершить движения
+Foam insert	Вкладыш из поролона
+Focus calibration	Калибровка фокуса
+Focus calibration…	Калибровка фокуса…
+Focus distance: {} mm from where you measured. Keep that gap to the top of the material.	Фокусное расстояние: {} мм от точки измерения. Держите такой зазор до верха материала.
+Focus height saved: {} mm.	Высота фокуса сохранена: {} мм.
+Focus offset	Смещение фокуса
+Follows outlines: cutting, scoring, marking	Идёт по контурам: резка, разметка, маркировка
+For {} mm material, set the laser {} mm higher than it is now.	Для материала {} мм поднимите лазер на {} мм относительно текущего положения.
+Free and open-source. Licensed under the GNU GPL, version 3 or later.	Свободная программа с открытым кодом. Лицензия GNU GPL версии 3 или новее.
+G-code copied.	G-code скопирован.
+G-code it makes	Получающийся G-code
+Gap between bins	Зазор между ячейками
+Go to focus	К фокусу
+Go to focus height	Перейти на высоту фокуса
+Handle slot in the front	Прорезь-ручка спереди
+Heat	Нагреть
+Height ladder (Z axis)	Лесенка высот (ось Z)
+Home	Домой
+How deep the pocket goes; it's cut through every sheet down to that depth	Глубина гнезда: оно прорезается во всех листах до этой глубины
+Insert depth	Глубина вкладыша
+Insert width	Ширина вкладыша
+Keep using mine	Оставить мой
+Klipper macro copied. Paste it into printer.cfg (or a file it includes) and restart Klipper.	Макрос Klipper скопирован. Вставьте его в printer.cfg (или подключаемый файл) и перезапустите Klipper.
+Laser & devices	Лазер и устройства
+Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers. GRBL lasers work too.	Лазерный дизайн и управление для станков на Klipper: принтеров с лазерной головой, сменщиков инструментов и лазеров на Klipper. GRBL тоже поддерживается.
+Laser design and control for Klipper machines · GRBL too	Лазерный дизайн и управление для Klipper · и GRBL
+Laser off	Лазер выкл.
+Laser to bed now (optional)	Сейчас от лазера до стола (необязательно)
+Machine from the project	Станок из проекта
+Macro "{}" saved.	Макрос «{}» сохранён.
+Macro builder	Конструктор макросов
+Macros are buttons that do several things at once. They can also run at the start or end of every job. Build them from cards (no G-code needed), or type G-code.	Макросы — кнопки, которые делают несколько действий сразу. Они могут запускаться в начале или конце каждой работы. Собирайте их из карточек (G-code не нужен) или пишите G-code.
+Made for GRBL in laser mode ($32=1): M4 dynamic power, S0–S$30.	Для GRBL в лазерном режиме ($32=1): динамическая мощность M4, S0–S$30.
+Made for Klipper with openlaser.cfg installed: it starts with OPENLASER_START and ends with OPENLASER_END, which handle the laser tool, focus and air.	Для Klipper с установленным openlaser.cfg: начинается с OPENLASER_START и заканчивается OPENLASER_END, которые управляют лазерным инструментом, фокусом и обдувом.
+Make it again from the design as it is now	Сгенерировать заново по текущему макету
+Messages & flow	Сообщения и порядок
+Move	Движение
+Move by	Сдвинуть на
+Move down	Ниже
+Move to	Переместить в
+Move up	Выше
+My macro	Мой макрос
+Needs a Z axis (Settings › Machine)	Нужна ось Z (Настройки › Станок)
+New cards go in here	Новые карточки добавляются сюда
+New cards go into the selected Repeat	Новые карточки добавляются в выбранный повтор
+New operation, e.g. Polish	Новая операция, напр. Полировка
+Not saved yet	Ещё не сохранён
+Notes for this operation	Заметки к операции
+Open box	Открытая коробка
+Operations	Операции
+Park at	Парковка:
+Pause	Пауза
+Pockets	Гнёзда
+Project info	О проекте
+Project info and notes…	О проекте и заметки…
+Project opened	Проект открыт
+Project opened. Added its material to your library: {}	Проект открыт. Его материал добавлен в вашу библиотеку: {}
+Puts the file in the printer's G-code files (Mainsail/Fluidd), to start from there later	Кладёт файл в G-code файлы принтера (Mainsail/Fluidd), чтобы запустить его оттуда позже
+Refine around it	Уточнить вокруг
+Repeat	Повторить
+Rows (front to back)	Ряды (спереди назад)
+Run printer macro	Запустить макрос принтера
+Save macro	Сохранить макрос
+Save the job as a G-code file, or send it to the printer to start later	Сохранить работу как G-code или отправить на принтер, чтобы запустить позже
+Save to this computer…	Сохранить на этот компьютер…
+Save: focus height {} mm	Сохранить: высота фокуса {} мм
+Score part names	Разметить названия деталей
+Select shapes in the design first	Сначала выберите фигуры в макете
+Send to printer (don't start)	Отправить на принтер (не запускать)
+Sending…	Отправка…
+Sent: {} is in the printer's files.	Отправлено: {} в файлах принтера.
+Set	Установить
+Sheet thickness	Толщина листа
+Sheets	Листов
+Shelves (rows)	Полки (ряды)
+Show the G-code	Показать G-code
+Slope test (any laser)	Тест на наклоне (любой лазер)
+Strip length (low end to block)	Длина полоски (от низкого конца до бруска)
+The laser focuses {} mm above the bed.	Лазер фокусируется на {} мм выше стола.
+They run from top to bottom, like a recipe. Change the values right on each card.	Они выполняются сверху вниз, как рецепт. Меняйте значения прямо на карточках.
+Thinnest at	Тоньше всего на
+This material can't do that (the operation is switched off).	Этот материал так не обрабатывается (операция выключена).
+This needs a Z axis OpenLaser can move (Settings › Machine). Use the slope test instead.	Нужна ось Z, которой управляет OpenLaser (Настройки › Станок). Используйте тест на наклоне.
+This project was made for "{}", which isn't set up here.	Проект сделан для «{}», которого здесь нет.
+Total	Всего
+Tray with dividers	Лоток с перегородками
+Turn into cards…	Превратить в карточки…
+Turn the laser off	Выключить лазер
+Untick if this material can't be worked this way	Снимите, если материал так не обрабатывается
+Use a power that marks without cutting through: the thinnest, sharpest line shows the focus.	Используйте мощность, которая маркирует, но не прорезает: самая тонкая и чёткая линия показывает фокус.
+Variables for G-code macros	Переменные для макросов G-code
+Wait	Ждать
+Wait until	Ждать, пока
+Wait until all moves are done	Дождаться окончания движений
+Which line is thinnest and sharpest? Each is labelled with its offset.	Какая линия самая тонкая и чёткая? У каждой подписано смещение.
+X and Y	X и Y
+Z only	Только Z
+Z was {} mm during the test, so the bed is in focus at Z {} mm.	Во время теста Z был {} мм, значит стол в фокусе при Z {} мм.
+above	выше
+all axes	все оси
+and wait	и ждать
+back left	сзади слева
+back right	сзади справа
+bed	стол
+below	ниже
+choose a device	выберите устройство
+choose…	выбрать…
+e.g. a cooling fan at 60 % while this layer runs; it goes back afterwards	напр. вентилятор охлаждения на 60 % во время этого слоя; потом возвращается
+e.g. a cooling fan at 60 % while this runs; it goes back afterwards	напр. вентилятор охлаждения на 60 % во время работы; потом возвращается
+front left	спереди слева
+front right	спереди справа
+is	был
+seconds	секунд
+shape	фигура
+step	шаг
+the centre	центр
+times:	раз:
+to	на
+{} cards: {}	Карточек: {}: {}
+{} lines · {} KB	{} строк · {} КБ
+{} shapes on {} layers	{} фигур на {} слоях
+… and {} more lines	… и ещё {} строк
+Show a message	Показать сообщение
+Run a printer macro	Запустить макрос принтера
+Set a device	Установить устройство
+Wait for temperature	Ждать температуру
+Temperature	Температура
+Advanced	Для опытных
+Photo engrave	Фотогравировка
+Deep engrave	Глубокая гравировка
+Mark (no cut)	Маркировка (без реза)
+Fast cut	Быстрая резка
+Polish	Полировка

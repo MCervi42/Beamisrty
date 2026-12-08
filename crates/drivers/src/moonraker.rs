@@ -402,6 +402,13 @@ pub fn webcams(printer: &str) -> Result<Vec<Webcam>> {
         .unwrap_or_default())
 }
 
+/// Puts a G-code file in the printer's gcodes folder without starting it.
+pub fn upload_gcode(printer: &str, name: &str, gcode: &str) -> Result<()> {
+    let base = normalize_url(printer)?;
+    let agent = http_agent(Duration::from_secs(60));
+    upload(&agent, &base, "gcodes", name, gcode.as_bytes())
+}
+
 /// One picture from a camera, as JPEG (or whatever it serves).
 pub fn snapshot(url: &str) -> Result<Vec<u8>> {
     let agent = http_agent(Duration::from_secs(4));

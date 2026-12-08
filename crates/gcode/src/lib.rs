@@ -32,6 +32,10 @@ pub struct GcodeOptions {
     /// Where the beam lands relative to the machine's position (X, Y):
     /// subtracted from every move so the beam goes where it's drawn.
     pub laser_offset: [f64; 2],
+    /// The machine's devices, for layers that set fans and other outputs.
+    pub devices: Vec<openlaser_core::devices::Device>,
+    /// The machine has a Z axis OpenLaser may move (for layer focus offsets).
+    pub z_moves: bool,
 }
 
 impl GcodeOptions {
@@ -54,6 +58,8 @@ impl GcodeOptions {
             air_on: profile.air_lines(true),
             air_off: profile.air_lines(false),
             laser_offset: profile.laser_offset_mm,
+            devices: profile.devices.clone(),
+            z_moves: profile.z.present,
         }
     }
 
@@ -84,6 +90,8 @@ impl Default for GcodeOptions {
             air_on: Vec::new(),
             air_off: Vec::new(),
             laser_offset: [0.0, 0.0],
+            devices: Vec::new(),
+            z_moves: false,
         }
     }
 }
@@ -119,6 +127,65 @@ fn shifted(op: &Op, off: [f64; 2]) -> Op {
 
 pub fn write(path: &Toolpath, opts: &GcodeOptions) -> String {
     write_sections(&[(None, path)], opts)
+}
+
+/// Device levels and focus offsets set between layers.
+fn write_marks(
+    w: &mut String,
+    path: &Toolpath,
+    i: usize,
+    opts: &GcodeOptions,
+    laser_on: &mut bool,
+    z_off: &mut f64,
+) {
+    use openlaser_plan::Mark;
+    for (_, m) in path.marks.iter().filter(|(at, _)| *at == i) {
+        if *laser_on {
+            let _ = writeln!(w, "M5");
+            *laser_on = false;
+        }
+        match m {
+            Mark::Output { device, .. } | Mark::Restore { device } if !device.is_empty() => {
+                let Some(d) = opts.devices.iter().find(|d| &d.name == device) else {
+                    let _ = writeln!(
+                        w,
+                        "; layer wants {device}, but this machine has no such device"
+                    );
+                    continue;
+                };
+                let level = match m {
+                    Mark::Output { level, .. } => *level,
+                    _ if d.during_job => d.job_level.max(0.01),
+                    _ => 0.0,
+                };
+                let _ = writeln!(w, "{} ; {device} {:.0} %", d.command(level), level * 100.0);
+            }
+            Mark::Z(off) => {
+                let delta = off - *z_off;
+                if delta.abs() < 1e-9 {
+                    continue;
+                }
+                if opts.z_moves {
+                    let _ = writeln!(w, "G91");
+                    let _ = writeln!(
+                        w,
+                        "G0 Z{} F{} ; focus offset {:+} mm",
+                        num(delta),
+                        num(opts.z_feed_mm_min),
+                        off
+                    );
+                    let _ = writeln!(w, "G90");
+                } else {
+                    let _ = writeln!(
+                        w,
+                        "; layer wants focus {off:+} mm, but this machine has no Z axis"
+                    );
+                }
+                *z_off = *off;
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Like [`write`], with several toolpaths; each may first move Z to a height.
@@ -180,7 +247,9 @@ pub fn write_sections(sections: &[(Option<f64>, &Toolpath)], opts: &GcodeOptions
             }
             let _ = writeln!(w, "G0 Z{} F{}", num(*z), num(opts.z_feed_mm_min));
         }
+        let mut z_off = 0.0;
         for (i, op) in path.ops.iter().enumerate() {
+            write_marks(w, path, i, opts, &mut laser_on, &mut z_off);
             for (_, on) in path.air.iter().filter(|(at, _)| *at == i) {
                 let lines = if *on { &opts.air_on } else { &opts.air_off };
                 if !lines.is_empty() && laser_on {
@@ -237,6 +306,7 @@ pub fn write_sections(sections: &[(Option<f64>, &Toolpath)], opts: &GcodeOptions
                 }
             }
         }
+        write_marks(w, path, path.ops.len(), opts, &mut laser_on, &mut z_off);
     }
 
     let _ = writeln!(w, "M5 ; laser off");
@@ -548,5 +618,63 @@ mod tests {
         let on = g.find("M8").unwrap();
         let off = g.find("M9").unwrap();
         assert!(on < off);
+    }
+
+    #[test]
+    fn layer_devices_and_focus_offsets() {
+        use openlaser_core::devices::{Device, DeviceControl, DeviceKind};
+        use openlaser_core::{Document, OutputLevel, PALETTE};
+        let mut doc = Document::new();
+        let a = doc.layer_for_color(PALETTE[0]);
+        let b = doc.layer_for_color(PALETTE[1]);
+        {
+            let l = doc.layer_mut(a).unwrap();
+            l.outputs.push(OutputLevel {
+                device: "Cooling".into(),
+                level_pct: 60.0,
+            });
+            l.z_offset_mm = 3.0;
+        }
+        for id in [a, b] {
+            doc.add_shape(
+                id,
+                kurbo::Shape::to_path(&kurbo::Rect::new(0.0, 0.0, 5.0, 5.0), 0.1),
+            )
+            .unwrap();
+        }
+        let tp = openlaser_plan::plan(&doc, &openlaser_plan::PlanOptions::default());
+        let opts = GcodeOptions {
+            dialect: Dialect::Klipper,
+            z_moves: true,
+            devices: vec![Device {
+                name: "Cooling".into(),
+                kind: DeviceKind::Fan,
+                control: DeviceControl::KlipperFan {
+                    name: "cool".into(),
+                },
+                during_job: false,
+                job_level: 1.0,
+            }],
+            ..Default::default()
+        };
+        let g = write(&tp, &opts);
+        let on = g.find("SET_FAN_SPEED FAN=cool SPEED=0.600").expect(&g);
+        let off = g.find("SET_FAN_SPEED FAN=cool SPEED=0.000").expect(&g);
+        assert!(
+            on < off,
+            "set for the first layer, back to off for the second"
+        );
+        let up = g.find("G0 Z3 F").expect(&g);
+        let down = g.find("G0 Z-3 F").expect(&g);
+        assert!(up < off && off < down || up < down, "{g}");
+        // Without a Z axis, only a note.
+        let g2 = write(
+            &tp,
+            &GcodeOptions {
+                z_moves: false,
+                ..opts
+            },
+        );
+        assert!(!g2.contains("G0 Z3") && g2.contains("no Z axis"));
     }
 }

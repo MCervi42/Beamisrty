@@ -1,8 +1,13 @@
 # OpenLaser
 
-Free, open-source laser design and control software for GRBL lasers and
-Klipper machines, including toolchanger printers with a laser tool.
-Written in Rust. Licensed GPL-3.0-or-later. It will always be free.
+Laser design and control software built for **Klipper** machines: 3D
+printers with a laser head, toolchangers (including manual head swaps) and
+Klipper-driven lasers. It writes and installs the Klipper config for you,
+keeps the safety in the firmware, and runs jobs through Moonraker. **GRBL**
+lasers are supported too, over USB.
+
+Free and open source, written in Rust, licensed GPL-3.0-or-later. It will
+always be free.
 
 ![OpenLaser boot screen](docs/screens/0b-splash-ready.png)
 
@@ -26,12 +31,15 @@ More screens in [`docs/screens/`](docs/screens/).
   any error. Inverted (active-low) lasers are supported, and the laser's power
   supply can be switched by a spare board output (e.g. a heater output on the
   tool board) so it's only powered during jobs.
-- **Your materials:** no built-in presets: create each material with your
-  own settings for Cut, Score and Engrave (power, speed, passes, line
-  interval), its usual thickness and notes. Pick one and every layer is filled
-  in. In Design, a slicer-style material bar lets you change the settings
-  inline, then Save, Revert or Save as new; any layer's settings can be saved
-  back to the material. Import and export as `.olmat` files.
+- **Your materials, your operations:** no built-in presets. Each material
+  has as many operations as you like, named as you like (Cut, Score,
+  Engrave, Polish, Photo…), each with power, speed, passes, line interval,
+  kerf, a focus offset (lift out of focus for polishing or shading), air
+  assist on or off, and any fans, lights or pumps at a set level (e.g.
+  cooling at 60 %). Layers pick an operation with one click; a slicer-style
+  material bar in Design edits inline, then Save, Revert or Save as new, and
+  any layer can be saved back as an operation. Import and export as
+  `.olmat` files (older files are converted).
 - **Design canvas:** pan and zoom, select, move, scale, rotate, flip,
   duplicate, delete, undo/redo. Draw rectangles and ellipses. Import SVG, DXF
   and images (PNG, JPEG, BMP, GIF) from the menu or by dropping files on the
@@ -61,8 +69,13 @@ More screens in [`docs/screens/`](docs/screens/).
   holes cut before the outlines around them, tabs that keep parts in the
   sheet, lead-in from the waste side, overcut, and air assist on or off per
   layer.
-- **Make menu:** finger-joint boxes (inside or outside sizes, lid, kerf),
-  involute gears, living hinges, rounded rectangles, polygons and stars, QR
+- **Make menu:** boxes and storage in seven styles (closed box, open box,
+  drawer with handle slot, cubby/shelf with shelves and uprights, tray with
+  slotted dividers, dividers only for a drawer you have, and a grid of bins
+  that fill a drawer), all finger-jointed with inside or outside sizes and
+  kerf; layered **foam inserts** for cases (pockets by size or from traced
+  shapes, each as deep as you set, cut sheet by sheet, with finger
+  cut-outs); involute gears, living hinges, rounded rectangles, polygons and stars, QR
   codes, Code 128 barcodes, serial-numbered labels; and test pieces: kerf
   test with a calculator that sets the kerf for you, a press-fit comb, and a
   scale ruler. Every generator shows a live preview.
@@ -75,7 +88,14 @@ More screens in [`docs/screens/`](docs/screens/).
 - **Camera** (Moonraker webcams or any snapshot address) on the Device page
   and while a job runs; **job history** with total laser time, exportable as
   CSV.
-- **Export** to SVG and DXF; **templates** to start new projects from.
+- **Project files** (`.openlaser`) keep everything: the design with images
+  and text, layers, guides, the material with its operations, the machine,
+  where the job goes, the view and your notes (File › Project info). Opening
+  one on another computer adds its material and offers its machine.
+  Older `.olp` files still open.
+- **G-code export** with a summary and a peek at the code: save it, copy it,
+  or send it to the printer's file list to start later (Klipper). Also
+  **SVG and DXF** export, and **templates** to start new projects from.
 - **Layers:** Line (cut/score) or Fill (engrave), with speed, power, passes,
   fill interval, output on/off and run order.
 - **Prepare:** status lights (LINK, HOMED, BOUNDS, OUTPUT, FRAMED, CHECK),
@@ -92,15 +112,22 @@ More screens in [`docs/screens/`](docs/screens/).
   outputs (Klipper fans, pins and LEDs; GRBL M7/M8; custom G-code), with
   buttons, dimming, and "on during every job".
 - **Z axis and focus:** focus Z = focus height + material thickness, moved to
-  automatically. "Focus is here" calibrates the focus height for you.
-- **Macros:** G-code buttons with variables (`{thickness}`, `{focus_z}`…),
-  optionally run at every job start or end.
+  automatically. **Focus calibration** (Tools) finds it exactly: a height
+  ladder, coarse then fine, saved with one click; or, for lasers without a Z
+  axis, the slope test: prop a strip on a block, burn one line, read where
+  it's thinnest, and OpenLaser works out the focus distance.
+- **Macro builder:** macros made of cards that read like sentences (Home,
+  Move to, Park, Go to focus, Set a fan to 60 %, Wait, Wait for
+  temperature, Show a message, Pause, Repeat, run a printer macro…), picked
+  from a palette, no G-code needed. They turn into G-code for Klipper or
+  GRBL, run from a button or at every job start or end, and can be copied as
+  a Klipper `[gcode_macro]`. Typed G-code macros with variables still work.
 - **PCB mode:** Gerber copper, outline and Excellon drills to laser layers for
   paint-resist removal: isolation band or full clear, dot-size allowance,
   bottom-side mirroring, drill pilot marks. Try `examples/pcb/`.
 - **Tools menu:** material test grid (speed × power, each square on its own
-  layer, labelled), PCB dot-size test, focus test for machines with Z, and a
-  raster speed test to see how fast your machine (or Klipper) can stream.
+  layer, labelled), PCB dot-size test, focus calibration, and a raster speed
+  test to see how fast your machine (or Klipper) can stream.
 - **Swappable heads that share pins** (Hermit Crab and similar manual
   swaps): the laser can reuse the print head's heater and fan outputs.
   OpenLaser switches Klipper between printer mode and laser mode (Device
