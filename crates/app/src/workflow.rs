@@ -12,7 +12,7 @@ use openlaser_core::{Connection, Firmware};
 use openlaser_drivers::Command;
 
 use crate::app::{App, Link, Phase};
-use crate::i18n::tr;
+use crate::i18n::{tf, tr};
 use crate::panels::format_duration;
 use crate::{controls, theme};
 
@@ -66,11 +66,11 @@ fn phase_state(app: &mut App, p: Phase) -> (bool, String) {
         Phase::Run => {
             if app.job_running {
                 let p = app.status.progress.unwrap_or(0.0) * 100.0;
-                (false, format!("Running · {p:.0}%"))
+                (false, tf("Running · {}%", &[&format!("{p:.0}")]))
             } else if app.job_done {
-                (true, "Finished".into())
+                (true, tr("Finished").to_string())
             } else {
-                (false, "Not started".into())
+                (false, tr("Not started").to_string())
             }
         }
     }
@@ -447,7 +447,7 @@ fn prepare_panel(app: &mut App, ui: &mut Ui) {
             app.checklist.resize(items.len(), false);
         }
         for (i, item) in items.iter().enumerate() {
-            ui.checkbox(&mut app.checklist[i], *item);
+            ui.checkbox(&mut app.checklist[i], item.as_str());
         }
     });
 
@@ -461,9 +461,9 @@ fn prepare_panel(app: &mut App, ui: &mut Ui) {
         }
     });
     ui.label(
-        RichText::new(format!(
-            "Estimated time {}",
-            format_duration(stats.est_seconds)
+        RichText::new(tf(
+            "Estimated time: {}",
+            &[&format_duration(stats.est_seconds)],
         ))
         .color(theme::muted())
         .size(12.0),

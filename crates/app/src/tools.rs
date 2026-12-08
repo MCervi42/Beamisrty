@@ -332,6 +332,9 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
         Some("add") => {
             if let Some(doc) = app.tools.as_ref().and_then(design) {
                 app.merge_doc(doc, true);
+                // The test grid moves as one piece.
+                let ids = app.selection.clone();
+                app.doc.group(&ids);
                 app.phase = Phase::Design;
                 app.tools = None;
             }

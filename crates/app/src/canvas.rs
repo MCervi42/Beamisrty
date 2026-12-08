@@ -85,7 +85,8 @@ enum Drag {
     Scale {
         anchor: Point,
         start: Point,
-        applied: f64,
+        /// Scale applied so far, X and Y.
+        applied: (f64, f64),
     },
     Marquee {
         start: Point,
@@ -210,6 +211,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     if app.tool == Tool::Node && !app.preview {
         crate::nodes::bar(app, ui, r);
     }
+    crate::quickbar::place_bar(app, ui, r);
+    crate::quickbar::view_bar(app, ui, r);
 
     // Right-click menu: move the laser, place the job, mark the material.
     if placing {
@@ -299,6 +302,7 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
         crate::nodes::pointer(app, ui, resp, pick);
         return;
     }
+
     let snap_off = crate::snap::suspended(ui);
 
     if resp.drag_started_by(PointerButton::Primary) {
@@ -345,11 +349,30 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
                     start,
                     applied,
                 } => {
-                    let f = (w.distance(*anchor) / start.distance(*anchor).max(1e-9)).max(0.01);
-                    let step = f / *applied;
-                    *applied = f;
+                    // Proportional, unless "Keep proportions" is off (Shift
+                    // swaps it for the drag).
+                    let free = app.keep_ratio == shift;
+                    let (fx, fy) = if free {
+                        let d0 = *start - *anchor;
+                        let d1 = w - *anchor;
+                        let k = |a: f64, b: f64| {
+                            if a.abs() < 1e-6 {
+                                1.0
+                            } else {
+                                (b / a).max(0.01)
+                            }
+                        };
+                        (k(d0.x, d1.x), k(d0.y, d1.y))
+                    } else {
+                        let f = (w.distance(*anchor) / start.distance(*anchor).max(1e-9)).max(0.01);
+                        (f, f)
+                    };
+                    let step = (fx / applied.0, fy / applied.1);
+                    *applied = (fx, fy);
                     let a = anchor.to_vec2();
-                    let t = Affine::translate(a) * Affine::scale(step) * Affine::translate(-a);
+                    let t = Affine::translate(a)
+                        * Affine::scale_non_uniform(step.0, step.1)
+                        * Affine::translate(-a);
                     let sel = app.selection.clone();
                     app.doc.transform(&sel, t);
                     app.rev += 1;
@@ -391,13 +414,15 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
             .to_world(r, resp.interact_pointer_pos().unwrap_or_default());
         match pick(app, w) {
             Some(id) if shift => {
-                if let Some(i) = app.selection.iter().position(|&s| s == id) {
-                    app.selection.remove(i);
+                // A grouped shape comes and goes with its group.
+                let members = app.doc.with_groups(&[id]);
+                if app.selection.contains(&id) {
+                    app.selection.retain(|s| !members.contains(s));
                 } else {
-                    app.selection.push(id);
+                    app.selection.extend(members);
                 }
             }
-            Some(id) => app.selection = vec![id],
+            Some(id) => app.selection = app.doc.with_groups(&[id]),
             None if !shift => app.selection.clear(),
             None => {}
         }
@@ -427,15 +452,16 @@ fn start_select_drag(app: &mut App, r: Rect, origin: Pos2, w: Point, shift: bool
         return Drag::Scale {
             anchor,
             start: w,
-            applied: 1.0,
+            applied: (1.0, 1.0),
         };
     }
     if let Some(id) = pick(app, w) {
         if !app.selection.contains(&id) {
+            let members = app.doc.with_groups(&[id]);
             if shift {
-                app.selection.push(id);
+                app.selection.extend(members);
             } else {
-                app.selection = vec![id];
+                app.selection = members;
             }
         }
         return move_drag(app, w);
@@ -520,6 +546,7 @@ fn finish_marquee(app: &mut App, start: Point, end: Point, shift: bool) {
             app.selection.push(id);
         }
     }
+    app.selection = app.doc.with_groups(&app.selection);
 }
 
 fn finish_create(app: &mut App, start: Point, end: Point, shift: bool) {

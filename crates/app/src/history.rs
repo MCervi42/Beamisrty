@@ -74,13 +74,9 @@ pub fn track(app: &mut App) {
 }
 
 /// "3 h 12 min" or "42 s".
+/// Same style as job estimates elsewhere in the app.
 pub fn duration(s: f64) -> String {
-    let s = s.max(0.0) as u64;
-    match s {
-        0..=59 => format!("{s} s"),
-        60..=3599 => format!("{} min {} s", s / 60, s % 60),
-        _ => format!("{} h {} min", s / 3600, (s % 3600) / 60),
-    }
+    crate::panels::format_duration(s.max(0.0))
 }
 
 /// Local-ish date and time from seconds since 1970 (shown in UTC).
@@ -215,8 +211,8 @@ mod tests {
     fn dates_and_durations() {
         assert_eq!(when(0), "1970-01-01 00:00");
         assert_eq!(when(1_765_000_000), "2025-12-06 05:46");
-        assert_eq!(duration(42.0), "42 s");
-        assert_eq!(duration(3725.0), "1 h 2 min");
+        assert_eq!(duration(42.0), "42s");
+        assert_eq!(duration(3725.0), "1h 02m");
         let c = csv(&[JobRecord {
             name: "a\"b".into(),
             finished: true,

@@ -422,6 +422,42 @@ fn screenshots() {
         app.project_notes = "Coasters for the café. Second batch: 10 % slower on the cut.".into();
         app.project_info_open = true;
     });
+    shoot("30-groups-and-quick-bars", |app| {
+        app.phase = Phase::Design;
+        let ids = app.doc.shape_ids();
+        app.doc.group(&ids[..ids.len() - 1]);
+        app.selection = app.doc.with_groups(&ids[..1]);
+    });
+    let guide = |app: &mut App, step: usize| {
+        use crate::position_guide::{Guide, Spot};
+        app.selection.clear();
+        app.phase = Phase::Prepare;
+        app.link = Link::Connected("Klipper ready on voron".into());
+        app.status.position = Some([120.0, 90.0, 22.5]);
+        let mut g = Guide::new(app);
+        g.step = step;
+        // A piece a little bigger than recommended, placed by coordinates.
+        g.piece = [g.piece[0] + 2.6, g.piece[1] + 1.4];
+        g.spot = Spot::Corner([24.0, 30.0]);
+        g.checked = [true, true, false, false];
+        app.position_guide = Some(g);
+    };
+    shoot("31-guide-size", |app| guide(app, 0));
+    shoot("31b-guide-place", |app| guide(app, 2));
+    shoot("31c-guide-corners", |app| guide(app, 3));
+    shoot("32-checklist-editor", |app| {
+        app.phase = Phase::Prepare;
+        let mut items = crate::app::default_checklist();
+        items.push("Honeycomb cleaned of scraps".into());
+        app.settings.checklist_items = Some(items);
+        app.settings_open = true;
+        app.settings_tab = crate::settings::Tab::Jobs;
+    });
+    shoot("33-about", |app| {
+        app.phase = Phase::Design;
+        app.settings_open = true;
+        app.settings_tab = crate::settings::Tab::About;
+    });
     shoot("4-prepare", |app| {
         app.selection.clear();
         app.phase = Phase::Prepare;
@@ -514,11 +550,13 @@ fn screenshots() {
             copper: std::fs::read_to_string(dir.join("demo-F_Cu.gbr")).unwrap(),
             outline: Some(std::fs::read_to_string(dir.join("demo-Edge_Cuts.gbr")).unwrap()),
             drills: Some(std::fs::read_to_string(dir.join("demo.drl")).unwrap()),
+            silkscreen: Some(std::fs::read_to_string(dir.join("demo-F_Silkscreen.gbr")).unwrap()),
         };
         let mut d = crate::pcb_dialog::PcbDialog::default();
         d.copper = Some(dir.join("demo-F_Cu.gbr"));
         d.outline = Some(dir.join("demo-Edge_Cuts.gbr"));
         d.drills = Some(dir.join("demo.drl"));
+        d.silkscreen = Some(dir.join("demo-F_Silkscreen.gbr"));
         d.result = Some(openlaser_pcb::build(&files, &d.settings).unwrap());
         app.pcb = Some(d);
     });
@@ -673,6 +711,7 @@ fn pcb_adds_layers() {
         copper: std::fs::read_to_string(dir.join("demo-F_Cu.gbr")).unwrap(),
         outline: Some(std::fs::read_to_string(dir.join("demo-Edge_Cuts.gbr")).unwrap()),
         drills: None,
+        silkscreen: Some(std::fs::read_to_string(dir.join("demo-F_Silkscreen.gbr")).unwrap()),
     };
     let mut d = crate::pcb_dialog::PcbDialog::default();
     d.result = Some(openlaser_pcb::build(&files, &d.settings).unwrap());
@@ -692,6 +731,12 @@ fn pcb_adds_layers() {
         .unwrap()
         .1;
     assert!(!reference.enabled, "reference layer is not cut");
+    assert!(names.contains(&"PCB silkscreen".to_string()), "{names:?}");
+    // The board's layers came in as one group: they move together.
+    let ids = app.doc.shape_ids();
+    assert!(ids.len() >= 3);
+    let g = app.doc.shape(ids[0]).unwrap().group;
+    assert!(g.is_some() && ids.iter().all(|id| app.doc.shape(*id).unwrap().group == g));
     let stats = openlaser_plan::stats(
         &openlaser_plan::plan(&app.doc, &openlaser_plan::PlanOptions::default()),
         &openlaser_plan::PlanOptions::default(),

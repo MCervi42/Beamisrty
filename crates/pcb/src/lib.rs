@@ -80,6 +80,8 @@ pub struct PcbFiles {
     pub copper: String,
     pub outline: Option<String>,
     pub drills: Option<String>,
+    /// Silkscreen (legend) Gerber, to engrave labels and outlines.
+    pub silkscreen: Option<String>,
 }
 
 #[derive(Debug)]
@@ -89,6 +91,8 @@ pub struct PcbResult {
     pub ablate: Vec<BezPath>,
     /// Copper outlines, for display.
     pub copper: Vec<BezPath>,
+    /// Silkscreen areas (closed paths, fill even-odd), on the board only.
+    pub silk: Vec<BezPath>,
     /// Board size in mm (output is placed with the board's corner at 0, 0).
     pub board: Rect,
     /// Area the laser covers, mm².
@@ -104,6 +108,8 @@ pub enum PcbError {
     Copper(gerber::GerberError),
     #[error("board outline: {0}")]
     Outline(gerber::GerberError),
+    #[error("silkscreen: {0}")]
+    Silkscreen(gerber::GerberError),
     #[error("the board is too large for the chosen dot size")]
     TooLarge,
 }
@@ -115,6 +121,10 @@ pub fn build(files: &PcbFiles, s: &PcbSettings) -> Result<PcbResult, PcbError> {
     let copper = gerber::parse(&files.copper).map_err(PcbError::Copper)?;
     let outline = match &files.outline {
         Some(t) => Some(gerber::parse(t).map_err(PcbError::Outline)?),
+        None => None,
+    };
+    let silk_layer = match &files.silkscreen {
+        Some(t) => Some(gerber::parse(t).map_err(PcbError::Silkscreen)?),
         None => None,
     };
     let drills = files
@@ -195,6 +205,15 @@ pub fn build(files: &PcbFiles, s: &PcbSettings) -> Result<PcbResult, PcbError> {
         }
     }
 
+    // Silkscreen: the legend's lines and pads, kept to the board.
+    let mut silk = cu.same_size();
+    if let Some(l) = &silk_layer {
+        silk.paint_layer(l);
+        for (i, v) in silk.data.iter_mut().enumerate() {
+            *v = *v && board_mask.data[i];
+        }
+    }
+
     // Place the board's corner at the origin, mirrored for the bottom side.
     let to_origin = if s.mirror {
         Affine::translate((board.x1, -board.y0)) * Affine::FLIP_X
@@ -211,6 +230,7 @@ pub fn build(files: &PcbFiles, s: &PcbSettings) -> Result<PcbResult, PcbError> {
         ablate_area_mm2: ablate.area(),
         ablate: place(ablate.contours()),
         copper: place(cu.contours()),
+        silk: place(silk.contours()),
         board: Rect::new(0.0, 0.0, board.width(), board.height()),
         drill_count: drills.len(),
         resolution_mm: res,

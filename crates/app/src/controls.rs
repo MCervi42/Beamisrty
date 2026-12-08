@@ -6,7 +6,7 @@ use openlaser_core::{Connection, Firmware};
 use openlaser_drivers::Command;
 
 use crate::app::{App, Link, Phase};
-use crate::i18n::tr;
+use crate::i18n::{tf, tr};
 use crate::icons::{self, Icon};
 use crate::theme;
 
@@ -211,8 +211,9 @@ pub fn z_card(app: &mut App, ui: &mut Ui) {
         });
         if !z.present {
             ui.label(
-                RichText::new(format!(
-                    "No motorised Z: raise the laser by hand so it focuses on the top of the {t} mm material."
+                RichText::new(tf(
+                    "No motorised Z: raise the laser by hand so it focuses on the top of the {} mm material.",
+                    &[&t],
                 ))
                 .color(theme::muted())
                 .size(12.0),
@@ -220,10 +221,9 @@ pub fn z_card(app: &mut App, ui: &mut Ui) {
             return;
         }
         ui.label(
-            RichText::new(format!(
-                "Focus at Z {:.2} mm  =  focus height {:.2} + material {t}",
-                z.focus_z(t),
-                z.focus_height_mm
+            RichText::new(tf(
+                "Focus at Z {} mm  =  focus height {} + material {}",
+                &[&format!("{:.2}", z.focus_z(t)), &format!("{:.2}", z.focus_height_mm), &t],
             ))
             .strong(),
         );
@@ -254,7 +254,7 @@ pub fn z_card(app: &mut App, ui: &mut Ui) {
                     app.move_to_focus();
                 }
                 if ui
-                    .button("Focus is here")
+                    .button(tr("Focus is here"))
                     .on_hover_text(
                         tr("Jog Z until the dot is sharpest on the material, then press this: \
                          OpenLaser works out the focus height for you."),
@@ -360,7 +360,7 @@ pub fn macros_card(app: &mut App, ui: &mut Ui) {
                 }
             });
             if !printer.is_empty() {
-                egui::CollapsingHeader::new(format!("Printer macros ({})", printer.len()))
+                egui::CollapsingHeader::new(tf("Printer macros ({})", &[&printer.len()]))
                     .default_open(false)
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {

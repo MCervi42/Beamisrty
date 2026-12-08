@@ -17,7 +17,7 @@ use openlaser_plan::{PlanOptions, Stats, Toolpath};
 use serde::{Deserialize, Serialize};
 
 use crate::canvas::{CanvasState, View};
-use crate::i18n::tr;
+use crate::i18n::{tf, tr};
 use crate::{canvas, pages, panels, theme, workflow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,6 +82,11 @@ pub const CHECKLIST: [&str; 4] = [
     "Material flat, secured and in focus",
     "Fire extinguisher at hand; I'll stay with the machine",
 ];
+/// The built-in checklist in the user's language.
+pub fn default_checklist() -> Vec<String> {
+    CHECKLIST.iter().map(|s| tr(s).to_string()).collect()
+}
+
 /// Extra item on toolchangers.
 pub const CHECKLIST_TOOLCHANGER: &str = "Other tools parked and hotends cooling";
 
@@ -97,6 +102,8 @@ pub struct Settings {
     pub confirm_start: bool,
     /// Skip the welcome steps and open straight into Design.
     pub start_in_design: bool,
+    /// The user's own pre-start checklist; `None` for the built-in one.
+    pub checklist_items: Option<Vec<String>>,
     pub appearance: theme::Appearance,
     /// Z jog step, mm.
     pub z_step_mm: f64,
@@ -126,6 +133,7 @@ impl Default for Settings {
             jog_feed_mm_min: 3000.0,
             confirm_start: true,
             start_in_design: false,
+            checklist_items: None,
             appearance: theme::Appearance::default(),
             z_step_mm: 1.0,
             placement: Default::default(),
@@ -282,10 +290,15 @@ pub struct App {
     pub offset_cal: Option<crate::calibrate::OffsetCal>,
     pub export: Option<crate::export_ui::ExportDialog>,
     pub focus_cal: Option<crate::focus_cal::FocusCal>,
+    pub position_guide: Option<crate::position_guide::Guide>,
+    /// Waiting for a probe result to calibrate the probe offset.
+    pub probe_waiting: bool,
     /// The user's notes about this project (saved in the project file).
     pub project_notes: String,
     pub project_info_open: bool,
     pub macro_editor: Option<crate::macro_builder::MacroEditor>,
+    /// Width and height change together in the selection panel.
+    pub keep_ratio: bool,
     /// A machine from an opened project that isn't set up here.
     pub project_machine: Option<MachineProfile>,
     /// The "Save as template" name being typed.
@@ -381,9 +394,12 @@ impl App {
             template_name: None,
             export: None,
             focus_cal: None,
+            position_guide: None,
+            probe_waiting: false,
             project_notes: String::new(),
             project_info_open: false,
             macro_editor: None,
+            keep_ratio: true,
             project_machine: None,
             camera: Default::default(),
             history_open: None,
@@ -625,8 +641,11 @@ impl App {
 
     /// Sends the laser (off) to a point.
     pub fn move_to(&mut self, p: Point) {
-        if !self.is_connected() || self.job_running {
+        if !self.is_connected() {
             return self.error(tr("Connect to the machine first."));
+        }
+        if self.job_running {
+            return self.error(tr("Wait for the job to finish before moving the laser."));
         }
         let prof = self.settings.profile();
         let f = prof.travel_speed_mm_min;
@@ -739,6 +758,46 @@ impl App {
         self.run_now(format!("G90\nG0 Z{target:.3} F{:.0}", z.feed_mm_min));
     }
 
+    /// Touches the material with the probe under the laser and focuses on it.
+    pub fn probe_focus_here(&mut self) {
+        let Some(off) = self.settings.profile().z.probe() else {
+            return self.error(tr("Calibrate the probe first (Settings › Machine)."));
+        };
+        let Some(p) = self.laser_xy() else {
+            return self.error(tr("The machine hasn't reported its position yet."));
+        };
+        self.probe_waiting = false;
+        self.run_now(format!(
+            "OPENLASER_PROBE_FOCUS X={:.3} Y={:.3} OFFSET={off:.3}",
+            p.x, p.y
+        ));
+    }
+
+    /// Probes the bare bed where the laser is; the reply sets the offset.
+    pub fn probe_calibrate(&mut self) {
+        let Some(p) = self.laser_xy() else {
+            return self.error(tr("Connect to the machine first."));
+        };
+        self.probe_waiting = true;
+        self.run_now(format!("OPENLASER_PROBE_REPORT X={:.3} Y={:.3}", p.x, p.y));
+        self.info(tr("Probing the bed…"));
+    }
+
+    /// A probe result from the console.
+    fn probe_result(&mut self, trigger_z: f64) {
+        if !std::mem::take(&mut self.probe_waiting) {
+            return;
+        }
+        let i = self.settings.active_profile;
+        let z = &mut self.settings.profiles[i].z;
+        let off = z.offset_from_bed_probe(trigger_z);
+        z.probe_offset_mm = Some(off);
+        self.info(tf(
+            "Probe calibrated: offset {} mm (triggered at Z {}).",
+            &[&format!("{off:.3}"), &format!("{trigger_z:.3}")],
+        ));
+    }
+
     /// Uses the current Z as the focus: the laser is now focused on the material.
     pub fn set_focus_here(&mut self) {
         let Some([_, _, z]) = self.status.position else {
@@ -749,9 +808,9 @@ impl App {
         if let Some(p) = self.settings.profiles.get_mut(i) {
             p.z.focus_height_mm = (z - t).max(0.0);
         }
-        self.info(format!(
-            "Focus height set to {:.2} mm (Z {z:.2} minus {t} mm material)",
-            (z - t).max(0.0)
+        self.info(tf(
+            "Focus height set to {} mm (Z {} minus {} mm material)",
+            &[&format!("{:.2}", (z - t).max(0.0)), &format!("{z:.2}"), &t],
         ));
     }
 
@@ -811,7 +870,7 @@ impl App {
             .and_then(|t| openlaser_core::project::Project::from_json(&t))
         {
             Ok(p) => crate::project_ui::apply(self, p, path.to_path_buf()),
-            Err(e) => self.error(format!("Could not open the project: {e}")),
+            Err(e) => self.error(tf("Could not open the project: {}", &[&e])),
         }
     }
 
@@ -839,7 +898,7 @@ impl App {
                 self.saved_rev = self.rev;
                 self.info(tr("Project saved"));
             }
-            Err(e) => self.error(format!("Could not save: {e}")),
+            Err(e) => self.error(tf("Could not save: {}", &[&e])),
         }
     }
 
@@ -862,7 +921,7 @@ impl App {
     pub fn import_path(&mut self, path: &std::path::Path) {
         let data = match std::fs::read(path) {
             Ok(d) => d,
-            Err(e) => return self.error(format!("Could not read the file: {e}")),
+            Err(e) => return self.error(tf("Could not read the file: {}", &[&e])),
         };
         let ext = path
             .extension()
@@ -911,7 +970,7 @@ impl App {
                 let keep = ext != "svg" && ext != "dxf";
                 self.merge_doc(imported, keep);
             }
-            Err(e) => self.error(format!("Could not import: {e}")),
+            Err(e) => self.error(tf("Could not import: {}", &[&e])),
         }
     }
 
@@ -925,14 +984,24 @@ impl App {
             self.doc.append(&other)
         } else {
             let mut ids = Vec::new();
+            let mut groups = std::collections::HashMap::new();
+            let mut next = self.doc.next_group();
             for (_, shape) in other.shapes() {
                 let color = other.layer(shape.layer).map_or(PALETTE[0], |l| l.color);
                 let layer = self.doc.layer_for_color(color);
-                let added = match (&shape.image, shape.image_rect()) {
-                    (Some(img), Some(rect)) => self.doc.add_image(layer, rect, img.clone()),
+                let added = match (&shape.image, shape.image_rect(), &shape.text) {
+                    (Some(img), Some(rect), _) => self.doc.add_image(layer, rect, img.clone()),
+                    // Text stays editable.
+                    (_, _, Some(t)) => self.doc.add_text(layer, t.clone(), shape.path.clone()),
                     _ => self.doc.add_shape(layer, shape.path.clone()),
                 };
                 if let Ok(id) = added {
+                    if let (Some(g), Some(s)) = (shape.group, self.doc.shape_mut(id)) {
+                        s.group = Some(*groups.entry(g).or_insert_with(|| {
+                            next += 1;
+                            next - 1
+                        }));
+                    }
                     ids.push(id);
                 }
             }
@@ -955,7 +1024,32 @@ impl App {
         self.selection = new_ids;
         self.touched();
         self.canvas.fit_requested = true;
-        self.info(format!("Added {n} shapes"));
+        self.info(tf("Added {} shapes", &[&n]));
+    }
+
+    /// Groups the selection, so it moves and selects as one.
+    pub fn group_selection(&mut self) {
+        if self.selection.len() < 2 {
+            return;
+        }
+        self.checkpoint();
+        let sel = self.selection.clone();
+        self.doc.group(&sel);
+        self.touched();
+    }
+
+    pub fn ungroup_selection(&mut self) {
+        self.checkpoint();
+        let sel = self.selection.clone();
+        self.doc.ungroup(&sel);
+        self.touched();
+    }
+
+    /// Whether the selection is (part of) a group.
+    pub fn selection_grouped(&self) -> bool {
+        self.selection
+            .iter()
+            .any(|id| self.doc.shape(*id).is_some_and(|s| s.group.is_some()))
     }
 
     pub fn export_gcode(&mut self) {
@@ -1068,7 +1162,7 @@ impl App {
     /// Frames the marked material.
     pub fn frame_material(&mut self) {
         let Some(m) = self.material_rect() else {
-            return;
+            return self.error(tr("Mark the material first."));
         };
         let tp = openlaser_plan::frame_box(m, self.pointer());
         self.run_frame(tp);
@@ -1103,7 +1197,7 @@ impl App {
                 }
                 Event::Disconnected { reason } => {
                     if let Some(r) = &reason {
-                        self.error(format!("Disconnected: {r}"));
+                        self.error(tf("Disconnected: {}", &[r]));
                     } else {
                         self.log("Disconnected".into());
                     }
@@ -1113,7 +1207,12 @@ impl App {
                 }
                 Event::Status(s) => self.status = s,
                 Event::Macros(m) => self.printer_macros = m,
-                Event::Log(l) => self.log(l),
+                Event::Log(l) => {
+                    if let Some(z) = openlaser_drivers::moonraker::probe_z(&l) {
+                        self.probe_result(z);
+                    }
+                    self.log(l)
+                }
                 Event::JobFinished => {
                     self.job_running = false;
                     self.paused = false;
@@ -1143,11 +1242,19 @@ impl App {
             .is_some_and(|k| k.laser_tool.is_some())
     }
 
-    /// Checklist items that apply to this machine.
-    pub fn checklist_items(&self) -> Vec<&'static str> {
-        let mut items = CHECKLIST.to_vec();
+    /// Checklist items that apply to this machine: the user's own list (or
+    /// the built-in one), plus the toolchanger item where it applies.
+    pub fn checklist_items(&self) -> Vec<String> {
+        let mut items = match &self.settings.checklist_items {
+            Some(own) => own
+                .iter()
+                .filter(|s| !s.trim().is_empty())
+                .cloned()
+                .collect(),
+            None => default_checklist(),
+        };
         if self.is_toolchanger() {
-            items.push(CHECKLIST_TOOLCHANGER);
+            items.push(tr(CHECKLIST_TOOLCHANGER).to_string());
         }
         items
     }
@@ -1225,7 +1332,7 @@ impl App {
         if let Some(c) = self.doc.material.as_mut() {
             c.name = d.name.clone();
         }
-        self.info(format!("Saved {}", d.name));
+        self.info(tf("Saved {}", &[&d.name]));
     }
 
     /// Saves Design's edits as a new material, and uses that one.
@@ -1242,7 +1349,7 @@ impl App {
             c.name = d.name.clone();
         }
         self.material_draft = Some(d.clone());
-        self.info(format!("Saved {}", d.name));
+        self.info(tf("Saved {}", &[&d.name]));
     }
 
     pub fn revert_material_draft(&mut self) {
@@ -1338,6 +1445,11 @@ impl App {
         if pressed(cmd(Key::E)) {
             self.export_gcode();
         }
+        if pressed(cmd_shift(Key::G)) {
+            self.ungroup_selection();
+        } else if pressed(cmd(Key::G)) {
+            self.group_selection();
+        }
         if pressed(cmd(Key::D)) {
             self.duplicate_selection();
         }
@@ -1422,7 +1534,7 @@ impl App {
             .as_ref()
             .and_then(|p| p.file_name())
             .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Untitled".into());
+            .unwrap_or_else(|| tr("Untitled").into());
         let title = format!(
             "{}{} — OpenLaser",
             name,
@@ -1557,7 +1669,7 @@ impl App {
                 self.machine.send(Command::Disconnect);
                 self.connect();
             }
-            Err(e) => self.error(format!("Could not switch modes: {e}")),
+            Err(e) => self.error(tf("Could not switch modes: {}", &[&e])),
         }
     }
 
@@ -1623,6 +1735,7 @@ impl eframe::App for App {
         crate::templates::window(self, &ctx);
         crate::export_ui::window(self, &ctx);
         crate::focus_cal::window(self, &ctx);
+        crate::position_guide::window(self, &ctx);
         crate::project_ui::window(self, &ctx);
         crate::macro_builder::window(self, &ctx);
         crate::history::track(self);

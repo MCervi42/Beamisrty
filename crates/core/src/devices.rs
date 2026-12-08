@@ -137,6 +137,12 @@ pub struct ZAxis {
     pub end_lift_mm: f64,
     /// Speed for Z moves, mm/min.
     pub feed_mm_min: f64,
+    /// A probe (BLTouch or similar) on the laser head finds the material's
+    /// surface at the start of each job, instead of trusting the thickness.
+    pub probe_focus: bool,
+    /// Focus Z minus the Z where the probe triggers, both on the bare bed.
+    /// Found by the probe calibration; `None` until then.
+    pub probe_offset_mm: Option<f64>,
 }
 
 impl Default for ZAxis {
@@ -147,6 +153,8 @@ impl Default for ZAxis {
             auto_focus: true,
             end_lift_mm: 10.0,
             feed_mm_min: 600.0,
+            probe_focus: false,
+            probe_offset_mm: None,
         }
     }
 }
@@ -155,6 +163,18 @@ impl ZAxis {
     /// The Z position that focuses the laser on top of `thickness_mm` of material.
     pub fn focus_z(&self, thickness_mm: f64) -> f64 {
         self.focus_height_mm + thickness_mm.max(0.0)
+    }
+
+    /// The probe offset when probing is on and calibrated.
+    pub fn probe(&self) -> Option<f64> {
+        (self.present && self.probe_focus)
+            .then_some(self.probe_offset_mm)
+            .flatten()
+    }
+
+    /// The offset from probing the bare bed at `trigger_z`.
+    pub fn offset_from_bed_probe(&self, trigger_z: f64) -> f64 {
+        self.focus_height_mm - trigger_z
     }
 }
 

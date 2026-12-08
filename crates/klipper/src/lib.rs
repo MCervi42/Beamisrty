@@ -730,6 +730,81 @@ pub fn manual_steps(facts: &PrinterFacts) -> Option<String> {
 }
 
 /// Writes `openlaser.cfg`.
+/// Macros for a probe (BLTouch or similar) on the laser head: touch the
+/// material and focus on it, or report the trigger height for calibration.
+///
+/// Klipper renders a macro's template before running any of it, so the
+/// probe result is read by a second macro that runs after `PROBE`.
+fn probe_macros(w: &mut String, z: &ZAxis) {
+    let offset = z.probe_offset_mm.unwrap_or(0.0);
+    let go_over = |w: &mut String| {
+        let _ = writeln!(w, "  {{% set cfg = printer.configfile.settings %}}");
+        let _ = writeln!(
+            w,
+            "  {{% set pr = cfg.bltouch if 'bltouch' in cfg else cfg.probe if 'probe' in cfg else none %}}"
+        );
+        let _ = writeln!(w, "  {{% if pr is none %}}");
+        let _ = writeln!(
+            w,
+            "    {{action_raise_error(\"OpenLaser: no [bltouch] or [probe] section in printer.cfg\")}}"
+        );
+        let _ = writeln!(w, "  {{% endif %}}");
+        let _ = writeln!(
+            w,
+            "  {{% set x = params.X|default(printer.toolhead.position.x)|float %}}"
+        );
+        let _ = writeln!(
+            w,
+            "  {{% set y = params.Y|default(printer.toolhead.position.y)|float %}}"
+        );
+        let _ = writeln!(w, "  G90");
+        let _ = writeln!(
+            w,
+            "  G0 X{{x - pr.x_offset}} Y{{y - pr.y_offset}} F6000 ; probe over the point"
+        );
+        let _ = writeln!(w, "  PROBE");
+    };
+    let _ = writeln!(w, "[gcode_macro OPENLASER_PROBE_FOCUS]");
+    let _ = writeln!(
+        w,
+        "description: OpenLaser: touch the material with the probe at X, Y and focus on it. OFFSET=focus minus probe trigger height"
+    );
+    let _ = writeln!(w, "gcode:");
+    go_over(w);
+    let _ = writeln!(
+        w,
+        "  _OPENLASER_PROBE_FOCUS_Z OFFSET={{params.OFFSET|default({offset:.3})}}"
+    );
+    let _ = writeln!(w);
+    let _ = writeln!(w, "[gcode_macro _OPENLASER_PROBE_FOCUS_Z]");
+    let _ = writeln!(w, "gcode:");
+    let _ = writeln!(w, "  {{% set z = printer.probe.last_z_result|float %}}");
+    let _ = writeln!(w, "  RESPOND MSG=\"OPENLASER_PROBE_Z={{z}}\"");
+    let _ = writeln!(w, "  G90");
+    let _ = writeln!(
+        w,
+        "  G0 Z{{z + params.OFFSET|float}} F{:.0} ; focus on the surface",
+        z.feed_mm_min
+    );
+    let _ = writeln!(w);
+    let _ = writeln!(w, "[gcode_macro OPENLASER_PROBE_REPORT]");
+    let _ = writeln!(
+        w,
+        "description: OpenLaser: probe at X, Y and report the trigger height (calibration)"
+    );
+    let _ = writeln!(w, "gcode:");
+    go_over(w);
+    let _ = writeln!(w, "  _OPENLASER_PROBE_SAY");
+    let _ = writeln!(w);
+    let _ = writeln!(w, "[gcode_macro _OPENLASER_PROBE_SAY]");
+    let _ = writeln!(w, "gcode:");
+    let _ = writeln!(
+        w,
+        "  RESPOND MSG=\"OPENLASER_PROBE_Z={{printer.probe.last_z_result}}\""
+    );
+    let _ = writeln!(w);
+}
+
 pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: &str) -> String {
     let mut c = String::new();
     let w = &mut c;
@@ -1029,6 +1104,10 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
         let _ = writeln!(w, "  _OPENLASER_POWER_ON");
     }
     let _ = writeln!(w);
+
+    if facts.has_probe || z.probe_focus {
+        probe_macros(w, z);
+    }
 
     let _ = writeln!(w, "[gcode_macro OPENLASER_END]");
     let _ = writeln!(w, "description: OpenLaser: finish a laser job");

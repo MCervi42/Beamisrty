@@ -22,6 +22,9 @@ pub struct Moonraker {
     pending_macros: Option<Vec<String>>,
     /// Klipper's own state (ready, startup, shutdown, error).
     klippy: String,
+    /// Time of the newest console line seen; `None` before the first read,
+    /// so the backlog isn't replayed.
+    console_since: Option<f64>,
 }
 
 impl Moonraker {
@@ -38,6 +41,7 @@ impl Moonraker {
             sensors: Vec::new(),
             pending_macros: None,
             klippy: String::new(),
+            console_since: None,
         };
         let info = m.get("/printer/info")?;
         m.refresh_objects();
@@ -188,6 +192,13 @@ impl Machine for Moonraker {
             homed,
             temps,
         }));
+        // The printer's replies (RESPOND, errors, probe results) for the
+        // console. Older Moonraker versions may not have this: ignore.
+        if let Ok(v) = self.get("/server/gcode_store?count=50") {
+            for line in new_responses(&v, &mut self.console_since) {
+                events.push(Event::Log(format!("< {line}")));
+            }
+        }
         Ok(())
     }
 
@@ -525,5 +536,75 @@ mod tests {
     fn file_names_are_safe() {
         assert_eq!(sanitize("my sign v2!"), "my_sign_v2_");
         assert_eq!(sanitize(""), "openlaser_job");
+    }
+}
+
+/// Responses newer than `since` from a `/server/gcode_store` reply, oldest
+/// first. The first call only notes where the store ends.
+pub fn new_responses(v: &Value, since: &mut Option<f64>) -> Vec<String> {
+    let Some(items) = v["result"]["gcode_store"].as_array() else {
+        return Vec::new();
+    };
+    let newest = items
+        .iter()
+        .filter_map(|i| i["time"].as_f64())
+        .fold(f64::NEG_INFINITY, f64::max);
+    let Some(after) = *since else {
+        *since = Some(if newest.is_finite() { newest } else { 0.0 });
+        return Vec::new();
+    };
+    let out = items
+        .iter()
+        .filter(|i| i["time"].as_f64().is_some_and(|t| t > after))
+        .filter(|i| i["type"].as_str() == Some("response"))
+        .filter_map(|i| i["message"].as_str())
+        .map(|m| {
+            m.trim()
+                .trim_start_matches("// ")
+                .trim_start_matches("echo: ")
+                .to_string()
+        })
+        .filter(|m| !m.is_empty())
+        .collect();
+    if newest.is_finite() {
+        *since = Some(newest.max(after));
+    }
+    out
+}
+
+/// The trigger height from an `OPENLASER_PROBE_Z=…` console line.
+pub fn probe_z(line: &str) -> Option<f64> {
+    let rest = &line[line.find("OPENLASER_PROBE_Z=")? + "OPENLASER_PROBE_Z=".len()..];
+    rest.split_whitespace().next()?.parse().ok()
+}
+
+#[cfg(test)]
+mod console_tests {
+    use super::*;
+
+    #[test]
+    fn only_new_responses() {
+        let store = |items: Value| json!({"result": {"gcode_store": items}});
+        let mut since = None;
+        let first = store(json!([{"message": "old", "time": 10.0, "type": "response"}]));
+        assert!(
+            new_responses(&first, &mut since).is_empty(),
+            "backlog skipped"
+        );
+        let next = store(json!([
+            {"message": "old", "time": 10.0, "type": "response"},
+            {"message": "PROBE", "time": 11.0, "type": "command"},
+            {"message": "// probe at 5.000,5.000 is z=1.234", "time": 12.0, "type": "response"},
+            {"message": "echo: OPENLASER_PROBE_Z=1.234", "time": 12.5, "type": "response"}
+        ]));
+        let got = new_responses(&next, &mut since);
+        assert_eq!(
+            got,
+            ["probe at 5.000,5.000 is z=1.234", "OPENLASER_PROBE_Z=1.234"]
+        );
+        assert!(new_responses(&next, &mut since).is_empty(), "not repeated");
+        assert_eq!(probe_z(&got[1]), Some(1.234));
+        assert_eq!(probe_z("< OPENLASER_PROBE_Z=-0.5"), Some(-0.5));
+        assert_eq!(probe_z("nothing"), None);
     }
 }

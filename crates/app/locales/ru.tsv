@@ -1138,3 +1138,184 @@ Deep engrave	Глубокая гравировка
 Mark (no cut)	Маркировка (без реза)
 Fast cut	Быстрая резка
 Polish	Полировка
+
+# Groups, silkscreen, quick placement, positioning guide, probe, checklist, About
+"{}" isn't installed on this computer. The saved outline is kept; editing uses the built-in font.	Шрифт «{}» не установлен на этом компьютере. Сохранённый контур остаётся; при правке используется встроенный шрифт.
+A corner off? Nudge the piece, not the numbers: the numbers match the job.	Угол не совпал? Подвиньте заготовку, а не числа: числа соответствуют работе.
+A guide: what size of material to use, where to put it, and checking it under the laser.	Пошаговая помощь: какой размер материала нужен, куда его положить и как проверить под лазером.
+A margin leaves room for small placement errors and for burnt, uneven edges.	Запас оставляет место для небольших ошибок укладки и для обгоревших, неровных краёв.
+A spot on the bed	Место на столе
+Add copper outline as a reference layer (not cut)	Добавить контур меди как справочный слой (не режется)
+Add item	Добавить пункт
+Add something to the design first: the guide sizes the material from the job.	Сначала добавьте что-нибудь в макет: помощник считает размер материала по работе.
+Added {} shapes	Добавлено фигур: {}
+Air assist on for cutting; check the lens is clean.	Для резки включите обдув; проверьте, что линза чистая.
+All four corners checked.	Все четыре угла проверены.
+At coordinates	По координатам
+At this spot the piece hangs off the bed.	В этом месте заготовка выходит за край стола.
+Back to the built-in list	Вернуть встроенный список
+Before you start:	Перед запуском:
+Board {} × {} mm · laser area {} mm² · {} drill marks	Плата {} × {} мм · площадь лазера {} мм² · отметок сверловки: {}
+Bottom of the screen is the front of the machine (Y 0).	Низ экрана — это передняя сторона станка (Y 0).
+Bottom-left corner	Левый нижний угол
+Calibrate the probe first (Settings › Machine).	Сначала откалибруйте датчик (Настройки › Станок).
+Calibrate: probe the bare bed	Калибровка: коснуться пустого стола
+Checklist items	Пункты чек-листа
+Choose the copper layer	Выберите слой меди
+Cool down: all heaters off	Остудить: все нагреватели выключить
+Could not open the project: {}	Не удалось открыть проект: {}
+Could not read the file: {}	Не удалось прочитать файл: {}
+Could not save: {}	Не удалось сохранить: {}
+Could not switch modes: {}	Не удалось переключить режим: {}
+Cut parts should not touch the edge of the piece: they may fall or tilt.	Вырезаемые детали не должны касаться края заготовки: они могут выпасть или перекоситься.
+Developed by	Разработчик
+Disconnected: {}	Отключено: {}
+Done	Готово
+Estimated time: {}	Примерное время: {}
+Extra pass along the edges (crisper traces)	Дополнительный проход по краям (чётче дорожки)
+Fits, with {} mm spare in width and {} mm in height.	Подходит: запас {} мм по ширине и {} мм по высоте.
+Fix the problem above first.	Сначала исправьте проблему выше.
+Focus at Z {} mm  =  focus height {} + material {}	Фокус на Z {} мм  =  высота фокуса {} + материал {}
+Focus height minus the height where the probe triggers, both on the bare bed.	Высота фокуса минус высота срабатывания датчика, обе — на пустом столе.
+Focus height set to {} mm (Z {} minus {} mm material)	Высота фокуса: {} мм (Z {} минус {} мм материала)
+Focus is here	Фокус здесь
+Frame the job	Обвести работу
+Group	Сгруппировать
+Grouped: moves as one	Группа: двигается целиком
+Height (Y)	Высота (Y)
+Hold the piece flat: tape, magnets or pins clear of the job's path.	Прижмите заготовку ровно: скотч, магниты или шпильки — вне пути лазера.
+Homed: {}	В нуле: {}
+If the piece sits askew, square it against a stop or a straight edge.	Если заготовка лежит криво, выровняйте её по упору или ровному краю.
+It fits, but with less margin than recommended: place and check it carefully.	Помещается, но с меньшим запасом, чем рекомендуется: кладите и проверяйте внимательно.
+Jog the laser over the piece's bottom-left corner first.	Сначала подведите лазер к левому нижнему углу заготовки.
+Keep proportions	Сохранять пропорции
+Keep these together: they select and move as one (Ctrl/Cmd+G)	Держать вместе: выделяются и двигаются целиком (Ctrl/Cmd+G)
+Klipper is {} after the restart:	После перезапуска Klipper в состоянии {}:
+Laser now: {}	Лазер сейчас: {}
+Laser on {} mm · travel {} mm	Лазер включён {} мм · холостой ход {} мм
+Last check: trace the job's outline on the piece.	Последняя проверка: обведите контур работы на заготовке.
+Licence	Лицензия
+Margin all round	Запас со всех сторон
+Mark the material first.	Сначала отметьте материал.
+Material placed: the canvas shows it on the bed.	Материал размещён: он показан на столе в макете.
+Material thickness: {} mm.	Толщина материала: {} мм.
+Measure the piece you have and enter its size.	Измерьте свою заготовку и введите её размер.
+Middle of the bed	Центр стола
+Middle of the material	Центр материала
+Move the laser to that corner	Подвести лазер к этому углу
+Move to focus height	Перейти на высоту фокуса
+Moved by hand: start here	Сдвинул вручную: начать отсюда
+No Z axis: set the focus by hand with your gauge or spacer, on top of the piece.	Нет оси Z: выставьте фокус вручную щупом или проставкой на поверхности заготовки.
+No motorised Z: raise the laser by hand so it focuses on the top of the {} mm material.	Нет моторизованной Z: поднимите лазер вручную, чтобы он фокусировался на поверхности материала толщиной {} мм.
+Not started	Не запущено
+Nothing under the piece that must not burn; leave the honeycomb or slats clear.	Под заготовкой не должно быть ничего, что не должно гореть; соты или рейки должны быть свободны.
+On toolchangers, a check that the other tools are parked is added too.	На станках со сменой инструмента добавляется и проверка, что остальные инструменты припаркованы.
+Open web interface	Открыть веб-интерфейс
+OpenLaser	OpenLaser
+Pick a corner to push the piece against your stops, or the middle.	Выберите угол, чтобы упереть заготовку в упоры, или центр.
+Pins already in use ({})	Уже занятые пины ({})
+Position the material	Разместить материал
+Position the material…	Разместить материал…
+Preview toolpath (P)	Предпросмотр траектории (P)
+Printer macros ({})	Макросы принтера ({})
+Probe calibrated: offset {} mm (triggered at Z {}).	Датчик откалиброван: смещение {} мм (сработал на Z {}).
+Probe offset	Смещение датчика
+Probe on the laser head (BLTouch)	Датчик на лазерной голове (BLTouch)
+Probe the material and focus	Коснуться материала и сфокусировать
+Probing the bed…	Касание стола…
+Put on the bed	Поставить на стол
+Put the job's {} here	Поставить сюда: {} работы
+Put the {} × {} mm piece with its bottom-left corner at:	Положите заготовку {} × {} мм левым нижним углом в точку:
+Quick: put the job at the bed's…	Быстро: поставить работу в…
+Recommended piece	Рекомендуемая заготовка
+Reinstall the Klipper config after turning this on: it adds the probe macros.	После включения переустановите конфиг Klipper: он добавит макросы датчика.
+Releases	Выпуски
+Report a problem	Сообщить о проблеме
+Report a problem or suggest an idea	Сообщить о проблеме или предложить идею
+Right in the middle of the bed	Точно в центре стола
+Rotate left	Повернуть влево
+Rotate right	Повернуть вправо
+Rough time per pass at 1500 mm/min: {}	Примерное время прохода при 1500 мм/мин: {}
+Run "{}"?	Запустить «{}»?
+Running · {}%	Выполняется · {}%
+Runs the laser around the piece's edge, beam off or at pointer power.	Проводит лазер по краю заготовки, с выключенным лучом или на мощности указателя.
+Save file instead…	Сохранить файл вместо этого…
+Selection	Выделение
+Selection · {}	Выделение · {}
+Send the laser to each corner and check it sits just inside the piece.	Подведите лазер к каждому углу и проверьте, что он чуть внутри заготовки.
+Set the focus height first. With nothing on the bed, the probe touches it where the laser is, and the offset is worked out.	Сначала задайте высоту фокуса. Стол должен быть пуст: датчик коснётся его под лазером, и смещение будет рассчитано.
+Show the whole bed, centred	Показать весь стол по центру
+Show the whole design	Показать весь макет
+Silkscreen (optional)	Шелкография (необязательно)
+Silkscreen: engraved on its own layer after etching	Шелкография: гравируется своим слоем после травления
+Smallest margin to the edge: {} mm.	Наименьший отступ до края: {} мм.
+Smallest piece that works	Минимальная подходящая заготовка
+Source code	Исходный код
+State: {}	Состояние: {}
+Step by step…	Пошагово…
+Step {} of {}	Шаг {} из {}
+Swap width and height	Поменять ширину и высоту
+The design is empty.	Макет пуст.
+The frame should stay inside the piece on every side.	Обводка должна оставаться внутри заготовки со всех сторон.
+The job measures {} × {} mm.	Размер работы {} × {} мм.
+The job's {} goes at:	{} работы ставится в:
+The piece is centred on the job as it sits on the canvas.	Заготовка центрируется по работе там, где она стоит в макете.
+The piece is too small this way round, but it fits turned 90°: turn the design or the piece.	В таком положении заготовка мала, но подходит, если повернуть на 90°: поверните макет или заготовку.
+The piece is too small: {} mm short in width, {} mm in height.	Заготовка мала: не хватает {} мм по ширине и {} мм по высоте.
+Then go to Run: the checklist there covers the rest.	Затем перейдите к запуску: остальное — в чек-листе там.
+Thickness sets the focus height for this job.	По толщине задаётся высота фокуса для этой работы.
+Tick each corner once the laser is over it.	Отметьте каждый угол, когда лазер окажется над ним.
+Touch the material with the probe at the start of each job and focus on it	Касаться материала датчиком в начале каждой работы и фокусироваться по нему
+Touches the piece with the probe and sets the focus from what it finds.	Касается заготовки датчиком и выставляет фокус по результату.
+Trace the whole outline	Обвести весь контур
+Ungroup	Разгруппировать
+Untick to change width and height separately (stretch)	Снимите, чтобы менять ширину и высоту по отдельности (растяжение)
+Untitled	Без названия
+Use a flat piece: warped material goes out of focus.	Берите ровную заготовку: на покоробленном материале теряется фокус.
+Use the laser's position	Взять положение лазера
+Use the recommended size	Взять рекомендуемый размер
+Version {}	Версия {}
+Visible pointer ({} % power)	Видимый указатель ({} % мощности)
+Wait for the job to finish before moving the laser.	Дождитесь окончания работы, прежде чем двигать лазер.
+Where should the piece go?	Куда положить заготовку?
+Where the job is now	Там, где сейчас работа
+Whole bed	Весь стол
+Width (X)	Ширина (X)
+Works with warped or unmeasured material: no thickness needed. Needs a [bltouch] or [probe] section in printer.cfg.	Подходит для покоробленного или неизмеренного материала: толщина не нужна. Нужна секция [bltouch] или [probe] в printer.cfg.
+Zoom in	Приблизить
+Zoom out	Отдалить
+Zoom to fit (F)	Вписать в окно (F)
+Zoom to the selected shapes	Приблизить к выделенным фигурам
+[fan_generic]	[fan_generic]
+[output_pin]	[output_pin]
+copper (orange) · laser outline (yellow)	медь (оранжевый) · контур лазера (жёлтый)
+copper (orange) · laser outline (yellow) · silkscreen (white)	медь (оранжевый) · контур лазера (жёлтый) · шелкография (белый)
+e.g. board-F_Silkscreen.gbr: labels and part outlines, engraved on their own layer	например, board-F_Silkscreen.gbr: надписи и контуры деталей, гравируются отдельным слоем
+front	перед
+none	нет
+not calibrated	не откалиброван
+the selection	выделение
+the whole design	весь макет
+{} of {}	{} из {}
+Material size	Размер материала
+Your piece	Ваша заготовка
+Place it	Положить
+Check the corners	Проверить углы
+Focus and hold-down	Фокус и крепление
+Frame and go	Обводка и запуск
+Bottom-left	Левый нижний
+Bottom-right	Правый нижний
+Top-right	Правый верхний
+Top-left	Левый верхний
+Select and move (V)	Выделить и двигать (V)
+Rectangle (R)	Прямоугольник (R)
+Ellipse (E)	Эллипс (E)
+Text (T): click where the text starts	Текст (T): щёлкните там, где начинается текст
+Wear safety glasses rated for your laser	Наденьте защитные очки, подходящие для вашего лазера
+Turn on ventilation or air assist	Включите вентиляцию или обдув
+Stay with the machine the whole time	Не отходите от станка всё время работы
+Safety glasses on, rated for this laser	Защитные очки надеты, подходят для этого лазера
+Exhaust or ventilation running	Вытяжка или вентиляция работает
+Material flat, secured and in focus	Материал ровный, закреплён и в фокусе
+Fire extinguisher at hand; I'll stay with the machine	Огнетушитель под рукой; я останусь у станка
+Other tools parked and hotends cooling	Остальные инструменты припаркованы, хотэнды остывают

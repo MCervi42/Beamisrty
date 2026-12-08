@@ -11,7 +11,7 @@ use openlaser_core::{LayerMode, PALETTE};
 use openlaser_pcb::{PcbFiles, PcbResult, PcbSettings, Process};
 
 use crate::app::App;
-use crate::i18n::tr;
+use crate::i18n::{tf, tr};
 use crate::theme;
 
 /// Copper colour for the preview.
@@ -21,6 +21,7 @@ pub struct PcbDialog {
     pub copper: Option<PathBuf>,
     pub outline: Option<PathBuf>,
     pub drills: Option<PathBuf>,
+    pub silkscreen: Option<PathBuf>,
     pub settings: PcbSettings,
     pub bottom: bool,
     pub edge_pass: bool,
@@ -36,6 +37,7 @@ impl Default for PcbDialog {
             copper: None,
             outline: None,
             drills: None,
+            silkscreen: None,
             settings: PcbSettings::default(),
             bottom: false,
             edge_pass: true,
@@ -96,21 +98,33 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                     if let Some(r) = &d.result {
                         let iso_time =
                             r.ablate_area_mm2 / (d.settings.spot_mm * 0.85) / 1500.0 * 60.0;
-                        ui.label(format!(
-                            "Board {:.1} × {:.1} mm · laser area {:.0} mm² · {} drill marks",
-                            r.board.width(),
-                            r.board.height(),
-                            r.ablate_area_mm2,
-                            if d.settings.drill_marks {
-                                r.drill_count
-                            } else {
-                                0
-                            },
+                        ui.label(tf(
+                            "Board {} × {} mm · laser area {} mm² · {} drill marks",
+                            &[
+                                &format!("{:.1}", r.board.width()),
+                                &format!("{:.1}", r.board.height()),
+                                &format!("{:.0}", r.ablate_area_mm2),
+                                &if d.settings.drill_marks {
+                                    r.drill_count
+                                } else {
+                                    0
+                                }
+                                .to_string(),
+                            ],
                         ));
+                        if !r.silk.is_empty() {
+                            ui.label(
+                                RichText::new(tr(
+                                    "Silkscreen: engraved on its own layer after etching",
+                                ))
+                                .color(theme::muted())
+                                .size(12.0),
+                            );
+                        }
                         ui.label(
-                            RichText::new(format!(
+                            RichText::new(tf(
                                 "Rough time per pass at 1500 mm/min: {}",
-                                crate::panels::format_duration(iso_time)
+                                &[&crate::panels::format_duration(iso_time)],
                             ))
                             .color(theme::muted())
                             .size(12.0),
@@ -138,7 +152,7 @@ fn form(d: &mut PcbDialog, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 let l = ui.label(RichText::new(label).strong());
                 if ui
-                    .button("Choose…")
+                    .button(tr("Choose…"))
                     .labelled_by(l.id)
                     .on_hover_text(hint)
                     .clicked()
@@ -175,6 +189,13 @@ fn form(d: &mut PcbDialog, ui: &mut Ui) {
         &["drl", "xln", "txt", "exc"],
         "e.g. board.drl",
     );
+    row(
+        ui,
+        tr("Silkscreen (optional)"),
+        &mut d.silkscreen,
+        &["gbr", "gto", "gbo", "ger"],
+        tr("e.g. board-F_Silkscreen.gbr: labels and part outlines, engraved on their own layer"),
+    );
 
     ui.add_space(8.0);
     theme::section_label(ui, tr("Process"));
@@ -205,11 +226,11 @@ fn form(d: &mut PcbDialog, ui: &mut Ui) {
     });
     ui.checkbox(
         &mut d.edge_pass,
-        "Extra pass along the edges (crisper traces)",
+        tr("Extra pass along the edges (crisper traces)"),
     );
     ui.checkbox(
         &mut d.copper_reference,
-        "Add copper outline as a reference layer (not cut)",
+        tr("Add copper outline as a reference layer (not cut)"),
     );
     ui.add_space(8.0);
     let ready = d.copper.is_some() && d.task.is_none();
@@ -250,9 +271,10 @@ fn start(d: &mut PcbDialog, ctx: egui::Context) {
     };
     let files = (|| -> Result<PcbFiles, String> {
         Ok(PcbFiles {
-            copper: read(&d.copper)?.ok_or("choose the copper layer")?,
+            copper: read(&d.copper)?.ok_or(tr("Choose the copper layer"))?,
             outline: read(&d.outline)?,
             drills: read(&d.drills)?,
+            silkscreen: read(&d.silkscreen)?,
         })
     })();
     let files = match files {
@@ -315,6 +337,7 @@ fn preview(d: &PcbDialog, ui: &mut Ui) {
     };
     draw(&r.copper, COPPER, 1.2);
     draw(&r.ablate, Color32::from_rgb(0xff, 0xd8, 0x4d), 0.8);
+    draw(&r.silk, Color32::from_white_alpha(230), 0.8);
     let br = egui::Rect::from_two_pos(
         to(r.board.origin()),
         to(kurbo::Point::new(r.board.x1, r.board.y1)),
@@ -328,7 +351,11 @@ fn preview(d: &PcbDialog, ui: &mut Ui) {
     p.text(
         rect.left_bottom() + vec2(8.0, -8.0),
         egui::Align2::LEFT_BOTTOM,
-        "copper (orange) · laser outline (yellow)",
+        if d.result.as_ref().is_some_and(|r| !r.silk.is_empty()) {
+            tr("copper (orange) · laser outline (yellow) · silkscreen (white)")
+        } else {
+            tr("copper (orange) · laser outline (yellow)")
+        },
         egui::FontId::proportional(11.0),
         Color32::from_white_alpha(200),
     );
@@ -343,6 +370,7 @@ fn add_to_design(app: &mut App) {
     let (edge_pass, reference) = (d.edge_pass, d.copper_reference);
     let ablate = r.ablate.clone();
     let copper = r.copper.clone();
+    let silk = r.silk.clone();
     let board = r.board;
     app.checkpoint();
 
@@ -410,6 +438,19 @@ fn add_to_design(app: &mut App) {
             &copper,
         );
     }
+    if !silk.is_empty() {
+        add_layer(
+            app,
+            PALETTE[6],
+            "PCB silkscreen",
+            LayerMode::Fill,
+            openlaser_core::Operation::Engrave,
+            true,
+            &silk,
+        );
+    }
+    // One group: the board's layers move together.
+    app.doc.group(&new_ids);
     app.selection = new_ids;
     app.touched();
     app.canvas.fit_requested = true;

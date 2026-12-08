@@ -121,7 +121,7 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                             });
                             ui.label(
                                 RichText::new(format!(
-                                    "{} · {:.0} × {:.0} mm · {:.0} W laser",
+                                    "{} · {:.0} × {:.0} mm · {:.0} W",
                                     p.firmware.label(),
                                     p.bed_width_mm,
                                     p.bed_height_mm,

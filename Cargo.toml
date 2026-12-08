@@ -3,10 +3,11 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.8"
+authors = ["MCervi42"]
 edition = "2021"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/YOUR-USER/openlaser"
+repository = "https://github.com/MCervi42/OpenLaser"
 rust-version = "1.88"
 
 [workspace.dependencies]

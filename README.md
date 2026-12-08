@@ -9,6 +9,10 @@ lasers are supported too, over USB.
 Free and open source, written in Rust, licensed GPL-3.0-or-later. It will
 always be free.
 
+Developed by [MCervi42](https://github.com/MCervi42) ·
+[Releases](https://github.com/MCervi42/OpenLaser/releases) ·
+[Report a problem or suggest an idea](https://github.com/MCervi42/OpenLaser/issues)
+
 ![OpenLaser boot screen](docs/screens/0b-splash-ready.png)
 
 ![OpenLaser prepare step](docs/screenshot.png)
@@ -58,6 +62,23 @@ More screens in [`docs/screens/`](docs/screens/).
   frame the box or the real outline (optionally with a low-power pointer),
   mark the material and check the job fits. GRBL machines without homing:
   "Moved by hand: start here".
+- **One-click placement:** buttons at the bottom of the canvas show the
+  whole bed, the design or the selection and zoom in and out; a small grid
+  puts the selection (or the whole design) in the middle or any corner of
+  the bed, no numbers needed. Prepare has "Middle of the bed" and "Middle
+  of the material" too.
+- **Step-by-step material positioning** (Prepare › Step by step, or Tools):
+  the smallest piece the job needs and a recommended size with a margin;
+  the size of the piece you actually have (it warns if it's too small, or
+  would fit turned 90°); where it goes, with exact coordinates for its
+  corner and a button that moves the laser there; checking all four corners
+  or tracing the outline; focus and hold-down; and a last frame of the job.
+  A mini map shows the bed, the piece and the job, and the canvas follows.
+- **Groups:** group shapes (⌘G) so they select and move as one; PCBs, test
+  grids and everything from the Make menu come in grouped. Ungroup with ⇧⌘G.
+- **Free or proportional scaling:** "Keep proportions" in the selection
+  panel; untick it to set width and height separately. Shift swaps the mode
+  while dragging a corner.
 - **Design tools:** edit points (node tool: drag points and curve handles,
   double-click to add, delete, straighten, curve, break and close paths),
   weld / subtract / intersect / exclude, offset (round, sharp or cut-off
@@ -100,7 +121,8 @@ More screens in [`docs/screens/`](docs/screens/).
   fill interval, output on/off and run order.
 - **Prepare:** status lights (LINK, HOMED, BOUNDS, OUTPUT, FRAMED, CHECK),
   jog and home, automatic focus on Klipper, frame, and a pre-start checklist
-  that unlocks Start.
+  that unlocks Start. Edit the checklist in Settings › Jobs and safety: change,
+  reorder, add or remove items.
 - **Run:** progress, elapsed and remaining time, pause/resume that keeps the
   laser off while paused, and a big Stop button. Esc also stops.
 - **Machines:** GRBL over USB and Klipper through Moonraker. Save several
@@ -116,6 +138,12 @@ More screens in [`docs/screens/`](docs/screens/).
   ladder, coarse then fine, saved with one click; or, for lasers without a Z
   axis, the slope test: prop a strip on a block, burn one line, read where
   it's thinnest, and OpenLaser works out the focus distance.
+- **BLTouch (or any Klipper probe) on the laser head:** at the start of each
+  job the probe touches the material at the job's centre and Z focuses from
+  there, so warped or unmeasured material still comes out sharp. Calibrate
+  once by probing the bare bed (Settings › Machine); "Probe the material and
+  focus" is also in the positioning guide. Printer replies now show in the
+  console.
 - **Macro builder:** macros made of cards that read like sentences (Home,
   Move to, Park, Go to focus, Set a fan to 60 %, Wait, Wait for
   temperature, Show a message, Pause, Repeat, run a printer macro…), picked
@@ -124,7 +152,9 @@ More screens in [`docs/screens/`](docs/screens/).
   a Klipper `[gcode_macro]`. Typed G-code macros with variables still work.
 - **PCB mode:** Gerber copper, outline and Excellon drills to laser layers for
   paint-resist removal: isolation band or full clear, dot-size allowance,
-  bottom-side mirroring, drill pilot marks. Try `examples/pcb/`.
+  bottom-side mirroring, drill pilot marks, and a **silkscreen** Gerber
+  engraved on its own layer (labels and part outlines). The board comes in as
+  one group. Try `examples/pcb/`.
 - **Tools menu:** material test grid (speed × power, each square on its own
   layer, labelled), PCB dot-size test, focus calibration, and a raster speed
   test to see how fast your machine (or Klipper) can stream.
@@ -160,7 +190,6 @@ More screens in [`docs/screens/`](docs/screens/).
 - **Live status:** pills over the canvas for LASER ON (with progress),
   PAUSED, NOT HOMED, NOT CONNECTED, machine errors and the head mode; the
   laser head glows while it fires, and the preview follows the real job.
-- **G-code export** and `.olp` project files.
 
 ## Download
 
@@ -228,19 +257,21 @@ cargo run -p openlaser-cli -- focus-test -o focus.gcode --focus-z 20
 
 | Keys | Action |
 | --- | --- |
-| V / R / E | Select / Rectangle / Ellipse tool |
+| V / R / E / T / N | Select / Rectangle / Ellipse / Text / Edit points tool |
 | P | Toggle toolpath preview |
 | F | Zoom to fit |
 | Arrows (Shift for 10 mm) | Nudge the selection 1 mm |
 | ⌘Z / ⇧⌘Z | Undo / redo |
 | ⌘D | Duplicate |
+| ⌘G / ⇧⌘G | Group / ungroup |
 | Delete | Delete the selection |
 | ⌘I / ⌘E | Import (SVG, DXF, image) / export G-code |
 | ⌘O / ⌘S | Open / save project |
 
 Mouse: wheel zooms, trackpad scrolls pan, pinch zooms, middle or right drag
 pans (or hold Space and drag). Drag right to select shapes fully inside the
-box; drag left to select anything it touches. Drag a corner handle to scale.
+box; drag left to select anything it touches. Drag a corner handle to scale
+(Shift switches between keeping proportions and free scaling).
 
 ## Machine setup
 

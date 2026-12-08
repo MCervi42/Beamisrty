@@ -8,7 +8,7 @@ use openlaser_core::placement::{Anchor, NamedPoint, PlaceMode};
 use openlaser_core::Firmware;
 
 use crate::app::App;
-use crate::i18n::tr;
+use crate::i18n::{tf, tr};
 use crate::theme;
 
 /// A 3 × 3 grid of dots on a small box. Returns the dot clicked, if any.
@@ -84,7 +84,18 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
     let saved = app.settings.profile().saved_points.clone();
     theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new(tr("Where does the job go?")).strong());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("Where does the job go?")).strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .button(tr("Step by step…"))
+                    .on_hover_text(tr("A guide: what size of material to use, where to put it, and checking it under the laser."))
+                    .clicked()
+                {
+                    crate::position_guide::open(app);
+                }
+            });
+        });
         let pl = &mut app.settings.placement;
         ui.horizontal(|ui| {
             ui.selectable_value(&mut pl.mode, PlaceMode::Bed, tr("As on the bed"))
@@ -98,6 +109,47 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
                 pl.point = laser.map(|p| [p.x, p.y]);
             }
         });
+        // One click: the job in the middle or a corner of the bed (or the
+        // marked material), no numbers needed.
+        let job = app.doc.output_bounds();
+        let bed = {
+            let p = app.settings.profile();
+            kurbo::Rect::new(0.0, 0.0, p.bed_width_mm, p.bed_height_mm)
+        };
+        let material = app.material_rect();
+        let pl = &mut app.settings.placement;
+        if let Some(j) = job {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let quick = anchor_grid(ui, "quick-place", None, true);
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(tr("Quick: put the job at the bed's…")).size(12.0).color(theme::muted()));
+                    let mut centre_of = None;
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.add(theme::primary_button(tr("Middle of the bed"))).clicked() {
+                            centre_of = Some(bed);
+                        }
+                        if let Some(m) = material {
+                            if ui.button(tr("Middle of the material")).clicked() {
+                                centre_of = Some(m);
+                            }
+                        }
+                    });
+                    if let Some(area) = centre_of {
+                        pl.mode = PlaceMode::AtPoint;
+                        pl.anchor = Anchor::Center;
+                        pl.point = Some([area.center().x, area.center().y]);
+                    }
+                    if let Some(a) = quick {
+                        let spot = crate::quickbar::spot_on_bed(bed, a, j.size());
+                        let p = a.point(spot);
+                        pl.mode = PlaceMode::AtPoint;
+                        pl.anchor = a;
+                        pl.point = Some([p.x, p.y]);
+                    }
+                });
+            });
+        }
         if pl.mode == PlaceMode::AtPoint {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -106,7 +158,7 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
                 }
                 ui.vertical(|ui| {
                     ui.label(
-                        RichText::new(format!("The job's {} goes at:", pl.anchor.label()))
+                        RichText::new(tf("The job's {} goes at:", &[&tr(pl.anchor.label())]))
                             .color(theme::muted())
                             .size(12.0),
                     );
@@ -182,7 +234,7 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
                         app.move_to(Point::new(xy[0], xy[1]));
                     }
                     if let Some(p) = laser {
-                        ui.label(RichText::new(format!("Laser now: {}", fmt_point(p))).monospace().size(11.5).color(theme::muted()));
+                        ui.label(RichText::new(tf("Laser now: {}", &[&fmt_point(p)])).monospace().size(11.5).color(theme::muted()));
                     }
                 });
             });
@@ -194,7 +246,7 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
             if grbl {
                 ui.horizontal_wrapped(|ui| {
                     if ui
-                        .button("Moved by hand: start here")
+                        .button(tr("Moved by hand: start here"))
                         .on_hover_text(
                             tr("For machines without homing: push the head to where the job should start, \
                              then press this. The laser's spot becomes X0 Y0 (G92) and the job's \
@@ -279,7 +331,7 @@ pub fn frame_card(app: &mut App, ui: &mut Ui) {
         if pointer > 0.0 {
             ui.checkbox(
                 &mut app.frame_pointer,
-                format!("Visible pointer ({pointer:.1} % power)"),
+                tf("Visible pointer ({} % power)", &[&format!("{pointer:.1}")]),
             )
             .on_hover_text(tr("The laser stays on at very low power so you can see the path. It may mark light materials."));
         } else {
@@ -462,7 +514,7 @@ pub fn canvas_menu(app: &mut App, ui: &mut Ui, at: Point) {
     }
     let anchor = app.settings.placement.anchor;
     if ui
-        .button(format!("Put the job's {} here", anchor.label()))
+        .button(tf("Put the job's {} here", &[&tr(anchor.label())]))
         .clicked()
     {
         app.settings.placement.mode = PlaceMode::AtPoint;
