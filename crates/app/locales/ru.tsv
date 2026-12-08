@@ -1416,3 +1416,47 @@ ready	готов
 the middle of the bed	центр стола
 unknown	неизвестно
 {} is ready.	{} готов.
+Repair config files	Исправить файлы конфигурации
+Checking the config files…	Проверка файлов конфигурации…
+The config files are fine: nothing to repair.	Файлы конфигурации в порядке: исправлять нечего.
+Repaired {} (backed up first) and restarted Klipper.	Исправлено: {} (сначала сделана копия), Klipper перезапущен.
+Could not repair: {}	Не удалось исправить: {}
+Repaired {} (backed up first): an older version had hidden its SAVE_CONFIG values. Klipper was restarted.	Исправлено: {} (сначала сделана копия): старая версия скрыла значения SAVE_CONFIG. Klipper перезапущен.
+If Klipper stopped with "Option 'z_offset' in section 'probe' must be specified" (or lost other saved values) in laser mode: files switched by an older OpenLaser hid the whole SAVE_CONFIG block. This fixes them without changing the mode, backs them up, and restarts Klipper.	Если Klipper остановился с ошибкой "Option 'z_offset' in section 'probe' must be specified" (или потерял другие сохранённые значения) в режиме лазера: файлы, переключённые старой версией OpenLaser, скрыли весь блок SAVE_CONFIG. Эта кнопка исправит их, не меняя режим, сделает копии и перезапустит Klipper.
+Folding boxes (cardboard)	Складные коробки (картон)
+Boxes cut from one piece of card or cardboard and folded: cut lines and fold lines on their own layers. Sizes are inside sizes. Use the Score settings for folds, or perforated folds for thick corrugated board.	Коробки из одного листа картона, которые потом складываются: линии реза и сгиба на отдельных слоях. Размеры внутренние. Для сгибов используйте настройки «Биговка» или перфорацию для толстого гофрокартона.
+Length (inside)	Длина (внутри)
+Width (inside)	Ширина (внутри)
+Height (inside)	Высота (внутри)
+Board thickness	Толщина картона
+Glue flap	Клеевой клапан
+Top	Верх
+Flaps on top (untick for an open box)	Клапаны сверху (снимите для открытой коробки)
+Tuck flap	Язычок крышки
+Lids	Крышки
+Back on top, front at the bottom	Сверху сзади, снизу спереди
+Both on the back	Обе сзади
+Front	Перед
+Finger notch to open it	Выемка для пальца, чтобы открыть
+A matching lid that slides over	Подходящая крышка, надевается сверху
+Lid height	Высота крышки
+Window	Окно
+in the front panel	в передней стенке
+border	поле
+Folds	Сгибы
+Scored line	Биговка
+A line at low power (the material's Score settings): card and boxboard.	Линия на малой мощности (настройки «Биговка» материала): для картона и коробочного картона.
+Perforated	Перфорация
+Short cuts with gaps: folds easily in thick corrugated board.	Короткие резы с промежутками: легко сгибается толстый гофрокартон.
+Cut / gap	Рез / промежуток
+Flat size	Размер развёртки
+Shipping box (flaps)	Транспортная коробка (клапаны)
+Tuck-end box	Коробка с язычками
+Mailer box (no glue)	Коробка-самосборка (без клея)
+Tray	Лоток
+Sleeve	Обечайка
+Four sides glued with the side flap; the flaps close the top and bottom, taped shut. Untick the top flaps for an open box.	Четыре стенки склеиваются боковым клапаном; клапаны закрывают верх и низ и заклеиваются скотчем. Снимите верхние клапаны для открытой коробки.
+Like most retail packaging: glued once at the side, the lids tuck in top and bottom with dust flaps behind them.	Как большинство магазинных упаковок: склеивается один раз сбоку, крышки сверху и снизу заправляются язычками, за ними пылезащитные клапаны.
+No glue or tape: the side walls fold over twice and lock with tabs into the base; the lid tucks in at the front.	Без клея и скотча: боковые стенки складываются вдвое и фиксируются выступами в дне; крышка заправляется спереди.
+An open tray: the corner tabs are glued inside the short walls. Add a matching lid that slides over it.	Открытый лоток: угловые ушки приклеиваются внутри коротких стенок. Можно добавить крышку, надеваемую сверху.
+A tube open at both ends, glued with the side flap: a band around another box, a slip cover.	Трубка, открытая с обоих концов, склеивается боковым клапаном: бандероль вокруг другой коробки, футляр.

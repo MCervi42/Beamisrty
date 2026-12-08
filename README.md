@@ -98,7 +98,11 @@ More screens in [`docs/screens/`](docs/screens/).
   drawer with handle slot, cubby/shelf with shelves and uprights, tray with
   slotted dividers, dividers only for a drawer you have, and a grid of bins
   that fill a drawer), all finger-jointed with inside or outside sizes and
-  kerf; layered **foam inserts** for cases (pockets by size or from traced
+  kerf; **folding cardboard boxes** cut from one piece (shipping box with
+  flaps or an open top, tuck-end box with an optional window and finger notch,
+  a mailer box that locks without glue, a tray with a matching lid, a sleeve),
+  sized from the inside with the board thickness taken in, folds scored or
+  perforated for corrugated board; layered **foam inserts** for cases (pockets by size or from traced
   shapes, each as deep as you set, cut sheet by sheet, with finger
   cut-outs); involute gears, living hinges, rounded rectangles, polygons and stars, QR
   codes, Code 128 barcodes, serial-numbered labels; and test pieces: kerf
@@ -239,6 +243,13 @@ pre-releases.
 - **"Option 'serial' in section 'mcu' must be specified"**: `printer.cfg` lost
   its `[mcu]` section, usually because it was replaced by another file.
   `openlaser.cfg` only *adds* the laser; never use it instead of `printer.cfg`.
+- **"Option 'z_offset' in section 'probe' must be specified"** (printer
+  halted, or other saved values like PID or bed mesh gone): files switched to
+  laser mode by OpenLaser before 0.2.2 hid the whole `SAVE_CONFIG` block from
+  Klipper. Press **Repair config files** on the Device page (Head card), or
+  run the setup assistant and choose to add the printer as it is: both fix the
+  files without changing the mode, back them up first and restart Klipper.
+  Switching modes once with 0.2.2 fixes them too.
 - **Restoring**: OpenLaser backs up every config file before changing it
   (`<file>.openlaser-backup-<time>`). The setup assistant (when Klipper can't
   load its config) and the Device page list these backups: Restore puts all
@@ -285,6 +296,10 @@ cargo run -p openlaser-cli -- focus-test -o focus.gcode --focus-z 20
 | Delete | Delete the selection |
 | ⌘I / ⌘E | Import (SVG, DXF, image) / export G-code |
 | ⌘O / ⌘S | Open / save project |
+
+In text fields the usual ⌘C / ⌘X / ⌘V / ⌘A / ⌘Z work with the system
+clipboard (Ctrl on Windows and Linux); the single-key tools above are off
+while you type.
 
 Mouse: wheel zooms, trackpad scrolls pan, pinch zooms, middle or right drag
 pans (or hold Space and drag). Drag right to select shapes fully inside the

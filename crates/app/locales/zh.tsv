@@ -1416,3 +1416,47 @@ ready	就绪
 the middle of the bed	工作台中央
 unknown	未知
 {} is ready.	{} 已就绪。
+Repair config files	修复配置文件
+Checking the config files…	正在检查配置文件…
+The config files are fine: nothing to repair.	配置文件正常：无需修复。
+Repaired {} (backed up first) and restarted Klipper.	已修复 {}（已先备份），并重启了 Klipper。
+Could not repair: {}	无法修复：{}
+Repaired {} (backed up first): an older version had hidden its SAVE_CONFIG values. Klipper was restarted.	已修复 {}（已先备份）：旧版本隐藏了其中的 SAVE_CONFIG 值。Klipper 已重启。
+If Klipper stopped with "Option 'z_offset' in section 'probe' must be specified" (or lost other saved values) in laser mode: files switched by an older OpenLaser hid the whole SAVE_CONFIG block. This fixes them without changing the mode, backs them up, and restarts Klipper.	如果 Klipper 在激光模式下因 "Option 'z_offset' in section 'probe' must be specified" 停止（或丢失了其他已保存的值）：旧版 OpenLaser 切换过的文件隐藏了整个 SAVE_CONFIG 块。此按钮会在不改变模式的情况下修复它们、先做备份，并重启 Klipper。
+Folding boxes (cardboard)	折叠纸盒（纸板）
+Boxes cut from one piece of card or cardboard and folded: cut lines and fold lines on their own layers. Sizes are inside sizes. Use the Score settings for folds, or perforated folds for thick corrugated board.	由一整张卡纸或纸板切割后折叠成的盒子：切割线和折线分别在各自的图层上。尺寸为内部尺寸。折线使用“压痕”设置，厚瓦楞纸板可用打孔折线。
+Length (inside)	长度（内部）
+Width (inside)	宽度（内部）
+Height (inside)	高度（内部）
+Board thickness	板材厚度
+Glue flap	粘合边
+Top	顶部
+Flaps on top (untick for an open box)	顶部有盖片（取消勾选为开口盒）
+Tuck flap	插舌
+Lids	盖子
+Back on top, front at the bottom	顶盖在后，底盖在前
+Both on the back	都在后面
+Front	正面
+Finger notch to open it	开启用指槽
+A matching lid that slides over	配套的套盖
+Lid height	盖子高度
+Window	开窗
+in the front panel	在正面板上
+border	边距
+Folds	折线
+Scored line	压痕线
+A line at low power (the material's Score settings): card and boxboard.	低功率线条（材料的“压痕”设置）：适用于卡纸和纸板。
+Perforated	打孔
+Short cuts with gaps: folds easily in thick corrugated board.	带间隔的短切口：厚瓦楞纸板也容易折叠。
+Cut / gap	切 / 间隔
+Flat size	展开尺寸
+Shipping box (flaps)	运输箱（盖片）
+Tuck-end box	插舌盒
+Mailer box (no glue)	飞机盒（免胶）
+Tray	托盘
+Sleeve	套筒
+Four sides glued with the side flap; the flaps close the top and bottom, taped shut. Untick the top flaps for an open box.	四个侧面用侧边粘合；盖片封住顶部和底部，用胶带封好。取消顶部盖片即为开口盒。
+Like most retail packaging: glued once at the side, the lids tuck in top and bottom with dust flaps behind them.	和大多数零售包装一样：侧面粘合一次，上下盖插入，后面有防尘翼。
+No glue or tape: the side walls fold over twice and lock with tabs into the base; the lid tucks in at the front.	无需胶水或胶带：侧壁对折两次，用卡舌锁进底部；盖子在前面插入。
+An open tray: the corner tabs are glued inside the short walls. Add a matching lid that slides over it.	开口托盘：角片粘在短边内侧。可添加一个套在上面的配套盖子。
+A tube open at both ends, glued with the side flap: a band around another box, a slip cover.	两端开口的套筒，用侧边粘合：可作另一个盒子的腰封或外套。

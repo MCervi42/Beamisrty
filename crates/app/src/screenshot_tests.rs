@@ -349,6 +349,13 @@ fn stress() {
                 3.0,
             ));
         }),
+        ("make-carton", |app| {
+            let mut d = crate::make_ui::MakeDialog::new(crate::make_ui::Kind::Carton, 0.5);
+            d.carton.style = openlaser_core::carton::CartonStyle::TuckEnd;
+            d.carton.window = true;
+            d.carton.fold = openlaser_core::carton::FoldStyle::Perforated;
+            app.make = Some(d);
+        }),
         ("make-foam", |app| {
             app.make = Some(crate::make_ui::MakeDialog::new(
                 crate::make_ui::Kind::Foam,
@@ -786,6 +793,22 @@ fn screenshots() {
         w.step = Step::Laser;
         app.wizard = Some(w);
     });
+    for (i, style) in openlaser_core::carton::CartonStyle::ALL
+        .into_iter()
+        .enumerate()
+    {
+        shoot(
+            &format!("39{}-folding-box", (b'a' + i as u8) as char),
+            |app| {
+                app.phase = Phase::Design;
+                let mut d = crate::make_ui::MakeDialog::new(crate::make_ui::Kind::Carton, 0.5);
+                d.carton.style = style;
+                d.carton.window = style == openlaser_core::carton::CartonStyle::TuckEnd;
+                d.carton.lid = true;
+                app.make = Some(d);
+            },
+        );
+    }
     shoot("4-prepare", |app| {
         app.selection.clear();
         app.phase = Phase::Prepare;

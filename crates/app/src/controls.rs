@@ -416,6 +416,25 @@ pub fn head_card(app: &mut App, ui: &mut Ui) {
             return;
         }
         let can = connected && !app.job_running;
+        // Works with Klipper stopped, too: Moonraker still answers.
+        let repairing = app.repair_task.is_some();
+        ui.horizontal_wrapped(|ui| {
+            if repairing {
+                ui.spinner();
+            }
+            if ui
+                .add_enabled(!app.job_running && !repairing, egui::Button::new(tr("Repair config files")).small())
+                .on_hover_text(tr(
+                    "If Klipper stopped with \"Option 'z_offset' in section 'probe' must be specified\" (or \
+                     lost other saved values) in laser mode: files switched by an older OpenLaser hid the \
+                     whole SAVE_CONFIG block. This fixes them without changing the mode, backs them up, \
+                     and restarts Klipper.",
+                ))
+                .clicked()
+            {
+                app.repair_head();
+            }
+        });
         if laser {
             ui.label(
                 RichText::new(tr("Put the print head back on first, then switch.")).color(theme::muted()).size(12.0),
@@ -460,7 +479,11 @@ pub fn head_confirm_dialog(app: &mut App, ctx: &egui::Context) {
         ui.set_width(460.0);
         ui.heading(if to_laser { tr("Switch to laser mode?") } else { tr("Switch to printer mode?") });
         ui.add_space(6.0);
-        let list = sections.iter().map(|s| format!("[{s}]")).collect::<Vec<_>>().join(", ");
+        let list = sections
+            .iter()
+            .map(|s| openlaser_klipper::shared::describe_off(s))
+            .collect::<Vec<_>>()
+            .join(", ");
         ui.label(if to_laser {
             crate::i18n::tf("These sections are turned off: {}. Klipper restarts.", &[&list])
         } else {

@@ -309,6 +309,8 @@ pub struct App {
     /// Macros reported by the printer (Klipper).
     pub printer_macros: Vec<String>,
     /// A swappable-head mode switch in progress.
+    /// Repairing the config files of a swappable head.
+    pub repair_task: Option<std::sync::mpsc::Receiver<Result<Vec<String>, String>>>,
     pub head_task:
         Option<std::sync::mpsc::Receiver<Result<openlaser_drivers::setup::ModeSwitch, String>>>,
     /// Asking to confirm a switch: Some(true) = to laser mode.
@@ -432,6 +434,7 @@ impl App {
             tools: None,
             printer_macros: Vec::new(),
             head_task: None,
+            repair_task: None,
             head_confirm: None,
             updater: crate::update::Updater::default(),
             backups: Default::default(),
@@ -1429,11 +1432,15 @@ impl App {
         let cmd = |k| KeyboardShortcut::new(Modifiers::COMMAND, k);
         let cmd_shift = |k| KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, k);
         let pressed = |s: KeyboardShortcut| ctx.input_mut(|i| i.consume_shortcut(&s));
+        // While typing, select all, undo and redo belong to the text field.
+        let typing = ctx.egui_wants_keyboard_input();
 
-        if pressed(cmd_shift(Key::Z)) || pressed(cmd(Key::Y)) {
-            self.redo();
-        } else if pressed(cmd(Key::Z)) {
-            self.undo();
+        if !typing {
+            if pressed(cmd_shift(Key::Z)) || pressed(cmd(Key::Y)) {
+                self.redo();
+            } else if pressed(cmd(Key::Z)) {
+                self.undo();
+            }
         }
         if pressed(cmd_shift(Key::S)) {
             self.save_project(true);
@@ -1457,7 +1464,7 @@ impl App {
         if pressed(cmd(Key::D)) {
             self.duplicate_selection();
         }
-        if pressed(cmd(Key::A)) {
+        if !typing && pressed(cmd(Key::A)) {
             self.selection = self.doc.shape_ids();
         }
 
@@ -1466,12 +1473,13 @@ impl App {
             return;
         }
         let (keys, shift) = ctx.input(|i| {
-            let k = |key| i.key_pressed(key);
+            // Plain keys only: Cmd+V is paste, not the Select tool.
+            let k = |key| i.key_pressed(key) && !i.modifiers.command && !i.modifiers.ctrl;
             (
                 [
                     k(Key::V),
                     k(Key::R),
-                    k(Key::E) && !i.modifiers.command,
+                    k(Key::E),
                     k(Key::P),
                     k(Key::F),
                     k(Key::Delete) || k(Key::Backspace),
@@ -1656,6 +1664,48 @@ impl App {
         ));
     }
 
+    /// Repairs config files an older version switched to laser mode badly
+    /// (Klipper: "Option 'z_offset' in section 'probe' must be specified").
+    pub fn repair_head(&mut self) {
+        let openlaser_core::Connection::Moonraker { url } =
+            self.settings.profile().connection.clone()
+        else {
+            return;
+        };
+        if self.repair_task.is_some() || self.head_task.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let r = openlaser_drivers::setup::Setup::new(&url)
+                .and_then(|s| s.repair())
+                .map_err(|e| e.to_string());
+            let _ = tx.send(r);
+        });
+        self.repair_task = Some(rx);
+        self.log(tr("Checking the config files…").to_string());
+    }
+
+    fn poll_repair(&mut self) {
+        let Some(rx) = &self.repair_task else { return };
+        let Ok(r) = rx.try_recv() else { return };
+        self.repair_task = None;
+        match r {
+            Ok(files) if files.is_empty() => {
+                self.info(tr("The config files are fine: nothing to repair."))
+            }
+            Ok(files) => {
+                self.info(tf(
+                    "Repaired {} (backed up first) and restarted Klipper.",
+                    &[&files.join(", ")],
+                ));
+                self.machine.send(Command::Disconnect);
+                self.connect();
+            }
+            Err(e) => self.error(tf("Could not repair: {}", &[&e])),
+        }
+    }
+
     fn poll_head_switch(&mut self) {
         let Some(rx) = &self.head_task else { return };
         let Ok(r) = rx.try_recv() else { return };
@@ -1697,7 +1747,8 @@ impl eframe::App for App {
         }
         self.handle_machine_events();
         self.poll_head_switch();
-        if self.head_task.is_some() {
+        self.poll_repair();
+        if self.head_task.is_some() || self.repair_task.is_some() {
             ctx.request_repaint_after(Duration::from_millis(200));
         }
         self.shortcuts(&ctx);

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use slotmap::{new_key_type, SlotMap};
 
 pub mod cards;
+pub mod carton;
 pub mod devices;
 pub mod export;
 pub mod font;

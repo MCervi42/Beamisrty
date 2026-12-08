@@ -5,6 +5,7 @@
 
 use egui::{pos2, vec2, Color32, DragValue, RichText, Sense, Stroke, Ui};
 use kurbo::{Affine, BezPath, Point, Shape as _};
+use openlaser_core::carton::{CartonParams, CartonStyle, FoldStyle, TuckKind};
 use openlaser_core::make::{
     self, BoxStyle, FoamParams, GearParams, HingeParams, Parts, Pocket, PocketShape, QrLevel, Role,
     StorageParams,
@@ -18,6 +19,7 @@ use crate::theme;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Box,
+    Carton,
     Foam,
     Gear,
     Hinge,
@@ -34,7 +36,14 @@ impl Kind {
     const GROUPS: [(&'static str, &'static [Kind]); 3] = [
         (
             "Make",
-            &[Kind::Box, Kind::Foam, Kind::Gear, Kind::Hinge, Kind::Shape],
+            &[
+                Kind::Box,
+                Kind::Carton,
+                Kind::Foam,
+                Kind::Gear,
+                Kind::Hinge,
+                Kind::Shape,
+            ],
         ),
         ("Mark", &[Kind::Qr, Kind::Barcode, Kind::Serials]),
         ("Test pieces", &[Kind::Kerf, Kind::Fit, Kind::Ruler]),
@@ -43,6 +52,7 @@ impl Kind {
     fn label(self) -> &'static str {
         match self {
             Kind::Box => "Boxes and storage",
+            Kind::Carton => "Folding boxes (cardboard)",
             Kind::Foam => "Foam insert",
             Kind::Gear => "Gear",
             Kind::Hinge => "Living hinge",
@@ -59,6 +69,7 @@ impl Kind {
     fn help(self) -> &'static str {
         match self {
             Kind::Box => "Finger-jointed boxes, drawers, cubbies, trays with dividers and drawer bins, laid out flat. Set the kerf (from the kerf test) so the joints are snug.",
+            Kind::Carton => "Boxes cut from one piece of card or cardboard and folded: cut lines and fold lines on their own layers. Sizes are inside sizes. Use the Score settings for folds, or perforated folds for thick corrugated board.",
             Kind::Foam => "A case insert cut from stacked foam sheets: each pocket goes as deep as you set, sheet by sheet. Add pockets by size, or from shapes you selected (traced tools, for example).",
             Kind::Gear => "An involute spur gear. Gears that mesh need the same module; their centres sit the sum of their pitch radii apart.",
             Kind::Hinge => "Staggered cuts that let plywood or acrylic bend. Closer lines bend tighter but are weaker.",
@@ -83,6 +94,7 @@ pub enum ShapeKind {
 pub struct MakeDialog {
     pub kind: Kind,
     pub store: StorageParams,
+    pub carton: CartonParams,
     pub foam: FoamParams,
     pub pockets: Vec<Pocket>,
     pub box_kerf: f64,
@@ -130,6 +142,15 @@ impl MakeDialog {
             store: StorageParams {
                 thickness: t,
                 finger: (t * 3.0).max(6.0),
+                ..Default::default()
+            },
+            carton: CartonParams {
+                // Card and corrugated board are a few millimetres at most.
+                board: if (0.1..=8.0).contains(&thickness) {
+                    thickness
+                } else {
+                    0.5
+                },
                 ..Default::default()
             },
             foam: FoamParams::default(),
@@ -213,6 +234,7 @@ impl MakeDialog {
                 }
                 p
             }
+            Kind::Carton => openlaser_core::carton::carton(&self.carton),
             Kind::Foam => make::foam_insert(&self.foam, &self.pockets),
             Kind::Gear => make::gear(&self.gear),
             Kind::Hinge => make::living_hinge(&self.hinge),
@@ -685,7 +707,167 @@ fn form(d: &mut MakeDialog, ui: &mut Ui) {
             Kind::Ruler => {
                 num(ui, tr("Size"), &mut d.ruler, 20.0..=500.0, 1.0, " mm");
             }
+            Kind::Carton => carton_form(&mut d.carton, ui),
         });
+}
+
+fn carton_form(c: &mut CartonParams, ui: &mut Ui) {
+    ui.label(tr("Style"));
+    egui::ComboBox::from_id_salt("carton-style")
+        .selected_text(tr(c.style.label()))
+        .width(240.0)
+        .show_ui(ui, |ui| {
+            for st in CartonStyle::ALL {
+                ui.selectable_value(&mut c.style, st, tr(st.label()))
+                    .on_hover_text(tr(st.help()));
+            }
+        });
+    ui.end_row();
+    ui.label("");
+    ui.add(
+        egui::Label::new(
+            RichText::new(tr(c.style.help()))
+                .color(theme::muted())
+                .size(12.0),
+        )
+        .wrap(),
+    );
+    ui.end_row();
+    num(
+        ui,
+        tr("Length (inside)"),
+        &mut c.length,
+        10.0..=2000.0,
+        0.5,
+        " mm",
+    );
+    num(
+        ui,
+        tr("Width (inside)"),
+        &mut c.width,
+        10.0..=2000.0,
+        0.5,
+        " mm",
+    );
+    num(
+        ui,
+        tr("Height (inside)"),
+        &mut c.height,
+        5.0..=2000.0,
+        0.5,
+        " mm",
+    );
+    num(
+        ui,
+        tr("Board thickness"),
+        &mut c.board,
+        0.1..=10.0,
+        0.05,
+        " mm",
+    );
+    if c.style.glued_side() {
+        num(
+            ui,
+            tr("Glue flap"),
+            &mut c.glue_flap,
+            5.0..=60.0,
+            0.5,
+            " mm",
+        );
+    }
+    match c.style {
+        CartonStyle::Shipping => {
+            ui.label(tr("Top"));
+            ui.checkbox(
+                &mut c.top_flaps,
+                tr("Flaps on top (untick for an open box)"),
+            );
+            ui.end_row();
+        }
+        CartonStyle::TuckEnd => {
+            num(ui, tr("Tuck flap"), &mut c.tuck, 5.0..=200.0, 0.5, " mm");
+            ui.label(tr("Lids"));
+            ui.horizontal_wrapped(|ui| {
+                ui.radio_value(
+                    &mut c.tuck_kind,
+                    TuckKind::Reverse,
+                    tr("Back on top, front at the bottom"),
+                );
+                ui.radio_value(&mut c.tuck_kind, TuckKind::Straight, tr("Both on the back"));
+            });
+            ui.end_row();
+            ui.label(tr("Front"));
+            ui.checkbox(&mut c.thumb_notch, tr("Finger notch to open it"));
+            ui.end_row();
+        }
+        CartonStyle::Tray => {
+            ui.label(tr("Lid"));
+            ui.checkbox(&mut c.lid, tr("A matching lid that slides over"));
+            ui.end_row();
+            if c.lid {
+                num(
+                    ui,
+                    tr("Lid height"),
+                    &mut c.lid_height,
+                    5.0..=500.0,
+                    0.5,
+                    " mm",
+                );
+            }
+        }
+        _ => {}
+    }
+    if matches!(c.style, CartonStyle::TuckEnd | CartonStyle::Sleeve) {
+        ui.label(tr("Window"));
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut c.window, tr("in the front panel"));
+            if c.window {
+                ui.label(tr("border"));
+                ui.add(
+                    DragValue::new(&mut c.window_margin)
+                        .range(3.0..=200.0)
+                        .speed(0.5)
+                        .suffix(" mm"),
+                );
+            }
+        });
+        ui.end_row();
+    }
+    ui.label(tr("Folds"));
+    ui.horizontal_wrapped(|ui| {
+        ui.radio_value(&mut c.fold, FoldStyle::Score, tr("Scored line"))
+            .on_hover_text(tr(
+                "A line at low power (the material's Score settings): card and boxboard.",
+            ));
+        ui.radio_value(&mut c.fold, FoldStyle::Perforated, tr("Perforated"))
+            .on_hover_text(tr(
+                "Short cuts with gaps: folds easily in thick corrugated board.",
+            ));
+    });
+    ui.end_row();
+    if c.fold == FoldStyle::Perforated {
+        ui.label(tr("Cut / gap"));
+        ui.horizontal(|ui| {
+            ui.add(
+                DragValue::new(&mut c.perf_cut)
+                    .range(0.5..=50.0)
+                    .speed(0.1)
+                    .suffix(" mm"),
+            );
+            ui.add(
+                DragValue::new(&mut c.perf_gap)
+                    .range(0.5..=50.0)
+                    .speed(0.1)
+                    .suffix(" mm"),
+            );
+        });
+        ui.end_row();
+    }
+    if let Some((w, h)) = openlaser_core::carton::flat_size(c) {
+        ui.label(tr("Flat size"));
+        ui.label(RichText::new(format!("{w:.0} × {h:.0} mm")).strong());
+        ui.end_row();
+    }
 }
 
 /// The foam insert's pockets. Returns true to add the selected shapes.

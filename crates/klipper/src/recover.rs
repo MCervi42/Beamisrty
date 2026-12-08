@@ -150,9 +150,15 @@ pub fn marked_sections(files: &BTreeMap<String, String>) -> Vec<String> {
         let mut current_marked = false;
         let mut in_autosave = false;
         for line in text.lines() {
-            let (marked, rest) = match line.strip_prefix(OFF_MARK) {
-                Some(r) => (true, r),
-                None => (false, line),
+            // Marked at the start, or inside the SAVE_CONFIG prefix.
+            let inner = line
+                .strip_prefix("#*# ")
+                .and_then(|r| r.strip_prefix(OFF_MARK))
+                .map(|r| format!("#*# {r}"));
+            let (marked, rest) = match (line.strip_prefix(OFF_MARK), &inner) {
+                (Some(r), _) => (true, r),
+                (None, Some(r)) => (true, r.as_str()),
+                (None, None) => (false, line),
             };
             let mut body = rest;
             if body.starts_with("#*# <---") {

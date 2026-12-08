@@ -264,6 +264,30 @@ impl Setup {
         Ok(out)
     }
 
+    /// Repairs config files an older version switched to laser mode in a
+    /// way that made Klipper drop the SAVE_CONFIG block ("Option 'z_offset'
+    /// in section 'probe' must be specified"). Backs up and rewrites only
+    /// the files that need it; returns their names. Restarts Klipper if
+    /// anything changed.
+    pub fn repair(&self) -> Result<Vec<String>> {
+        use openlaser_klipper::shared;
+        let files = self.config_files()?;
+        let stamp = timestamp();
+        let mut fixed = Vec::new();
+        for (path, old) in &files {
+            let new = shared::repair_autosave(old);
+            if &new != old {
+                self.copy(path, &format!("{path}.openlaser-backup-{stamp}"))?;
+                self.upload_config(path, &new)?;
+                fixed.push(path.clone());
+            }
+        }
+        if !fixed.is_empty() {
+            self.restart_and_wait(Duration::from_secs(60))?;
+        }
+        Ok(fixed)
+    }
+
     /// Takes over a printer OpenLaser is already installed on: the answers
     /// from its `openlaser.cfg`, and the bed size from Klipper.
     pub fn adopt(&self) -> Result<(openlaser_klipper::recover::Recovered, Option<(f64, f64)>)> {
@@ -690,6 +714,38 @@ mod tests {
     }
 
     #[test]
+    fn repair_fixes_broken_save_config_and_backs_up() {
+        let fake = Arc::new(Mutex::new(Fake::default()));
+        // What older versions wrote in laser mode: Klipper then misses the
+        // saved probe offset ("z_offset must be specified").
+        let broken = "[mcu]\nserial: x\n#OL# [probe]\n#OL# pin: PB7\n\n#*# <---------------------- SAVE_CONFIG ---------------------->\n#OL# #*# [probe]\n#OL# #*# z_offset = 1.2\n";
+        fake.lock()
+            .unwrap()
+            .files
+            .insert("printer.cfg".into(), broken.into());
+        let url = serve(fake.clone());
+        let setup = Setup::new(&url).unwrap();
+        assert_eq!(setup.repair().unwrap(), vec!["printer.cfg"]);
+        {
+            let f = fake.lock().unwrap();
+            let p = &f.files["printer.cfg"];
+            assert!(
+                p.contains("#*# #OL# [probe]\n#*# #OL# z_offset = 1.2"),
+                "{p}"
+            );
+            assert!(openlaser_klipper::shared::autosave_ok(p));
+            let backup = f
+                .files
+                .iter()
+                .find(|(k, _)| k.starts_with("printer.cfg.openlaser-backup-"))
+                .expect("backup");
+            assert_eq!(backup.1, broken);
+        }
+        // Nothing left to fix the second time.
+        assert!(setup.repair().unwrap().is_empty());
+    }
+
+    #[test]
     fn swappable_head_install_and_mode_switch() {
         let fake = Arc::new(Mutex::new(Fake::default()));
         let printer = "[include heads/*.cfg]\n[mcu]\nserial: x\n\n[extruder]\nheater_pin: PC8\n\n#*# <---------------------- SAVE_CONFIG ---------------------->\n#*# [extruder]\n#*# pid_kp = 20\n";
@@ -736,7 +792,7 @@ mod tests {
         {
             let f = fake.lock().unwrap();
             assert!(f.files["printer.cfg"].contains("#OL# [extruder]\n#OL# heater_pin: PC8"));
-            assert!(f.files["printer.cfg"].contains("#OL# #*# pid_kp = 20"));
+            assert!(f.files["printer.cfg"].contains("#*# #OL# pid_kp = 20"));
             assert_eq!(
                 f.files["heads/fans.cfg"],
                 "#OL# [heater_fan hotend]\n#OL# pin: PC6\n"
