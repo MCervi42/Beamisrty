@@ -43,8 +43,9 @@ impl Step {
     }
 }
 
-/// A taken-over install, and the bed size Klipper reports.
-type AdoptResult = Result<(kl::recover::Recovered, Option<(f64, f64)>), String>;
+/// A taken-over install, the bed size Klipper reports, and the files that
+/// needed repairing.
+type AdoptResult = Result<(kl::recover::Recovered, Option<(f64, f64)>, Vec<String>), String>;
 
 type InstallResult = Result<(Installed, KlipperState, Vec<(String, bool)>), String>;
 
@@ -85,6 +86,8 @@ pub struct Wizard {
     pub(crate) in_laser_mode: bool,
     /// Taken over from an older openlaser.cfg: the answers need a check.
     adopted_partial: bool,
+    /// Config files repaired while taking over.
+    repaired: Vec<String>,
 }
 
 impl Wizard {
@@ -132,6 +135,7 @@ impl Wizard {
             searched: false,
             in_laser_mode: false,
             adopted_partial: false,
+            repaired: Vec::new(),
         }
     }
 
@@ -190,7 +194,8 @@ impl Wizard {
                 self.in_laser_mode = true;
             }
             TaskResult::Adopted(result) => match *result {
-                Ok((r, bed)) => {
+                Ok((r, bed, repaired)) => {
+                    self.repaired = repaired;
                     self.in_laser_mode = false;
                     let laser_mode = r.setup.shared_pins;
                     self.draft.klipper = Some(r.setup);
@@ -590,7 +595,13 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
                     w.spawn(tr("Reading the installed setup…"), move || {
                         TaskResult::Adopted(Box::new(
                             Setup::new(&url)
-                                .and_then(|s| s.adopt())
+                                .and_then(|s| {
+                                    // Files an older version switched badly
+                                    // are fixed first (same mode).
+                                    let repaired = s.repair()?;
+                                    let (r, bed) = s.adopt()?;
+                                    Ok((r, bed, repaired))
+                                })
                                 .map_err(|e| e.to_string()),
                         ))
                     });
@@ -1507,6 +1518,15 @@ fn done_step(app: &mut App, ui: &mut Ui) {
             .strong()
             .color(theme::ok()),
     );
+    if !w.repaired.is_empty() {
+        ui.label(
+            RichText::new(tf(
+                "Repaired {} (backed up first): an older version had hidden its SAVE_CONFIG values. Klipper was restarted.",
+                &[&w.repaired.join(", ")],
+            ))
+            .color(theme::ok()),
+        );
+    }
     if w.adopted_partial {
         ui.label(
             RichText::new(tr(

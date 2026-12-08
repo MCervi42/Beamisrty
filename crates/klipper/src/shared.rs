@@ -443,12 +443,13 @@ fn header(line: &str) -> Option<String> {
 /// [`OFF_MARK`]) every line of the `off` sections, including their saved
 /// values in the SAVE_CONFIG block; printer mode removes every [`OFF_MARK`].
 pub fn switch_text(text: &str, off: &[String], laser: bool) -> String {
+    // Start from printer mode every time: this also repairs files switched
+    // by older versions, which put the mark in front of SAVE_CONFIG lines.
+    let text = unmark(text);
     if !laser {
-        return text
-            .split_inclusive('\n')
-            .map(|l| l.strip_prefix(OFF_MARK).unwrap_or(l))
-            .collect();
+        return text;
     }
+    let text = text.as_str();
     // Whole sections, and single options ("section>option").
     let mut options: BTreeSet<(String, String)> = BTreeSet::new();
     let mut whole: BTreeSet<String> = BTreeSet::new();
@@ -515,12 +516,84 @@ pub fn switch_text(text: &str, off: &[String], laser: bool) -> String {
         }
         let mark = (current.as_ref().is_some_and(|c| off.contains(c)) || in_option)
             && !bare.starts_with(AUTOSAVE_MARK);
-        if mark {
+        if !mark {
+            out.push_str(line);
+        } else if in_autosave {
+            // Every line of the SAVE_CONFIG block must start with "#*# ", or
+            // Klipper drops the whole block (and with it values like the
+            // probe's z_offset). The mark goes after that prefix, which makes
+            // the line a comment inside the block.
+            let rest = line.strip_prefix("#*#").unwrap_or(line);
+            let rest = rest.strip_prefix(' ').unwrap_or(rest);
+            if rest.trim().is_empty() {
+                out.push_str(line);
+            } else {
+                out.push_str(AUTOSAVE_PREFIX);
+                out.push_str(OFF_MARK);
+                out.push_str(rest);
+            }
+        } else {
             out.push_str(OFF_MARK);
+            out.push_str(line);
         }
-        out.push_str(line);
     }
     out
+}
+
+/// Starts every line of Klipper's SAVE_CONFIG block.
+const AUTOSAVE_PREFIX: &str = "#*# ";
+
+/// Removes every laser-mode mark, wherever it is: at the start of a line,
+/// after the SAVE_CONFIG prefix, or (from older versions) in front of it.
+pub fn unmark(text: &str) -> String {
+    text.split_inclusive('\n')
+        .map(|l| {
+            let l = l.strip_prefix(OFF_MARK).unwrap_or(l);
+            match l
+                .strip_prefix(AUTOSAVE_PREFIX)
+                .and_then(|r| r.strip_prefix(OFF_MARK))
+            {
+                Some(rest) => format!("{AUTOSAVE_PREFIX}{rest}"),
+                None => l.to_string(),
+            }
+        })
+        .collect()
+}
+
+/// Fixes marks older versions put in front of SAVE_CONFIG lines
+/// (`#OL# #*# ...` becomes `#*# #OL# ...`), without changing the mode.
+pub fn repair_autosave(text: &str) -> String {
+    let bad = format!("{OFF_MARK}{}", AUTOSAVE_PREFIX.trim_end());
+    text.split_inclusive('\n')
+        .map(|l| match l.strip_prefix(&bad) {
+            Some(rest) => {
+                let rest = rest.strip_prefix(' ').unwrap_or(rest);
+                if rest.trim().is_empty() {
+                    format!("{}{}", AUTOSAVE_PREFIX.trim_end(), rest)
+                } else {
+                    format!("{AUTOSAVE_PREFIX}{OFF_MARK}{rest}")
+                }
+            }
+            None => l.to_string(),
+        })
+        .collect()
+}
+
+/// Whether Klipper would read this file's SAVE_CONFIG block (the same
+/// checks as Klipper's configfile.py), so saved values aren't lost.
+pub fn autosave_ok(text: &str) -> bool {
+    let Some(pos) = text.find(AUTOSAVE_MARK) else {
+        return !text.contains("\n#*# ");
+    };
+    let regular = &text[..pos];
+    let block = text[pos + AUTOSAVE_MARK.len()..].trim();
+    if regular.contains("\n#*# ") || block.contains(AUTOSAVE_MARK) {
+        return false;
+    }
+    block.is_empty()
+        || block
+            .split('\n')
+            .all(|l| l.starts_with("#*#") && (l.len() < 4 || l.starts_with(AUTOSAVE_PREFIX)))
 }
 
 /// Section names (normalized) defined in a config file's text, outside the
@@ -699,9 +772,12 @@ pin: PA8
             "others untouched"
         );
         assert!(laser.contains("\n[fan]\npin: PA8"));
+        // Saved values: marked inside the block, which Klipper still reads.
         assert!(
-            laser.contains("#OL# #*# [extruder]\n#OL# #*# control = pid\n#OL# #*# pid_kp = 26.2")
+            laser.contains("#*# #OL# [extruder]\n#*# #OL# control = pid\n#*# #OL# pid_kp = 26.2"),
+            "{laser}"
         );
+        assert!(autosave_ok(&laser), "Klipper keeps the SAVE_CONFIG block");
         assert!(
             laser.contains("\n#*# [bed_mesh default]\n#*# version = 1"),
             "mesh kept"
@@ -768,7 +844,8 @@ z_offset: 1.0
             laser.contains("#OL#   # a comment under it\nposition_max: 330"),
             "{laser}"
         );
-        assert!(laser.contains("#OL# #*# position_endstop = 0.715"));
+        assert!(laser.contains("#*# #OL# position_endstop = 0.715"));
+        assert!(autosave_ok(&laser));
         assert!(laser.contains("#OL# [safe_z_home]\n#OL# home_xy_position"));
         assert!(laser.contains("\n[probe]\npin: ^PG15"), "the probe stays");
         assert!(laser.contains("#*# z_offset = 1.235") && !laser.contains("#OL# #*# z_offset"));
@@ -787,6 +864,44 @@ z_offset: 1.0
             cfg.contains("[safe_z_home]\nhome_xy_position: 175, 175\n"),
             "{cfg}"
         );
+    }
+
+    /// The probe's z_offset is only in the SAVE_CONFIG block. Older versions
+    /// marked saved lines in front of "#*#", Klipper dropped the whole block,
+    /// and stopped with "Option 'z_offset' in section 'probe' must be
+    /// specified". Switching again repairs such a file.
+    #[test]
+    fn saved_probe_offset_survives_laser_mode() {
+        let printer = "\
+[probe]
+pin: ^PG15
+
+[extruder]
+heater_pin: PA2
+
+#*# <---------------------- SAVE_CONFIG ---------------------->
+#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.
+#*#
+#*# [extruder]
+#*# pid_kp = 26.2
+#*#
+#*# [probe]
+#*# z_offset = 1.235
+";
+        let off = vec!["extruder".to_string()];
+        let laser = switch_text(printer, &off, true);
+        assert!(autosave_ok(&laser), "{laser}");
+        assert!(laser.contains("#*# [probe]\n#*# z_offset = 1.235"));
+        // A file switched by an older version: the block is broken...
+        let old = laser.replace("#*# #OL# ", "#OL# #*# ");
+        assert!(!autosave_ok(&old));
+        // ...a repair keeps laser mode and fixes the block...
+        assert_eq!(repair_autosave(&old), laser);
+        assert_eq!(repair_autosave(&laser), laser, "nothing to repair");
+        // ...and switching (either way) puts it right.
+        assert_eq!(switch_text(&old, &off, true), laser);
+        assert_eq!(switch_text(&old, &off, false), printer);
+        assert!(autosave_ok(printer) && autosave_ok("[printer]\n"));
     }
 
     #[test]
