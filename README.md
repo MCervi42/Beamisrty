@@ -181,8 +181,10 @@ More screens in [`docs/screens/`](docs/screens/).
   up on every switch, a failed restart is rolled back, and `SAVE_CONFIG` is
   blocked in laser mode so saved values can't be lost.
   Z homing with the laser head is a choice: as in printer mode, an endstop
-  switch (its own pin or the printer's, with its own trigger height), or a
-  BLTouch / probe on the laser head. A printer left in laser mode by an
+  switch on the frame (its own pin or the printer's, with its own trigger
+  height), an inductive sensor or other endstop on the laser head (it becomes
+  Klipper's probe in laser mode, so it homes Z and can also level the gantry
+  and make bed meshes), or a BLTouch on the laser head. A printer left in laser mode by an
   unfinished setup can be added as it is, or switched back and set up again.
 - **Updates from inside the app:** Settings › About checks GitHub releases,
   downloads the version for your system, checks it against the release's
@@ -249,7 +251,13 @@ pre-releases.
   Klipper. Press **Repair config files** on the Device page (Head card), or
   run the setup assistant and choose to add the printer as it is: both fix the
   files without changing the mode, back them up first and restart Klipper.
-  Switching modes once with 0.2.2 fixes them too.
+  Switching modes once with 0.2.2 or later fixes them too.
+- **"Option 'maximum_mcu_duration' in section 'pwm_tool openlaser_laser'
+  must have maximum of 3.0"**: OpenLaser before 0.2.3 wrote 5 s, which newer
+  Klipper refuses. Press **Repair config files** (Device page, Head card; or
+  in the setup assistant, which offers it when Klipper can't load its config):
+  it sets 2 s, backs the file up and restarts Klipper. Running the setup
+  assistant's install again fixes it too.
 - **Restoring**: OpenLaser backs up every config file before changing it
   (`<file>.openlaser-backup-<time>`). The setup assistant (when Klipper can't
   load its config) and the Device page list these backups: Restore puts all

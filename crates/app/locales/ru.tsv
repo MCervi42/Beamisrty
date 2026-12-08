@@ -1460,3 +1460,15 @@ Like most retail packaging: glued once at the side, the lids tuck in top and bot
 No glue or tape: the side walls fold over twice and lock with tabs into the base; the lid tucks in at the front.	Без клея и скотча: боковые стенки складываются вдвое и фиксируются выступами в дне; крышка заправляется спереди.
 An open tray: the corner tabs are glued inside the short walls. Add a matching lid that slides over it.	Открытый лоток: угловые ушки приклеиваются внутри коротких стенок. Можно добавить крышку, надеваемую сверху.
 A tube open at both ends, glued with the side flap: a band around another box, a slip cover.	Трубка, открытая с обоих концов, склеивается боковым клапаном: бандероль вокруг другой коробки, футляр.
+Endstop switch on the frame	Концевик на раме
+Inductive sensor / endstop on the laser head	Индуктивный датчик / концевик на лазерной голове
+BLTouch on the laser head	BLTouch на лазерной голове
+Try this first if OpenLaser set the printer up: it fixes what older versions got wrong and keeps everything else.	Попробуйте сначала это, если принтер настраивал OpenLaser: исправляет ошибки старых версий и сохраняет всё остальное.
+Sensor pin	Пин датчика
+The pin the sensor's signal wire goes to. ^ turns on the pull-up (needed for most NPN sensors); add ! if Klipper shows it triggered with nothing under it.	Пин, к которому подключён сигнальный провод датчика. ^ включает подтяжку (нужна большинству NPN-датчиков); добавьте !, если Klipper показывает срабатывание, когда под датчиком ничего нет.
+Sensor offset X / Y	Смещение датчика X / Y
+Where the sensor is from the laser spot, as in Klipper: + X is to the right, + Y to the back.	Где датчик относительно лазерного пятна, как в Klipper: + X вправо, + Y назад.
+Klipper's z_offset: the height above Z 0 at which the sensor triggers. Run PROBE_CALIBRATE in laser mode to measure it.	z_offset в Klipper: высота над Z 0, на которой срабатывает датчик. Чтобы измерить, выполните PROBE_CALIBRATE в режиме лазера.
+The sensor becomes Klipper's probe in laser mode: it homes Z, and gantry levelling (QUAD_GANTRY_LEVEL) and bed meshes can use it. The printer's own probe is turned off until printer mode.	В режиме лазера датчик становится пробником Klipper: по нему паркуется Z, его могут использовать выравнивание портала (QUAD_GANTRY_LEVEL) и карта стола. Собственный пробник принтера выключается до режима принтера.
+Fixes config files written by older OpenLaser versions, which can stop Klipper with "Option 'z_offset' in section 'probe' must be specified" (laser mode hid the SAVE_CONFIG block) or "Option 'maximum_mcu_duration' … must have maximum of 3.0". Keeps the mode and everything else, backs the files up first and restarts Klipper.	Исправляет файлы конфигурации, записанные старыми версиями OpenLaser, из-за которых Klipper может остановиться с "Option 'z_offset' in section 'probe' must be specified" (режим лазера скрыл блок SAVE_CONFIG) или "Option 'maximum_mcu_duration' … must have maximum of 3.0". Режим и всё остальное сохраняются, сначала делаются копии, затем Klipper перезапускается.
+e.g. ^PG15	например, ^PG15

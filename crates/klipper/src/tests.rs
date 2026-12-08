@@ -191,7 +191,7 @@ fn generated_config_has_safety_and_requested_parts() {
     let cfg = generate_(&s, &f, "0.1.0");
     for needle in [
         "[pwm_tool openlaser_laser]",
-        "maximum_mcu_duration: 5",
+        "maximum_mcu_duration: 2",
         "pin: PD15",
         "shutdown_value: 0",
         "[output_pin openlaser_air]",

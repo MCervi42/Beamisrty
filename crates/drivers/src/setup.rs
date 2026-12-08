@@ -275,7 +275,7 @@ impl Setup {
         let stamp = timestamp();
         let mut fixed = Vec::new();
         for (path, old) in &files {
-            let new = shared::repair_autosave(old);
+            let new = shared::repair(old);
             if &new != old {
                 self.copy(path, &format!("{path}.openlaser-backup-{stamp}"))?;
                 self.upload_config(path, &new)?;

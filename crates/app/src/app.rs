@@ -1665,13 +1665,20 @@ impl App {
     }
 
     /// Repairs config files an older version switched to laser mode badly
-    /// (Klipper: "Option 'z_offset' in section 'probe' must be specified").
+    /// (Klipper: "Option 'z_offset' in section 'probe' must be specified",
+    /// or "'maximum_mcu_duration' … must have maximum of 3.0").
     pub fn repair_head(&mut self) {
         let openlaser_core::Connection::Moonraker { url } =
             self.settings.profile().connection.clone()
         else {
             return;
         };
+        self.repair_at(url);
+    }
+
+    /// Repairs the config files of the printer at `url` (see
+    /// [`openlaser_drivers::setup::Setup::repair`]).
+    pub fn repair_at(&mut self, url: String) {
         if self.repair_task.is_some() || self.head_task.is_some() {
             return;
         }
