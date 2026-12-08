@@ -27,6 +27,10 @@ More screens in [`docs/screens/`](docs/screens/).
 
 - **Guided workflow:** five steps across the top (Machine, Material, Design,
   Prepare, Run), each with a status. Click any step at any time.
+- **Finds your printer:** the setup assistant looks for Klipper printers on
+  the local network by itself (Moonraker announcements, the usual names like
+  `mainsailos.local`, and a quick try of each address), with a "Find
+  printers" button to look again. Pick one and the address is filled in.
 - **Klipper setup assistant:** reads the printer's configuration through
   Moonraker (pins in use, toolchanger tools, fans, pause macros), asks how the
   laser is wired, checks the answers, writes `openlaser.cfg`, and installs it
@@ -172,6 +176,10 @@ More screens in [`docs/screens/`](docs/screens/).
   mode removes the markers, so your files come back exactly. Files are backed
   up on every switch, a failed restart is rolled back, and `SAVE_CONFIG` is
   blocked in laser mode so saved values can't be lost.
+  Z homing with the laser head is a choice: as in printer mode, an endstop
+  switch (its own pin or the printer's, with its own trigger height), or a
+  BLTouch / probe on the laser head. A printer left in laser mode by an
+  unfinished setup can be added as it is, or switched back and set up again.
 - **Updates from inside the app:** Settings › About checks GitHub releases,
   downloads the version for your system, checks it against the release's
   SHA-256 list and installs it; restart to use it. Optional check at start-up.

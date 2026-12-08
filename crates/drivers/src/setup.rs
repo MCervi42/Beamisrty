@@ -264,6 +264,37 @@ impl Setup {
         Ok(out)
     }
 
+    /// Takes over a printer OpenLaser is already installed on: the answers
+    /// from its `openlaser.cfg`, and the bed size from Klipper.
+    pub fn adopt(&self) -> Result<(openlaser_klipper::recover::Recovered, Option<(f64, f64)>)> {
+        let cfg = self
+            .get_text(&format!(
+                "/server/files/config/{}",
+                openlaser_klipper_name()
+            ))
+            .map_err(|_| {
+                DriverError::Other(
+                    "OpenLaser isn't installed on this printer (no openlaser.cfg).".into(),
+                )
+            })?;
+        let files = self.config_files()?;
+        let r = openlaser_klipper::recover::recover(&cfg, &files).ok_or_else(|| {
+            DriverError::Other("openlaser.cfg doesn't look like OpenLaser's own file.".into())
+        })?;
+        let bed = self
+            .get_json("/printer/objects/query?toolhead=axis_minimum,axis_maximum")
+            .ok()
+            .and_then(|v| {
+                let t = &v["result"]["status"]["toolhead"];
+                let x =
+                    t["axis_maximum"][0].as_f64()? - t["axis_minimum"][0].as_f64().unwrap_or(0.0);
+                let y =
+                    t["axis_maximum"][1].as_f64()? - t["axis_minimum"][1].as_f64().unwrap_or(0.0);
+                Some((x, y))
+            });
+        Ok((r, bed))
+    }
+
     /// Whether the printer is in laser mode (`None` if not set up for a
     /// swappable head).
     pub fn laser_mode(&self) -> Option<bool> {

@@ -196,6 +196,68 @@ pub struct KlipperSetup {
     /// Above this temperature (°C) Klipper turns the laser off and pauses.
     /// 0 = off.
     pub watch_max_c: f64,
+    /// Swappable head: how Z homes while the laser head is fitted.
+    pub laser_z: LaserZHoming,
+}
+
+/// How Z homes in laser mode on a swappable head. The print head often
+/// homes Z with its nozzle on a switch or with a probe on the print head;
+/// neither is there when the laser head is fitted.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LaserZHoming {
+    pub kind: ZHomingKind,
+    /// Switch: the pin, e.g. `PG10`. Empty = the printer's own Z switch.
+    pub switch_pin: String,
+    /// Switch: Z where it triggers with the laser head, mm.
+    pub position_endstop: f64,
+    /// Where Z homes (X, Y); `None` = the middle of the bed.
+    pub home_xy: Option<[f64; 2]>,
+    /// Probe: BLTouch signal (white) pin. Empty = the printer's own probe.
+    pub probe_sensor_pin: String,
+    /// Probe: BLTouch servo (orange) pin.
+    pub probe_control_pin: String,
+    /// Probe: where the probe sits from the laser, mm (Klipper's offsets).
+    pub probe_x_offset: f64,
+    pub probe_y_offset: f64,
+}
+
+impl Default for LaserZHoming {
+    fn default() -> Self {
+        Self {
+            kind: ZHomingKind::AsPrinter,
+            switch_pin: String::new(),
+            position_endstop: 0.0,
+            home_xy: None,
+            probe_sensor_pin: String::new(),
+            probe_control_pin: String::new(),
+            probe_x_offset: 0.0,
+            probe_y_offset: 0.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ZHomingKind {
+    /// Exactly as in printer mode.
+    #[default]
+    AsPrinter,
+    /// A plain endstop switch.
+    Switch,
+    /// A BLTouch (or other probe) on the laser head.
+    Probe,
+}
+
+impl ZHomingKind {
+    pub const ALL: [Self; 3] = [Self::AsPrinter, Self::Switch, Self::Probe];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AsPrinter => "Same as printer mode",
+            Self::Switch => "Endstop switch",
+            Self::Probe => "BLTouch / probe on the laser head",
+        }
+    }
 }
 
 /// How Klipper drives the laser's PWM pin.
@@ -239,6 +301,7 @@ impl Default for KlipperSetup {
             flame_pin: String::new(),
             watch_sensor: String::new(),
             watch_max_c: 0.0,
+            laser_z: LaserZHoming::default(),
         }
     }
 }

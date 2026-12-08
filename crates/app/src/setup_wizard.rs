@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use egui::{vec2, Color32, DragValue, RichText, Ui};
 use openlaser_core::{Connection, Firmware, KlipperSetup, MachineProfile};
+use openlaser_drivers::discover::Found;
 use openlaser_drivers::setup::{Installed, KlipperState, PrinterConfig, Setup};
 use openlaser_klipper::{self as kl, Level, PauseHooks, PrinterFacts};
 
@@ -42,9 +43,17 @@ impl Step {
     }
 }
 
+/// A taken-over install, and the bed size Klipper reports.
+type AdoptResult = Result<(kl::recover::Recovered, Option<(f64, f64)>), String>;
+
 type InstallResult = Result<(Installed, KlipperState, Vec<(String, bool)>), String>;
 
 enum TaskResult {
+    Found(Vec<Found>),
+    /// The printer is in laser mode from an earlier install.
+    InLaserMode,
+    /// Took over an existing install.
+    Adopted(Box<AdoptResult>),
     Read(Result<PrinterConfig, String>),
     Installed(InstallResult),
     RolledBack(Result<KlipperState, String>),
@@ -65,9 +74,17 @@ pub struct Wizard {
     checks: Option<Vec<(String, bool)>>,
     error: Option<String>,
     /// Swappable head: the laser head is fitted right now.
-    laser_fitted: bool,
+    pub(crate) laser_fitted: bool,
     /// The install was into laser mode.
     installed_laser: bool,
+    /// Printers found on the network (`Some` once a search has finished).
+    pub(crate) found: Option<Vec<Found>>,
+    /// A new Klipper machine searches once by itself.
+    pub(crate) searched: bool,
+    /// Reading found the printer in laser mode.
+    pub(crate) in_laser_mode: bool,
+    /// Taken over from an older openlaser.cfg: the answers need a check.
+    adopted_partial: bool,
 }
 
 impl Wizard {
@@ -111,6 +128,10 @@ impl Wizard {
             error: None,
             laser_fitted: true,
             installed_laser: false,
+            found: None,
+            searched: false,
+            in_laser_mode: false,
+            adopted_partial: false,
         }
     }
 
@@ -151,7 +172,45 @@ impl Wizard {
         let Ok(result) = rx.try_recv() else { return };
         self.task = None;
         match result {
+            TaskResult::Found(list) => {
+                // One printer: fill it in straight away.
+                if let [only] = list.as_slice() {
+                    self.draft.connection = Connection::Moonraker {
+                        url: only.address.clone(),
+                    };
+                    if let Some(h) = &only.host {
+                        if self.draft.name == "My Klipper printer" {
+                            self.draft.name = h.clone();
+                        }
+                    }
+                }
+                self.found = Some(list);
+            }
+            TaskResult::InLaserMode => {
+                self.in_laser_mode = true;
+            }
+            TaskResult::Adopted(result) => match *result {
+                Ok((r, bed)) => {
+                    self.in_laser_mode = false;
+                    let laser_mode = r.setup.shared_pins;
+                    self.draft.klipper = Some(r.setup);
+                    if let Some(z) = r.z {
+                        self.draft.z = z;
+                    }
+                    if let Some((w, h)) = bed {
+                        self.draft.bed_width_mm = w;
+                        self.draft.bed_height_mm = h;
+                    }
+                    self.installed_laser = laser_mode;
+                    self.adopted_partial = r.partial;
+                    self.step = Step::Done;
+                }
+                Err(e) => {
+                    self.error = Some(e);
+                }
+            },
             TaskResult::Read(Ok(cfg)) => {
+                self.in_laser_mode = false;
                 let facts = kl::analyse(&cfg.settings, Some(&cfg.toolhead));
                 if let Some((w, h)) = facts.bed_size() {
                     self.draft.bed_width_mm = w;
@@ -323,11 +382,15 @@ fn field(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> egui::Response) 
     r
 }
 
+const SEARCH_LABEL: &str = "Looking for printers on the network…";
+
 fn connection_step(app: &mut App, ui: &mut Ui) {
     let ports = app.serial_ports.clone();
     let mut refresh = false;
     let Some(w) = app.wizard.as_mut() else { return };
     let mut next = false;
+    let mut search = false;
+    let mut picked: Option<Found> = None;
     egui::Grid::new("wiz-conn").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
         field(ui, tr("Name"), |ui| ui.text_edit_singleline(&mut w.draft.name));
         match &mut w.draft.connection {
@@ -366,12 +429,56 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
             }
             Connection::Moonraker { url } => {
                 field(ui, tr("Printer address"), |ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(url)
-                            .hint_text(tr("voron.local or 192.168.1.50:7125"))
-                            .desired_width(260.0),
-                    )
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(url)
+                                .hint_text(tr("voron.local or 192.168.1.50:7125"))
+                                .desired_width(260.0),
+                        );
+                        if ui
+                            .add_enabled(w.task.is_none(), egui::Button::new(tr("Find printers")))
+                            .on_hover_text(tr(
+                                "Looks for Klipper printers (Moonraker) on this computer's network: \
+                                 by name, by announcement, and by trying each address. Takes a few seconds.",
+                            ))
+                            .clicked()
+                        {
+                            search = true;
+                        }
+                    })
+                    .response
                 });
+                if let Some(list) = &w.found {
+                    ui.label("");
+                    ui.vertical(|ui| {
+                        if list.is_empty() {
+                            ui.label(
+                                RichText::new(tr(
+                                    "No printers found. Check the printer is on and on the same network, \
+                                     or type its address. On a Mac, allow OpenLaser in System Settings › \
+                                     Privacy & Security › Local Network.",
+                                ))
+                                .color(theme::warn())
+                                .size(12.0),
+                            );
+                        }
+                        for f in list {
+                            let chosen = *url == f.address;
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.selectable_label(chosen, f.label()).clicked() {
+                                    picked = Some(f.clone());
+                                }
+                                let (state, color) = match f.klippy_state.as_str() {
+                                    "ready" => (tr("ready"), theme::ok()),
+                                    "" => (tr("unknown"), theme::muted()),
+                                    _ => (f.klippy_state.as_str(), theme::warn()),
+                                };
+                                ui.label(RichText::new(format!("Klipper: {state}")).color(color).size(12.0));
+                            });
+                        }
+                    });
+                    ui.end_row();
+                }
             }
         }
         field(ui, tr("Laser output power"), |ui| {
@@ -379,6 +486,29 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
                 .on_hover_text(tr("Optical output, not electrical input. A '40 W' diode module is usually 5 to 10 W optical."))
         });
     });
+    // A new Klipper machine with no address yet: look straight away.
+    let empty =
+        matches!(&w.draft.connection, Connection::Moonraker { url } if url.trim().is_empty());
+    if empty && !w.searched && w.index.is_none() && w.task.is_none() {
+        search = true;
+    }
+    if search {
+        w.searched = true;
+        w.found = None;
+        w.spawn(tr(SEARCH_LABEL), || {
+            TaskResult::Found(openlaser_drivers::discover::scan(Duration::from_secs(4)))
+        });
+    }
+    if let Some(f) = picked {
+        w.draft.connection = Connection::Moonraker {
+            url: f.address.clone(),
+        };
+        if let Some(h) = f.host {
+            if w.draft.name == "My Klipper printer" {
+                w.draft.name = h;
+            }
+        }
+    }
     ui.add_space(6.0);
     match w.draft.firmware {
         Firmware::Grbl => {
@@ -406,24 +536,87 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
                 )
                 .clicked()
             {
-                w.spawn("Reading the printer's configuration…", move || {
-                    TaskResult::Read(
-                        Setup::new(&url)
-                            .and_then(|s| {
-                                // In laser mode the print head's sections are
-                                // off, so the assistant would see a different printer.
-                                if s.laser_mode() == Some(true) {
-                                    return Err(openlaser_drivers::DriverError::Other(
-                                        "The printer is in laser mode. Switch it to printer mode \
-                                         first (Device page, Head), then read it again."
-                                            .into(),
-                                    ));
-                                }
-                                s.read()
-                            })
-                            .map_err(|e| e.to_string()),
-                    )
+                w.spawn(tr("Reading the printer's configuration…"), move || {
+                    let s = match Setup::new(&url) {
+                        Ok(s) => s,
+                        Err(e) => return TaskResult::Read(Err(e.to_string())),
+                    };
+                    // In laser mode the print head's sections are off, so the
+                    // assistant would see a different printer: ask first.
+                    if s.laser_mode() == Some(true) {
+                        return TaskResult::InLaserMode;
+                    }
+                    TaskResult::Read(s.read().map_err(|e| e.to_string()))
                 });
+            }
+            if w.in_laser_mode {
+                let url = w.url();
+                let mut back = false;
+                let mut adopt = false;
+                ui.add_space(6.0);
+                theme::card().show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new(tr("This printer is in laser mode")).strong().color(theme::warn()));
+                    ui.label(tr(
+                        "An earlier OpenLaser setup switched it to laser mode, so the print head's \
+                         sections are turned off and the assistant can't see the whole printer.",
+                    ));
+                    ui.label(
+                        RichText::new(tr(
+                            "If that setup works, add it as it is. To change the setup, OpenLaser turns \
+                             the print head's sections back on (printer mode), reads the printer, and you \
+                             finish the steps as usual; at the end, pick the head that's fitted and, with \
+                             the laser head on, it goes straight back to laser mode. In between, Klipper may \
+                             say it can't read the hotend temperature: expected with the laser head fitted.",
+                        ))
+                        .color(theme::muted())
+                        .size(12.0),
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        adopt = ui
+                            .add_enabled(w.task.is_none(), theme::primary_button(tr("Add it as it is")))
+                            .on_hover_text(tr(
+                                "Keeps laser mode and the installed setup: OpenLaser reads its answers \
+                                 from openlaser.cfg. For an install that worked but was never added here.",
+                            ))
+                            .clicked();
+                        back = ui
+                            .add_enabled(w.task.is_none(), egui::Button::new(tr("Switch to printer mode and set up again")))
+                            .clicked();
+                    });
+                });
+                if adopt {
+                    let url = url.clone();
+                    w.spawn(tr("Reading the installed setup…"), move || {
+                        TaskResult::Adopted(Box::new(
+                            Setup::new(&url)
+                                .and_then(|s| s.adopt())
+                                .map_err(|e| e.to_string()),
+                        ))
+                    });
+                }
+                if back {
+                    w.spawn(
+                        tr("Switching to printer mode and reading the printer…"),
+                        move || {
+                            TaskResult::Read(
+                                Setup::new(&url)
+                                    .and_then(|s| {
+                                        // Printer mode only puts back what laser
+                                        // mode turned off: no section list needed.
+                                        let ms = s.switch_mode(false, &[])?;
+                                        if ms.rolled_back {
+                                            return Err(openlaser_drivers::DriverError::Other(
+                                                ms.note.unwrap_or_default(),
+                                            ));
+                                        }
+                                        s.read()
+                                    })
+                                    .map_err(|e| e.to_string()),
+                            )
+                        },
+                    );
+                }
             }
         }
     }
@@ -637,6 +830,97 @@ fn analyse_step(app: &mut App, ui: &mut Ui) {
     });
 }
 
+/// How Z homes while the laser head is fitted (swappable heads).
+fn z_homing_editor(
+    ui: &mut Ui,
+    z: &mut openlaser_core::LaserZHoming,
+    printer_z: Option<&str>,
+    has_probe: bool,
+) -> egui::Response {
+    use openlaser_core::ZHomingKind;
+    ui.vertical(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            for k in ZHomingKind::ALL {
+                ui.radio_value(&mut z.kind, k, tr(k.label()));
+            }
+        });
+        let note = |ui: &mut Ui, t: &str| {
+            ui.label(RichText::new(t).color(theme::muted()).size(12.0));
+        };
+        match z.kind {
+            ZHomingKind::AsPrinter => {
+                note(ui, tr("Z homes in laser mode exactly as with the print head. Choose another way if \
+                    the print head homes Z with its nozzle on a switch or with a probe that's on the print head."));
+                if let Some(p) = printer_z {
+                    note(ui, &tf("The printer's Z endstop: {}", &[&p]));
+                }
+            }
+            ZHomingKind::Switch => {
+                egui::Grid::new("z-switch").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+                    let l = ui.label(tr("Switch pin"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut z.switch_pin)
+                            .hint_text(printer_z.map_or(tr("e.g. ^PG12"), |p| p))
+                            .desired_width(160.0),
+                    )
+                    .labelled_by(l.id)
+                    .on_hover_text(tr("Leave empty to use the printer's own Z switch, pressed by the laser head instead."));
+                    ui.end_row();
+                    let l = ui.label(tr("Triggers at Z"));
+                    ui.add(DragValue::new(&mut z.position_endstop).range(-50.0..=500.0).speed(0.05).suffix(" mm"))
+                        .labelled_by(l.id)
+                        .on_hover_text(tr("Klipper's position_endstop with the laser head: the Z at which the switch clicks."));
+                    ui.end_row();
+                });
+            }
+            ZHomingKind::Probe => {
+                egui::Grid::new("z-probe").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+                    let hint = if has_probe { tr("empty = the printer's own probe") } else { tr("e.g. PG15") };
+                    let l = ui.label(tr("Signal pin (white)"));
+                    ui.add(egui::TextEdit::singleline(&mut z.probe_sensor_pin).hint_text(hint).desired_width(160.0))
+                        .labelled_by(l.id);
+                    ui.end_row();
+                    let l = ui.label(tr("Servo pin (orange)"));
+                    ui.add(egui::TextEdit::singleline(&mut z.probe_control_pin).hint_text(hint).desired_width(160.0))
+                        .labelled_by(l.id);
+                    ui.end_row();
+                    let l = ui.label(tr("Probe offset X / Y"));
+                    ui.horizontal(|ui| {
+                        ui.add(DragValue::new(&mut z.probe_x_offset).range(-100.0..=100.0).speed(0.1).suffix(" mm"))
+                            .labelled_by(l.id);
+                        ui.add(DragValue::new(&mut z.probe_y_offset).range(-100.0..=100.0).speed(0.1).suffix(" mm"));
+                    })
+                    .response
+                    .on_hover_text(tr("Where the probe pin is from the laser spot, as in Klipper: + X is to the right, + Y to the back."));
+                    ui.end_row();
+                });
+                if has_probe {
+                    note(ui, tr("With the pins left empty, the printer's own probe section is used with these offsets: for a probe wired to the same connector on both heads."));
+                }
+            }
+        }
+        if z.kind != ZHomingKind::AsPrinter {
+            ui.horizontal_wrapped(|ui| {
+                let mut custom = z.home_xy.is_some();
+                if ui
+                    .checkbox(&mut custom, tr("Home Z at"))
+                    .on_hover_text(tr("Where the head goes to home Z. Unticked: the middle of the bed."))
+                    .changed()
+                {
+                    z.home_xy = custom.then_some([175.0, 175.0]);
+                }
+                if let Some(xy) = &mut z.home_xy {
+                    ui.add(DragValue::new(&mut xy[0]).speed(0.5).prefix("X ").suffix(" mm"));
+                    ui.add(DragValue::new(&mut xy[1]).speed(0.5).prefix("Y ").suffix(" mm"));
+                } else {
+                    note(ui, tr("the middle of the bed"));
+                }
+            });
+        }
+    })
+    .response
+}
+
 fn laser_step(app: &mut App, ui: &mut Ui) {
     let Some(w) = app.wizard.as_mut() else { return };
     let facts = w.facts.clone();
@@ -667,6 +951,19 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
                      laser is on.",
                 ))
             });
+            if k.shared_pins {
+                let printer_z = facts
+                    .as_ref()
+                    .and_then(kl::shared::printer_z_endstop)
+                    .map(str::to_string);
+                let has_probe = facts
+                    .as_ref()
+                    .and_then(kl::shared::probe_section)
+                    .is_some();
+                field(ui, tr("Z homing"), |ui| {
+                    z_homing_editor(ui, &mut k.laser_z, printer_z.as_deref(), has_probe)
+                });
+            }
             field(ui, tr("Laser PWM pin"), |ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut k.laser_pin)
@@ -1206,10 +1503,19 @@ fn rollback_button(w: &mut Wizard, ui: &mut Ui) {
 fn done_step(app: &mut App, ui: &mut Ui) {
     let Some(w) = app.wizard.as_ref() else { return };
     ui.label(
-        RichText::new(format!("{} is ready.", w.draft.name))
+        RichText::new(tf("{} is ready.", &[&w.draft.name]))
             .strong()
             .color(theme::ok()),
     );
+    if w.adopted_partial {
+        ui.label(
+            RichText::new(tr(
+                "Taken over from an older install: the pins were read from openlaser.cfg. Check them \
+                 in Edit machine before the first job; focus height and Z settings start from defaults.",
+            ))
+            .color(theme::warn()),
+        );
+    }
     if w.draft.firmware == Firmware::Klipper {
         ui.label(
             RichText::new(tr(

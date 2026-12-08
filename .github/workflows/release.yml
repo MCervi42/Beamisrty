@@ -81,6 +81,8 @@ jobs:
             <key>LSMinimumSystemVersion</key><string>11.0</string>
             <key>NSHighResolutionCapable</key><true/>
             <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
+            <key>NSLocalNetworkUsageDescription</key><string>OpenLaser looks for Klipper printers on your network and talks to the one you choose.</string>
+            <key>NSBonjourServices</key><array><string>_moonraker._tcp</string></array>
           </dict>
           </plist>
           EOF

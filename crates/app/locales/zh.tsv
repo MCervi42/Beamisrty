@@ -1376,3 +1376,43 @@ not chosen	未选择
 ‹ Back to {}	‹ 返回{}
 Filled squares at different line intervals. The largest interval that still clears the paint completely is about your laser's dot size: enter it as "Laser dot size" in PCB mode.	不同线间距的填充方块。仍能完全去除涂层的最大间距约等于激光光斑尺寸：在 PCB 模式中将其填为“激光光斑尺寸”。
 Rows of on/off dots at rising speeds, the hardest pattern to stream. Where the head stutters or the dots smear, the machine can't keep up: engrave images slower than that, or with a larger interval. Mostly useful with Klipper.	逐渐加速的开/关点阵，是最难传输的图案。在激光头卡顿或点变模糊处，说明机器跟不上：雕刻图片时要比这更慢，或用更大的间距。主要对 Klipper 有用。
+
+# Printer search, laser-mode recovery, Z homing with the laser head
+Add it as it is	按原样添加
+An earlier OpenLaser setup switched it to laser mode, so the print head's sections are turned off and the assistant can't see the whole printer.	之前的 OpenLaser 设置已将它切换到激光模式，打印头相关配置段已关闭，向导看不到完整的打印机。
+BLTouch / probe on the laser head	激光头上的 BLTouch / 探针
+Endstop switch	限位开关
+Find printers	查找打印机
+Home Z at	Z 回零位置
+If that setup works, add it as it is. To change the setup, OpenLaser turns the print head's sections back on (printer mode), reads the printer, and you finish the steps as usual; at the end, pick the head that's fitted and, with the laser head on, it goes straight back to laser mode. In between, Klipper may say it can't read the hotend temperature: expected with the laser head fitted.	如果那套设置能用，就按原样添加。要修改设置，OpenLaser 会重新打开打印头配置段（打印模式）、读取打印机，然后照常完成各步骤；最后选择当前装着的打印头，若装的是激光头会直接切回激光模式。期间 Klipper 可能提示无法读取热端温度：装着激光头时这是正常的。
+Keeps laser mode and the installed setup: OpenLaser reads its answers from openlaser.cfg. For an install that worked but was never added here.	保留激光模式和已安装的设置：OpenLaser 从 openlaser.cfg 读取设置。适用于已能工作但尚未在此添加的安装。
+Klipper's position_endstop with the laser head: the Z at which the switch clicks.	激光头对应的 Klipper position_endstop：开关触发时的 Z 值。
+Leave empty to use the printer's own Z switch, pressed by the laser head instead.	留空则使用打印机自己的 Z 限位开关，改由激光头按下。
+Looking for printers on the network…	正在网络中查找打印机…
+Looks for Klipper printers (Moonraker) on this computer's network: by name, by announcement, and by trying each address. Takes a few seconds.	在本机所在网络中查找 Klipper 打印机（Moonraker）：按名称、按广播、并逐个尝试地址。需要几秒钟。
+No printers found. Check the printer is on and on the same network, or type its address. On a Mac, allow OpenLaser in System Settings › Privacy & Security › Local Network.	未找到打印机。请确认打印机已开机且在同一网络，或手动输入地址。在 Mac 上，请在“系统设置 › 隐私与安全性 › 本地网络”中允许 OpenLaser。
+Probe offset X / Y	探针偏移 X / Y
+Reading the installed setup…	正在读取已安装的设置…
+Reading the printer's configuration…	正在读取打印机配置…
+Same as printer mode	与打印模式相同
+Servo pin (orange)	舵机引脚（橙色）
+Signal pin (white)	信号引脚（白色）
+Switch pin	开关引脚
+Switch to printer mode and set up again	切换到打印模式并重新设置
+Switching to printer mode and reading the printer…	正在切换到打印模式并读取打印机…
+Taken over from an older install: the pins were read from openlaser.cfg. Check them in Edit machine before the first job; focus height and Z settings start from defaults.	从旧安装接管：引脚读取自 openlaser.cfg。首次作业前请在“编辑机器”中检查；焦点高度和 Z 设置为默认值。
+The printer's Z endstop: {}	打印机的 Z 限位：{}
+This printer is in laser mode	这台打印机处于激光模式
+Triggers at Z	触发于 Z
+Where the head goes to home Z. Unticked: the middle of the bed.	Z 回零时打印头所在位置。不勾选则为工作台中央。
+Where the probe pin is from the laser spot, as in Klipper: + X is to the right, + Y to the back.	探针相对激光光斑的位置，与 Klipper 相同：+X 向右，+Y 向后。
+With the pins left empty, the printer's own probe section is used with these offsets: for a probe wired to the same connector on both heads.	引脚留空时，会使用打印机自己的探针配置段并套用这些偏移：适用于两个头在同一接口上接探针的情况。
+Z homes in laser mode exactly as with the print head. Choose another way if the print head homes Z with its nozzle on a switch or with a probe that's on the print head.	激光模式下 Z 回零方式与打印头完全相同。如果打印头是用喷嘴压限位开关、或用装在打印头上的探针来回零 Z，请选择其他方式。
+Z homing	Z 回零
+e.g. PG15	例如 PG15
+e.g. ^PG12	例如 ^PG12
+empty = the printer's own probe	留空 = 打印机自己的探针
+ready	就绪
+the middle of the bed	工作台中央
+unknown	未知
+{} is ready.	{} 已就绪。

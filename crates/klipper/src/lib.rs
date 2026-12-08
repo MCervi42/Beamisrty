@@ -12,6 +12,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+pub mod recover;
 pub mod shared;
 
 pub const CONFIG_FILE: &str = "openlaser.cfg";
@@ -521,11 +522,21 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
             out.push(issue(
                 Level::Info,
                 format!(
-                    "Swappable head: in laser mode OpenLaser turns these sections off, and turns them \
+                    "Swappable head: in laser mode OpenLaser turns these off, and turns them \
                      back on in printer mode: {}. Switch modes from the Device page after swapping \
                      the head. SAVE_CONFIG is blocked in laser mode so saved values can't be lost.",
-                    plan.off.iter().map(|s| format!("[{s}]")).collect::<Vec<_>>().join(", ")
+                    plan.off
+                        .iter()
+                        .map(|s| shared::describe_off(s))
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 ),
+            ));
+        }
+        for (error, message) in shared::z_homing_issues(setup, facts) {
+            out.push(issue(
+                if error { Level::Error } else { Level::Info },
+                message,
             ));
         }
         for m in &plan.mentions {
@@ -823,6 +834,9 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
         w,
         "# hand edits are overwritten. Put your own additions in another file."
     );
+    // The answers, so another computer (or a later setup) can take the
+    // printer over without installing again.
+    let _ = writeln!(w, "{}", recover::setup_line(setup, z));
     let _ = writeln!(w, "#");
     let _ = writeln!(
         w,
@@ -895,6 +909,10 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
         let ov = shared::overrides(&shared::head_plan(setup, facts));
         if !ov.is_empty() {
             let _ = write!(w, "{ov}");
+        }
+        let zh = shared::z_homing_config(setup, facts);
+        if !zh.is_empty() {
+            let _ = write!(w, "{zh}");
         }
         let _ = writeln!(
             w,
