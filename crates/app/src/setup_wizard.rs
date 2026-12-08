@@ -368,6 +368,22 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         if show_backups {
             let url = app.wizard.as_ref().map(|w| w.url()).unwrap_or_default();
             ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                let busy = app.repair_task.is_some();
+                if ui
+                    .add_enabled(!busy, egui::Button::new(tr("Repair config files")))
+                    .on_hover_text(tr(REPAIR_HELP))
+                    .clicked()
+                {
+                    app.repair_at(url.clone());
+                }
+                ui.label(
+                    RichText::new(tr("Try this first if OpenLaser set the printer up: it fixes what older versions got wrong and keeps everything else."))
+                        .color(theme::muted())
+                        .size(12.0),
+                );
+            });
+            ui.add_space(6.0);
             crate::backups::panel(app, ui, &url);
         }
         ui.add_space(8.0);
@@ -386,6 +402,12 @@ fn field(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> egui::Response) 
     ui.end_row();
     r
 }
+
+/// What "Repair config files" fixes (also its tooltip on the Device page).
+pub const REPAIR_HELP: &str = "Fixes config files written by older OpenLaser versions, which can stop Klipper with \
+     \"Option 'z_offset' in section 'probe' must be specified\" (laser mode hid the SAVE_CONFIG block) or \
+     \"Option 'maximum_mcu_duration' … must have maximum of 3.0\". Keeps the mode and everything else, \
+     backs the files up first and restarts Klipper.";
 
 const SEARCH_LABEL: &str = "Looking for printers on the network…";
 
@@ -883,6 +905,30 @@ fn z_homing_editor(
                         .on_hover_text(tr("Klipper's position_endstop with the laser head: the Z at which the switch clicks."));
                     ui.end_row();
                 });
+            }
+            ZHomingKind::Sensor => {
+                egui::Grid::new("z-sensor").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+                    let l = ui.label(tr("Sensor pin"));
+                    ui.add(egui::TextEdit::singleline(&mut z.sensor_pin).hint_text(tr("e.g. ^PG15")).desired_width(160.0))
+                        .labelled_by(l.id)
+                        .on_hover_text(tr("The pin the sensor's signal wire goes to. ^ turns on the pull-up (needed for most NPN sensors); add ! if Klipper shows it triggered with nothing under it."));
+                    ui.end_row();
+                    let l = ui.label(tr("Sensor offset X / Y"));
+                    ui.horizontal(|ui| {
+                        ui.add(DragValue::new(&mut z.probe_x_offset).range(-100.0..=100.0).speed(0.1).suffix(" mm"))
+                            .labelled_by(l.id);
+                        ui.add(DragValue::new(&mut z.probe_y_offset).range(-100.0..=100.0).speed(0.1).suffix(" mm"));
+                    })
+                    .response
+                    .on_hover_text(tr("Where the sensor is from the laser spot, as in Klipper: + X is to the right, + Y to the back."));
+                    ui.end_row();
+                    let l = ui.label(tr("Triggers at Z"));
+                    ui.add(DragValue::new(&mut z.sensor_z_offset).range(-20.0..=50.0).speed(0.05).suffix(" mm"))
+                        .labelled_by(l.id)
+                        .on_hover_text(tr("Klipper's z_offset: the height above Z 0 at which the sensor triggers. Run PROBE_CALIBRATE in laser mode to measure it."));
+                    ui.end_row();
+                });
+                note(ui, tr("The sensor becomes Klipper's probe in laser mode: it homes Z, and gantry levelling (QUAD_GANTRY_LEVEL) and bed meshes can use it. The printer's own probe is turned off until printer mode."));
             }
             ZHomingKind::Probe => {
                 egui::Grid::new("z-probe").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {

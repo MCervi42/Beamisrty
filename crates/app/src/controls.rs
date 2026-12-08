@@ -424,12 +424,7 @@ pub fn head_card(app: &mut App, ui: &mut Ui) {
             }
             if ui
                 .add_enabled(!app.job_running && !repairing, egui::Button::new(tr("Repair config files")).small())
-                .on_hover_text(tr(
-                    "If Klipper stopped with \"Option 'z_offset' in section 'probe' must be specified\" (or \
-                     lost other saved values) in laser mode: files switched by an older OpenLaser hid the \
-                     whole SAVE_CONFIG block. This fixes them without changing the mode, backs them up, \
-                     and restarts Klipper.",
-                ))
+                .on_hover_text(tr(crate::setup_wizard::REPAIR_HELP))
                 .clicked()
             {
                 app.repair_head();

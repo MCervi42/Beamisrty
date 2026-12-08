@@ -1460,3 +1460,15 @@ Like most retail packaging: glued once at the side, the lids tuck in top and bot
 No glue or tape: the side walls fold over twice and lock with tabs into the base; the lid tucks in at the front.	无需胶水或胶带：侧壁对折两次，用卡舌锁进底部；盖子在前面插入。
 An open tray: the corner tabs are glued inside the short walls. Add a matching lid that slides over it.	开口托盘：角片粘在短边内侧。可添加一个套在上面的配套盖子。
 A tube open at both ends, glued with the side flap: a band around another box, a slip cover.	两端开口的套筒，用侧边粘合：可作另一个盒子的腰封或外套。
+Endstop switch on the frame	机架上的限位开关
+Inductive sensor / endstop on the laser head	激光头上的电感传感器 / 限位开关
+BLTouch on the laser head	激光头上的 BLTouch
+Try this first if OpenLaser set the printer up: it fixes what older versions got wrong and keeps everything else.	如果打印机是用 OpenLaser 设置的，请先试这个：它会修复旧版本的错误，其余内容保持不变。
+Sensor pin	传感器引脚
+The pin the sensor's signal wire goes to. ^ turns on the pull-up (needed for most NPN sensors); add ! if Klipper shows it triggered with nothing under it.	传感器信号线所接的引脚。^ 开启上拉（大多数 NPN 传感器需要）；如果下方没有东西时 Klipper 显示已触发，请加上 !。
+Sensor offset X / Y	传感器偏移 X / Y
+Where the sensor is from the laser spot, as in Klipper: + X is to the right, + Y to the back.	传感器相对激光光斑的位置，与 Klipper 相同：+X 向右，+Y 向后。
+Klipper's z_offset: the height above Z 0 at which the sensor triggers. Run PROBE_CALIBRATE in laser mode to measure it.	Klipper 的 z_offset：传感器在 Z 0 之上多高处触发。在激光模式下运行 PROBE_CALIBRATE 来测量。
+The sensor becomes Klipper's probe in laser mode: it homes Z, and gantry levelling (QUAD_GANTRY_LEVEL) and bed meshes can use it. The printer's own probe is turned off until printer mode.	在激光模式下，该传感器成为 Klipper 的探针：用于 Z 归零，龙门调平（QUAD_GANTRY_LEVEL）和网床也可使用它。打印机自带的探针在回到打印模式前保持关闭。
+Fixes config files written by older OpenLaser versions, which can stop Klipper with "Option 'z_offset' in section 'probe' must be specified" (laser mode hid the SAVE_CONFIG block) or "Option 'maximum_mcu_duration' … must have maximum of 3.0". Keeps the mode and everything else, backs the files up first and restarts Klipper.	修复旧版 OpenLaser 写入的配置文件，这些文件可能使 Klipper 因 "Option 'z_offset' in section 'probe' must be specified"（激光模式隐藏了 SAVE_CONFIG 块）或 "Option 'maximum_mcu_duration' … must have maximum of 3.0" 而停止。保留当前模式和其他所有内容，先备份文件，再重启 Klipper。
+e.g. ^PG15	例如 ^PG15

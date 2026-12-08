@@ -229,6 +229,17 @@ fn z_homing_off(setup: &KlipperSetup, facts: &PrinterFacts) -> Vec<String> {
             }
             out.push(line("position_endstop"));
         }
+        ZHomingKind::Sensor => {
+            out.push(line("endstop_pin"));
+            out.push(line("position_endstop"));
+            // Klipper allows one probe: the laser head's replaces the
+            // printer's.
+            for p in ["bltouch", "probe"] {
+                if facts.sections.contains_key(p) {
+                    out.push(p.to_string());
+                }
+            }
+        }
         ZHomingKind::Probe => {
             out.push(line("endstop_pin"));
             out.push(line("position_endstop"));
@@ -302,6 +313,18 @@ pub fn z_homing_config(setup: &KlipperSetup, facts: &PrinterFacts) -> String {
             }
             w.push_str("[stepper_z]\nendstop_pin: probe:z_virtual_endstop\n\n");
         }
+        ZHomingKind::Sensor => {
+            // A probe section makes the sensor the Z endstop, and lets
+            // QUAD_GANTRY_LEVEL / Z_TILT_ADJUST / meshes use it.
+            w.push_str(&format!(
+                "[probe]\npin: {}\nx_offset: {}\ny_offset: {}\nz_offset: {}\nspeed: 5\nlift_speed: 10\n\n",
+                z.sensor_pin.trim(),
+                fmt(z.probe_x_offset),
+                fmt(z.probe_y_offset),
+                fmt(z.sensor_z_offset)
+            ));
+            w.push_str("[stepper_z]\nendstop_pin: probe:z_virtual_endstop\n\n");
+        }
         ZHomingKind::AsPrinter => {}
     }
     w.push_str(&format!(
@@ -345,6 +368,22 @@ pub fn z_homing_issues(setup: &KlipperSetup, facts: &PrinterFacts) -> Vec<(bool,
                 out.push((
                     true,
                     format!("'{pin}' is not a valid pin name for the Z switch."),
+                ));
+            }
+        }
+        ZHomingKind::Sensor => {
+            let pin = z.sensor_pin.trim();
+            if pin.is_empty() {
+                out.push((
+                    true,
+                    "Enter the pin of the sensor on the laser head (e.g. ^PG15; add ! if it reads \
+                     triggered when nothing is under it)."
+                        .to_string(),
+                ));
+            } else if crate::normalize_pin(pin).is_none() {
+                out.push((
+                    true,
+                    format!("'{pin}' is not a valid pin name for the sensor."),
                 ));
             }
         }
@@ -542,6 +581,46 @@ pub fn switch_text(text: &str, off: &[String], laser: bool) -> String {
 
 /// Starts every line of Klipper's SAVE_CONFIG block.
 const AUTOSAVE_PREFIX: &str = "#*# ";
+
+/// The laser's `maximum_mcu_duration`, s. Klipper allows at most 3 for
+/// `[pwm_tool]`; versions before 0.2.3 wrote 5, which halts Klipper.
+pub const MCU_DURATION: f64 = 2.0;
+
+/// Everything [`repair_autosave`] fixes, plus values older versions wrote
+/// that Klipper refuses.
+pub fn repair(text: &str) -> String {
+    repair_values(&repair_autosave(text))
+}
+
+/// `maximum_mcu_duration` above Klipper's limit in OpenLaser's laser
+/// section, set back to [`MCU_DURATION`].
+pub fn repair_values(text: &str) -> String {
+    let mut section = String::new();
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\n', '\r']);
+        let t = body.trim();
+        if let Some(name) = t.strip_prefix('[').and_then(|r| r.split_once(']')) {
+            section = name.0.trim().to_string();
+        }
+        if section == "pwm_tool openlaser_laser" {
+            if let Some((key, value)) = t.split_once([':', '=']) {
+                let too_big = value
+                    .split('#')
+                    .next()
+                    .and_then(|v| v.trim().parse::<f64>().ok())
+                    .is_some_and(|v| v > 3.0);
+                if key.trim() == "maximum_mcu_duration" && too_big {
+                    out.push_str(&format!("maximum_mcu_duration: {MCU_DURATION}"));
+                    out.push_str(&line[body.len()..]);
+                    continue;
+                }
+            }
+        }
+        out.push_str(line);
+    }
+    out
+}
 
 /// Removes every laser-mode mark, wherever it is: at the start of a line,
 /// after the SAVE_CONFIG prefix, or (from older versions) in front of it.
@@ -870,6 +949,50 @@ z_offset: 1.0
     /// marked saved lines in front of "#*#", Klipper dropped the whole block,
     /// and stopped with "Option 'z_offset' in section 'probe' must be
     /// specified". Switching again repairs such a file.
+    #[test]
+    fn repair_lowers_mcu_duration_only_for_the_laser() {
+        let old = "[pwm_tool openlaser_laser]\npin: PA0\nmaximum_mcu_duration: 5\n\n[output_pin x]\nmaximum_mcu_duration: 5\n";
+        let fixed = repair(old);
+        assert_eq!(
+            fixed,
+            "[pwm_tool openlaser_laser]\npin: PA0\nmaximum_mcu_duration: 2\n\n[output_pin x]\nmaximum_mcu_duration: 5\n"
+        );
+        assert_eq!(repair(&fixed), fixed, "nothing left to fix");
+        assert_eq!(
+            repair_values("[pwm_tool openlaser_laser]\nmaximum_mcu_duration: 3\n")
+                .lines()
+                .last(),
+            Some("maximum_mcu_duration: 3")
+        );
+    }
+
+    #[test]
+    fn toolhead_sensor_becomes_the_probe_in_laser_mode() {
+        let mut setup = KlipperSetup::default();
+        setup.laser_z.kind = ZHomingKind::Sensor;
+        setup.laser_z.sensor_pin = "^PG15".into();
+        setup.laser_z.probe_y_offset = 20.0;
+        setup.laser_z.sensor_z_offset = 1.5;
+        let facts = voron_facts();
+        assert!(facts.sections.contains_key("probe"));
+        let cfg = z_homing_config(&setup, &facts);
+        assert!(
+            cfg.contains("[probe]\npin: ^PG15\nx_offset: 0\ny_offset: 20\nz_offset: 1.5\n"),
+            "{cfg}"
+        );
+        assert!(cfg.contains("endstop_pin: probe:z_virtual_endstop"));
+        assert!(cfg.contains("[safe_z_home]"));
+        let off = z_homing_off(&setup, &facts);
+        assert!(
+            off.contains(&"probe".to_string()),
+            "the printer's probe is turned off"
+        );
+        assert!(off.iter().any(|o| o.ends_with("endstop_pin")));
+        assert!(z_homing_issues(&setup, &facts).iter().all(|(e, _)| !e));
+        setup.laser_z.sensor_pin.clear();
+        assert!(z_homing_issues(&setup, &facts).iter().any(|(e, _)| *e));
+    }
+
     #[test]
     fn saved_probe_offset_survives_laser_mode() {
         let printer = "\

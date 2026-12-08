@@ -793,6 +793,23 @@ fn screenshots() {
         w.step = Step::Laser;
         app.wizard = Some(w);
     });
+    shoot("38b-z-homing-inductive-sensor", |app| {
+        app.phase = Phase::Machine;
+        let ctx = egui::Context::default();
+        let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
+        let cfg = voron_config();
+        w.facts = Some(openlaser_klipper::analyse(&cfg.settings, None));
+        w.printer = Some(cfg);
+        if let Some(k) = w.draft.klipper.as_mut() {
+            k.shared_pins = true;
+            k.laser_z.kind = openlaser_core::ZHomingKind::Sensor;
+            k.laser_z.sensor_pin = "^PG15".into();
+            k.laser_z.probe_y_offset = 25.0;
+            k.laser_z.sensor_z_offset = 1.2;
+        }
+        w.step = Step::Laser;
+        app.wizard = Some(w);
+    });
     for (i, style) in openlaser_core::carton::CartonStyle::ALL
         .into_iter()
         .enumerate()

@@ -220,6 +220,11 @@ pub struct LaserZHoming {
     /// Probe: where the probe sits from the laser, mm (Klipper's offsets).
     pub probe_x_offset: f64,
     pub probe_y_offset: f64,
+    /// Sensor: the pin of the inductive sensor (or other switch) on the
+    /// laser head, with Klipper's `^` / `!` as needed, e.g. `^!PG15`.
+    pub sensor_pin: String,
+    /// Sensor: how far above Z 0 it triggers, mm (Klipper's `z_offset`).
+    pub sensor_z_offset: f64,
 }
 
 impl Default for LaserZHoming {
@@ -233,6 +238,8 @@ impl Default for LaserZHoming {
             probe_control_pin: String::new(),
             probe_x_offset: 0.0,
             probe_y_offset: 0.0,
+            sensor_pin: String::new(),
+            sensor_z_offset: 1.0,
         }
     }
 }
@@ -246,16 +253,20 @@ pub enum ZHomingKind {
     Switch,
     /// A BLTouch (or other probe) on the laser head.
     Probe,
+    /// An inductive sensor (or any switch) on the laser head: a Klipper
+    /// `[probe]` that is also the Z endstop, and can level the gantry.
+    Sensor,
 }
 
 impl ZHomingKind {
-    pub const ALL: [Self; 3] = [Self::AsPrinter, Self::Switch, Self::Probe];
+    pub const ALL: [Self; 4] = [Self::AsPrinter, Self::Switch, Self::Sensor, Self::Probe];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::AsPrinter => "Same as printer mode",
-            Self::Switch => "Endstop switch",
-            Self::Probe => "BLTouch / probe on the laser head",
+            Self::Switch => "Endstop switch on the frame",
+            Self::Sensor => "Inductive sensor / endstop on the laser head",
+            Self::Probe => "BLTouch on the laser head",
         }
     }
 }

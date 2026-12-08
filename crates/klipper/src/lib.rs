@@ -874,9 +874,10 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     if setup.output == LaserOutput::PwmTool {
         let _ = writeln!(
             w,
-            "# If the host stops answering, the board turns the laser off within 5 s."
+            "# If the host stops answering, the board turns the laser off within {} s.",
+            shared::MCU_DURATION
         );
-        let _ = writeln!(w, "maximum_mcu_duration: 5");
+        let _ = writeln!(w, "maximum_mcu_duration: {}", shared::MCU_DURATION);
     }
     let _ = writeln!(w);
 
