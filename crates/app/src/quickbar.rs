@@ -57,8 +57,10 @@ fn pill_button(ui: &mut Ui, text: &str, tip: &str) -> bool {
 
 /// The view bar, bottom right.
 pub fn view_bar(app: &mut App, ui: &mut Ui, r: Rect) {
+    // On a narrow canvas only the bed and zoom buttons stay.
+    let narrow = r.width() < 600.0;
     let area = Rect::from_min_max(
-        pos2(r.right() - 330.0, r.bottom() - 46.0),
+        pos2(r.right() - 400.0, r.bottom() - 46.0),
         pos2(r.right() - 10.0, r.bottom() - 10.0),
     );
     ui.scope_builder(
@@ -77,7 +79,7 @@ pub fn view_bar(app: &mut App, ui: &mut Ui, r: Rect) {
                         if pill_button(ui, tr("Whole bed"), tr("Show the whole bed, centred")) {
                             app.canvas.fit_to = Some(bed(app));
                         }
-                        if pill_button(ui, tr("Design"), tr("Show the whole design")) {
+                        if !narrow && pill_button(ui, tr("Design"), tr("Show the whole design")) {
                             app.canvas.fit_to = Some(
                                 app.doc
                                     .bounds()
@@ -85,7 +87,8 @@ pub fn view_bar(app: &mut App, ui: &mut Ui, r: Rect) {
                                     .inflate(5.0, 5.0),
                             );
                         }
-                        if !app.selection.is_empty()
+                        if !narrow
+                            && !app.selection.is_empty()
                             && pill_button(ui, tr("Selection"), tr("Zoom to the selected shapes"))
                         {
                             if let Some(b) = app.selection_bounds() {
@@ -116,9 +119,11 @@ pub fn place_bar(app: &mut App, ui: &mut Ui, r: Rect) {
     {
         return;
     }
+    // On a narrow canvas only the grid shows (its middle dot centres).
+    let compact = r.width() < 600.0;
     let area = Rect::from_min_size(
         pos2(r.left() + 10.0, r.bottom() - 112.0),
-        vec2(220.0, 102.0),
+        vec2(if compact { 140.0 } else { 300.0 }, 102.0),
     );
     let mut pick = None;
     ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
@@ -130,8 +135,16 @@ pub fn place_bar(app: &mut App, ui: &mut Ui, r: Rect) {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     pick = crate::position::anchor_grid(ui, "put-on-bed", None, true);
+                    if compact {
+                        return;
+                    }
                     ui.vertical(|ui| {
-                        ui.label(RichText::new(tr("Put on the bed")).strong().size(12.0));
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(tr("Put on the bed")).strong().size(12.0),
+                            )
+                            .extend(),
+                        );
                         ui.label(
                             RichText::new(if app.selection.is_empty() {
                                 tr("the whole design")

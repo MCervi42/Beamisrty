@@ -117,6 +117,12 @@ More screens in [`docs/screens/`](docs/screens/).
 - **G-code export** with a summary and a peek at the code: save it, copy it,
   or send it to the printer's file list to start later (Klipper). Also
   **SVG and DXF** export, and **templates** to start new projects from.
+- **Follow-up passes:** after a layer's own passes, run the same shapes again
+  with other settings: a low-power, fast **clean-up** across the engraving to
+  lift soot and residue, a crisp **outline** around a fill, or a defocused
+  **polish**. Each has its own power, speed, passes, interval, angle, focus
+  offset and air, and can be switched off without losing it. Set them on a
+  layer (Cut settings › Then) or save them with a material's operation.
 - **Layers:** Line (cut/score) or Fill (engrave), with speed, power, passes,
   fill interval, output on/off and run order.
 - **Prepare:** status lights (LINK, HOMED, BOUNDS, OUTPUT, FRAMED, CHECK),
@@ -170,6 +176,10 @@ More screens in [`docs/screens/`](docs/screens/).
   downloads the version for your system, checks it against the release's
   SHA-256 list and installs it; restart to use it. Optional check at start-up.
 - **Settings:** one page with sections, search and reset.
+- **Fits any window:** long machine, material and layer names are cut short
+  (hover for the full name) instead of pushing panels off the screen; side
+  panels keep a sensible width; the step bar, canvas buttons and machine
+  cards get more compact on small windows; tall dialogs scroll.
 - **Languages:** English, Russian and Chinese (simplified). Chinese uses the
   system's Chinese font. To add a language, see `crates/app/locales/`.
 - **Looks the part:** a boot screen where the laser engraves the logo (click

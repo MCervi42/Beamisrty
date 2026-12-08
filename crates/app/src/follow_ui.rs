@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Follow-up passes: extra runs over a layer's shapes after its own passes,
+//! with their own settings (a low-power clean-up after engraving, an
+//! outline around a fill, a defocused polish). Shared by the layer panel
+//! and the material editor.
+
+use egui::{vec2, DragValue, RichText, Ui};
+use openlaser_core::{AirMode, FollowUp, LayerMode};
+
+use crate::i18n::tr;
+use crate::theme;
+
+/// A ready-made starting point: name, tooltip, settings.
+type Kind = (&'static str, &'static str, fn() -> FollowUp);
+
+const KINDS: [Kind; 3] = [
+    (
+        "Clean-up",
+        "Low power and fast, across the first lines: lifts soot and residue without marking deeper",
+        FollowUp::clean_up,
+    ),
+    (
+        "Outline",
+        "Traces the shapes' edges once: a crisp border around an engraving",
+        FollowUp::outline,
+    ),
+    (
+        "Polish",
+        "Out of focus and gentle: evens out the surface",
+        FollowUp::polish,
+    ),
+];
+
+/// Edits the list; returns true when anything changed.
+pub fn editor(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug + Copy,
+    list: &mut Vec<FollowUp>,
+    has_z: bool,
+) -> bool {
+    let mut changed = false;
+    ui.label(RichText::new(tr("Then")).strong()).on_hover_text(tr(
+        "Extra passes over the same shapes after these settings, each with its own: clean-up, outline, polish…",
+    ));
+    let mut remove = None;
+    for (k, f) in list.iter_mut().enumerate() {
+        egui::Frame::new()
+            .fill(theme::surface())
+            .stroke(egui::Stroke::new(1.0, theme::border()))
+            .corner_radius(theme::radius())
+            .inner_margin(egui::Margin::same(8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    changed |= ui
+                        .checkbox(&mut f.enabled, "")
+                        .on_hover_text(tr("Untick to skip this pass without losing its settings"))
+                        .changed();
+                    changed |= ui
+                        .add(
+                            egui::TextEdit::singleline(&mut f.name)
+                                .desired_width(110.0)
+                                .id_salt(("fu-name", salt, k)),
+                        )
+                        .changed();
+                    changed |= ui
+                        .selectable_value(&mut f.mode, LayerMode::Fill, tr("Fill"))
+                        .on_hover_text(tr("Goes over the areas line by line"))
+                        .changed();
+                    changed |= ui
+                        .selectable_value(&mut f.mode, LayerMode::Line, tr("Line"))
+                        .on_hover_text(tr("Follows the outlines"))
+                        .changed();
+                    if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
+                        remove = Some(k);
+                    }
+                });
+                if !f.enabled {
+                    return;
+                }
+                egui::Grid::new(("fu-grid", salt, k))
+                    .num_columns(4)
+                    .spacing(vec2(8.0, 6.0))
+                    .show(ui, |ui| {
+                        let l = ui.label(tr("Power"));
+                        changed |= ui
+                            .add(
+                                DragValue::new(&mut f.power_pct)
+                                    .range(0.1..=100.0)
+                                    .speed(0.5)
+                                    .suffix(" %"),
+                            )
+                            .labelled_by(l.id)
+                            .changed();
+                        let l = ui.label(tr("Speed"));
+                        changed |= ui
+                            .add(
+                                DragValue::new(&mut f.speed_mm_min)
+                                    .range(1.0..=60_000.0)
+                                    .speed(10.0),
+                            )
+                            .labelled_by(l.id)
+                            .on_hover_text("mm/min")
+                            .changed();
+                        ui.end_row();
+                        let l = ui.label(tr("Passes"));
+                        changed |= ui
+                            .add(DragValue::new(&mut f.passes).range(1..=50))
+                            .labelled_by(l.id)
+                            .changed();
+                        if f.mode == LayerMode::Fill {
+                            let l = ui.label(tr("Interval"));
+                            changed |= ui
+                                .add(
+                                    DragValue::new(&mut f.interval_mm)
+                                        .range(0.01..=2.0)
+                                        .speed(0.005)
+                                        .suffix(" mm"),
+                                )
+                                .labelled_by(l.id)
+                                .on_hover_text(tr("Distance between fill lines"))
+                                .changed();
+                        }
+                        ui.end_row();
+                        if f.mode == LayerMode::Fill {
+                            let l = ui.label(tr("Angle"));
+                            changed |= ui
+                                .add(
+                                    DragValue::new(&mut f.angle_offset_deg)
+                                        .range(-180.0..=180.0)
+                                        .speed(1.0)
+                                        .suffix("°"),
+                                )
+                                .labelled_by(l.id)
+                                .on_hover_text(tr(
+                                    "Turned against the layer's own fill lines: 90° crosses them",
+                                ))
+                                .changed();
+                        }
+                        if has_z {
+                            let l = ui.label(tr("Focus"));
+                            changed |= ui
+                                .add(
+                                    DragValue::new(&mut f.z_offset_mm)
+                                        .range(-20.0..=20.0)
+                                        .speed(0.1)
+                                        .suffix(" mm"),
+                                )
+                                .labelled_by(l.id)
+                                .on_hover_text(tr(
+                                    "Focus offset: + lifts the laser (softer, wider)",
+                                ))
+                                .changed();
+                        }
+                        ui.end_row();
+                    });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(tr("Air"));
+                    for (m, t) in [
+                        (AirMode::Machine, tr("As set")),
+                        (AirMode::On, tr("On")),
+                        (AirMode::Off, tr("Off")),
+                    ] {
+                        changed |= ui.selectable_value(&mut f.air, m, t).changed();
+                    }
+                });
+            });
+        ui.add_space(4.0);
+    }
+    if let Some(k) = remove {
+        list.remove(k);
+        changed = true;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new(tr("Add a pass:"))
+                .color(theme::muted())
+                .size(12.0),
+        );
+        for (name, tip, make) in KINDS {
+            if ui
+                .small_button(format!("+ {}", tr(name)))
+                .on_hover_text(tr(tip))
+                .clicked()
+            {
+                let mut f = make();
+                f.name = tr(name).to_string();
+                if !has_z {
+                    f.z_offset_mm = 0.0;
+                }
+                list.push(f);
+                changed = true;
+            }
+        }
+    });
+    changed
+}

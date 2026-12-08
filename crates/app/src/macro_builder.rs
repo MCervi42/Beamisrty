@@ -445,7 +445,7 @@ fn card_list(
             });
             if let Card::Repeat { cards: inner, .. } = card {
                 let here = target == path.as_slice();
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.add_space(10.0);
                     ui.vertical(|ui| {
                         if let Some(a) = card_list(ui, inner, path, target, devices, macros) {
@@ -535,14 +535,14 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     let mut action: Option<&str> = None;
     let code = cards::compile(&e.cards, &prof.card_target());
     let list_h = (ctx.content_rect().height() - 330.0).clamp(220.0, 460.0);
-    egui::Window::new(tr("Macro builder"))
+    crate::theme::window(ctx, tr("Macro builder"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
         .show(ctx, |ui| {
-            ui.set_width(860.0);
+            ui.set_width(crate::theme::fit_width(ui.ctx(), 860.0));
             ui.horizontal(|ui| {
                 let l = ui.label(tr("Name"));
                 ui.add(egui::TextEdit::singleline(&mut e.name).desired_width(200.0).font(egui::TextStyle::Heading)).labelled_by(l.id);
@@ -620,7 +620,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                 });
             });
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.add(theme::primary_button(tr("Save macro"))).clicked() {
                     action = Some("save");
                 }

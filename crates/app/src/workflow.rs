@@ -5,9 +5,7 @@
 //! lights show what is ready at a glance, and a checklist gates the one
 //! irreversible action, firing the laser. Every step stays reachable.
 
-use egui::{
-    pos2, vec2, Align, Align2, Color32, FontId, Layout, Margin, RichText, Sense, Stroke, Ui,
-};
+use egui::{pos2, vec2, Align2, Color32, FontId, Margin, RichText, Sense, Stroke, Ui};
 use openlaser_core::{Connection, Firmware};
 use openlaser_drivers::Command;
 
@@ -35,32 +33,32 @@ fn phase_state(app: &mut App, p: Phase) -> (bool, String) {
                 let prof = app.settings.profile();
                 (true, format!("{} · {}", prof.name, prof.firmware.label()))
             } else {
-                (false, "Choose your machine".into())
+                (false, tr("Choose your machine").into())
             }
         }
         Phase::Material => match &app.doc.material {
             Some(m) => (true, format!("{} · {} mm", m.name, m.thickness_mm)),
-            None => (false, "Optional".into()),
+            None => (false, tr("Optional").into()),
         },
         Phase::Design => {
             let n = app.doc.shape_count();
             if n == 0 {
-                (false, "Import or draw".into())
+                (false, tr("Import or draw").into())
             } else {
                 let layers = app.doc.used_layers().len();
-                (true, format!("{n} shapes · {layers} layers"))
+                (true, tf("{} shapes · {} layers", &[&n, &layers]))
             }
         }
         Phase::Prepare => {
             let n = app.checklist_items().len();
             let done = app.checklist.iter().take(n).filter(|&&c| c).count();
             let ok = app.is_connected() && blockers(app).is_empty();
-            let link = if app.is_connected() {
-                ""
+            let list = tf("Checklist {}/{}", &[&done, &n]);
+            if app.is_connected() {
+                (ok, list)
             } else {
-                "Not connected · "
-            };
-            (ok, format!("{link}Checklist {done}/{n}"))
+                (ok, format!("{} · {list}", tr("Not connected")))
+            }
         }
         Phase::Device => (app.is_connected(), String::new()),
         Phase::Run => {
@@ -76,7 +74,9 @@ fn phase_state(app: &mut App, p: Phase) -> (bool, String) {
     }
 }
 
-/// The strip of steps under the menu bar.
+/// The strip of steps under the menu bar. The buttons on the right come
+/// first; the steps share what's left and get more compact on a narrow
+/// window (no subtitle, then the number only).
 pub fn phase_bar(app: &mut App, ui: &mut Ui) {
     egui::Panel::top("phases")
         .frame(
@@ -86,33 +86,49 @@ pub fn phase_bar(app: &mut App, ui: &mut Ui) {
                 .stroke(Stroke::new(1.0, theme::border())),
         )
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let current = app.phase;
-                let current_i = Phase::ALL.iter().position(|&p| p == current).unwrap_or(0);
-                for (i, p) in Phase::ALL.into_iter().enumerate() {
-                    if i > 0 {
-                        let (r, _) = ui.allocate_exact_size(vec2(28.0, 36.0), Sense::hover());
-                        let color = if i <= current_i {
-                            theme::accent().gamma_multiply(0.6)
-                        } else {
-                            theme::border()
-                        };
-                        ui.painter().line_segment(
-                            [
-                                pos2(r.left() + 2.0, r.center().y),
-                                pos2(r.right() - 2.0, r.center().y),
-                            ],
-                            Stroke::new(1.5, color),
-                        );
+            let current = app.phase;
+            let states: Vec<(bool, String)> =
+                Phase::ALL.into_iter().map(|p| phase_state(app, p)).collect();
+            let connected = app.is_connected();
+            let back = app.last_flow_phase;
+            let (left, right) = egui::Sides::new().shrink_left().height(44.0).show(
+                ui,
+                |ui| {
+                    let mut to = None;
+                    let current_i = Phase::ALL.iter().position(|&p| p == current).unwrap_or(0);
+                    let n = Phase::ALL.len() as f32;
+                    let avail = ui.available_width();
+                    let gap = if avail > 900.0 { 28.0 } else { 10.0 };
+                    let width = ((avail - gap * (n - 1.0) - 48.0) / n).clamp(30.0, 168.0);
+                    for (i, p) in Phase::ALL.into_iter().enumerate() {
+                        if i > 0 {
+                            let (r, _) = ui.allocate_exact_size(vec2(gap, 36.0), Sense::hover());
+                            let color = if i <= current_i {
+                                theme::accent().gamma_multiply(0.6)
+                            } else {
+                                theme::border()
+                            };
+                            ui.painter().line_segment(
+                                [
+                                    pos2(r.left() + 2.0, r.center().y),
+                                    pos2(r.right() - 2.0, r.center().y),
+                                ],
+                                Stroke::new(1.5, color),
+                            );
+                        }
+                        let (done, sub) = &states[i];
+                        if phase_button(ui, width, i + 1, p.label(), sub, p == current, *done)
+                            .clicked()
+                        {
+                            to = Some(p);
+                        }
                     }
-                    let (done, sub) = phase_state(app, p);
-                    if phase_button(ui, i + 1, p.label(), &sub, p == current, done).clicked() {
-                        go(app, p);
-                    }
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    to
+                },
+                |ui| {
+                    let mut to = None;
                     let on_device = current == Phase::Device;
-                    let dot = if app.is_connected() { theme::ok() } else { theme::muted() };
+                    let dot = if connected { theme::ok() } else { theme::muted() };
                     // Leading spaces leave room for the status dot.
                     let label = RichText::new(format!("    {}", tr("Device"))).color(if on_device { theme::accent() } else { theme::text() });
                     let resp = ui
@@ -120,47 +136,64 @@ pub fn phase_bar(app: &mut App, ui: &mut Ui) {
                         .on_hover_text(tr("The machine's own page: temperatures, homing, macros, devices, console"));
                     ui.painter().circle_filled(resp.rect.left_center() + vec2(10.0, 0.0), 4.0, dot);
                     if resp.clicked() {
-                        if on_device {
-                            let back = app.last_flow_phase;
-                            go(app, back);
-                        } else {
-                            go(app, Phase::Device);
-                        }
+                        to = Some(if on_device { back } else { Phase::Device });
                     }
-                    ui.separator();
+                    let (r, _) = ui.allocate_exact_size(vec2(9.0, 32.0), Sense::hover());
+                    ui.painter().vline(r.center().x, r.y_range(), Stroke::new(1.0, theme::border()));
                     if current == Phase::Device {
-                        return;
+                        return to;
                     }
+                    // On a narrow window the buttons show only the arrows.
+                    let narrow = ui.ctx().content_rect().width() < 1180.0;
                     if let Some(next) = current.next() {
+                        let text = if narrow {
+                            "›".to_string()
+                        } else {
+                            crate::i18n::tf("Next: {} ›", &[&next.label()])
+                        };
                         if current != Phase::Prepare
                             && ui
-                                .add(theme::primary_button(&crate::i18n::tf("Next: {} ›", &[&next.label()])))
+                                .add(theme::primary_button(&text).min_size(vec2(32.0, 0.0)))
+                                .on_hover_text(crate::i18n::tf("Next: {} ›", &[&next.label()]))
                                 .clicked()
                         {
-                            go(app, next);
+                            to = Some(next);
                         }
                     }
                     if let Some(prev) = current.prev() {
-                        if ui.button(format!("‹ {}", prev.label())).clicked() {
-                            go(app, prev);
+                        let text = if narrow { "‹".to_string() } else { format!("‹ {}", prev.label()) };
+                        if ui
+                            .add(egui::Button::new(text).min_size(vec2(32.0, 0.0)))
+                            .on_hover_text(format!("‹ {}", prev.label()))
+                            .clicked()
+                        {
+                            to = Some(prev);
                         }
                     }
-                });
-            });
+                    to
+                },
+            );
+            if let Some(p) = left.or(right) {
+                go(app, p);
+            }
         });
 }
 
 fn phase_button(
     ui: &mut Ui,
+    width: f32,
     n: usize,
     title: &str,
     sub: &str,
     current: bool,
     done: bool,
 ) -> egui::Response {
-    let width = 168.0;
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 40.0), Sense::click());
-    let resp = resp.on_hover_text(format!("Go to {title}"));
+    let resp = resp.on_hover_text(if sub.is_empty() {
+        title.to_string()
+    } else {
+        format!("{title}\n{sub}")
+    });
     let p = ui.painter();
     let rad = theme::card_radius();
     if current {
@@ -181,13 +214,19 @@ fn phase_button(
         // Accent bar under the active step.
         let bar = egui::Rect::from_center_size(
             pos2(rect.center().x, rect.bottom() + 7.0),
-            vec2(rect.width() - 24.0, 2.5),
+            vec2((rect.width() - 24.0).max(12.0), 2.5),
         );
         p.rect_filled(bar, 1.5, theme::accent());
     } else if resp.hovered() {
         p.rect_filled(rect, rad, theme::surface());
     }
-    let c = pos2(rect.left() + 18.0, rect.center().y);
+    // Number only when there's no room for words.
+    let compact = width < 64.0;
+    let c = if compact {
+        rect.center()
+    } else {
+        pos2(rect.left() + 18.0, rect.center().y)
+    };
     if current && theme::glow_on() {
         theme::glow(p, c, 22.0, theme::accent().gamma_multiply(0.45));
     }
@@ -213,9 +252,23 @@ fn phase_button(
             text,
         );
     }
+    if compact {
+        return resp;
+    }
     let x = rect.left() + 36.0;
-    p.text(
-        pos2(x, rect.top() + 12.0),
+    let room = rect.right() - x - 6.0;
+    // Without room for the subtitle, the title sits in the middle.
+    let with_sub = width >= 120.0 && !sub.is_empty();
+    theme::text_elided(
+        p,
+        pos2(
+            x,
+            if with_sub {
+                rect.top() + 12.0
+            } else {
+                rect.center().y
+            },
+        ),
         Align2::LEFT_CENTER,
         title,
         FontId::proportional(13.0),
@@ -224,26 +277,20 @@ fn phase_button(
         } else {
             theme::muted()
         },
+        room,
     );
-    let sub = elide(sub, 22);
-    p.text(
-        pos2(x, rect.top() + 28.0),
-        Align2::LEFT_CENTER,
-        sub,
-        FontId::proportional(11.0),
-        theme::muted(),
-    );
-    resp
-}
-
-fn elide(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        s.to_string()
-    } else {
-        let mut t: String = s.chars().take(max - 1).collect();
-        t.push('…');
-        t
+    if with_sub {
+        theme::text_elided(
+            p,
+            pos2(x, rect.top() + 28.0),
+            Align2::LEFT_CENTER,
+            sub,
+            FontId::proportional(11.0),
+            theme::muted(),
+            room,
+        );
     }
+    resp
 }
 
 // ---- status lights ------------------------------------------------------
@@ -382,6 +429,7 @@ pub fn side_panel(app: &mut App, ui: &mut Ui) {
         .resizable(true)
         .default_size(360.0)
         .min_size(320.0)
+        .max_size(crate::panels::side_max(ui))
         .frame(
             egui::Frame::new()
                 .fill(theme::panel())
@@ -506,7 +554,11 @@ fn run_panel(app: &mut App, ui: &mut Ui) {
     if app.job_done {
         ui.heading(tr("Job complete"));
     } else if app.job_running {
-        ui.heading(if app.paused { "Paused" } else { "Running" });
+        ui.heading(if app.paused {
+            tr("Paused")
+        } else {
+            tr("Running")
+        });
     } else {
         ui.heading(tr("No job running"));
     }
@@ -550,7 +602,11 @@ fn run_panel(app: &mut App, ui: &mut Ui) {
     ui.add_space(12.0);
     let w = ui.available_width();
     if app.job_running {
-        let label = if app.paused { "Resume" } else { "Pause" };
+        let label = if app.paused {
+            tr("Resume")
+        } else {
+            tr("Pause")
+        };
         if ui
             .add(egui::Button::new(label).min_size(vec2(w, 36.0)))
             .clicked()
@@ -583,7 +639,7 @@ fn run_panel(app: &mut App, ui: &mut Ui) {
     }
     if app.job_done {
         ui.add_space(12.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui.add(theme::primary_button(tr("New design"))).clicked() {
                 app.job_done = false;
                 go(app, Phase::Design);

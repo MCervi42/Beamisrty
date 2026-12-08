@@ -290,11 +290,16 @@ fn form(d: &mut MakeDialog, ui: &mut Ui) {
             Kind::Box => {
                 let b = &mut d.store;
                 ui.label(tr("Style"));
-                ui.horizontal_wrapped(|ui| {
-                    for st in BoxStyle::ALL {
-                        ui.selectable_value(&mut b.style, st, tr(st.label()));
-                    }
-                });
+                // A list rather than a row of buttons: a wrapped row inside
+                // the grid ran over the next line in longer languages.
+                egui::ComboBox::from_id_salt("box-style")
+                    .selected_text(tr(b.style.label()))
+                    .width(240.0)
+                    .show_ui(ui, |ui| {
+                        for st in BoxStyle::ALL {
+                            ui.selectable_value(&mut b.style, st, tr(st.label()));
+                        }
+                    });
                 ui.end_row();
                 let fill = matches!(b.style, BoxStyle::Dividers | BoxStyle::Bins);
                 num(
@@ -324,7 +329,7 @@ fn form(d: &mut MakeDialog, ui: &mut Ui) {
                 num(ui, tr("Height"), &mut b.height, 5.0..=1000.0, 0.5, " mm");
                 if !fill {
                     ui.label(tr("Sizes are"));
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.selectable_value(&mut b.inside, true, tr("Inside"));
                         ui.selectable_value(&mut b.inside, false, tr("Outside"));
                     });
@@ -488,7 +493,7 @@ fn form(d: &mut MakeDialog, ui: &mut Ui) {
             }
             Kind::Shape => {
                 ui.label(tr("Shape"));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut d.shape, ShapeKind::Rounded, tr("Rounded rectangle"));
                     ui.selectable_value(&mut d.shape, ShapeKind::Polygon, tr("Polygon"));
                     ui.selectable_value(&mut d.shape, ShapeKind::Star, tr("Star"));
@@ -536,7 +541,7 @@ fn form(d: &mut MakeDialog, ui: &mut Ui) {
                 text(ui, tr("Text or link"), &mut d.qr_text);
                 num(ui, tr("Size"), &mut d.qr_size, 5.0..=500.0, 0.5, " mm");
                 ui.label(tr("Error correction"));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     for (l, v) in [
                         ("L", QrLevel::Low),
                         ("M", QrLevel::Medium),
@@ -717,7 +722,7 @@ fn pockets_ui(d: &mut MakeDialog, ui: &mut Ui, has_sel: bool) -> bool {
                 ui.add(DragValue::new(&mut p.y).speed(0.5).suffix(" mm"));
                 ui.add(DragValue::new(&mut p.depth).range(0.5..=max_depth.max(0.5)).speed(0.5).suffix(" mm"))
                     .on_hover_text(tr("How deep the pocket goes; it's cut through every sheet down to that depth"));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut p.finger, "").on_hover_text(tr("Finger cut-out at the side"));
                     if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
                         remove = Some(k);
@@ -730,7 +735,7 @@ fn pockets_ui(d: &mut MakeDialog, ui: &mut Ui, has_sel: bool) -> bool {
     if let Some(k) = remove {
         d.pockets.remove(k);
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let (cx, cy) = (d.foam.width / 2.0, d.foam.depth / 2.0);
         let depth = (max_depth - d.foam.layer_mm).max(d.foam.layer_mm);
         let n = d.pockets.len() + 1;
@@ -981,14 +986,14 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     let mut kerf = None;
     let mut from_selection = false;
     let has_sel = !app.selection.is_empty();
-    egui::Window::new(tr("Make"))
+    crate::theme::dialog(ctx, tr("Make"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .default_width(760.0)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
-        .show(ctx, |ui| {
+        .show(ctx, |ui| crate::theme::fit_body(ui, |ui| {
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(170.0);
@@ -1020,7 +1025,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                         }
                     }
                     ui.add_space(8.0);
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         do_add = ui.add_enabled(d.parts().is_some(), theme::primary_button(tr("Add to design"))).clicked();
                         if d.kind == Kind::Kerf && d.kerf_measured > 0.0 {
                             let k = make::kerf_from(d.kerf_n, d.kerf_piece, d.kerf_measured);
@@ -1032,7 +1037,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                     });
                 });
             });
-        });
+        }));
     if from_selection {
         add_selected_pockets(app, &mut d);
     }

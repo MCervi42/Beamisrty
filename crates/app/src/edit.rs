@@ -514,7 +514,7 @@ fn smooth_ring(out: &mut BezPath, s: &[Point]) {
 // ---- windows ----------------------------------------------------------------
 
 fn num(ui: &mut Ui, label: &str, v: &mut f64, range: std::ops::RangeInclusive<f64>, suffix: &str) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let l = ui.label(label);
         ui.add(DragValue::new(v).range(range).speed(0.1).suffix(suffix))
             .labelled_by(l.id);
@@ -522,7 +522,7 @@ fn num(ui: &mut Ui, label: &str, v: &mut f64, range: std::ops::RangeInclusive<f6
 }
 
 fn count(ui: &mut Ui, label: &str, v: &mut u32, range: std::ops::RangeInclusive<u32>) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let l = ui.label(label);
         ui.add(DragValue::new(v).range(range)).labelled_by(l.id);
     });
@@ -541,21 +541,21 @@ fn offset_window(app: &mut App, ctx: &egui::Context) {
     };
     let mut open = true;
     let mut apply = false;
-    egui::Window::new(tr("Offset"))
+    crate::theme::dialog(ctx, tr("Offset"))
         .open(&mut open)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
         .resizable(false)
         .collapsible(false)
-        .show(ctx, |ui| {
+        .show(ctx, |ui| crate::theme::fit_body(ui, |ui| {
             ui.label(RichText::new(tr("Draws a new outline at a set distance from the selected shapes. Holes move the other way.")).small().color(theme::muted()));
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut d.outward, true, tr("Outward"));
                 ui.selectable_value(&mut d.outward, false, tr("Inward"));
             });
             num(ui, tr("Distance"), &mut d.distance, 0.01..=500.0, " mm");
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Corners"));
                 ui.selectable_value(&mut d.corners, Corners::Round, tr("Round"));
                 ui.selectable_value(&mut d.corners, Corners::Sharp, tr("Sharp"));
@@ -564,7 +564,7 @@ fn offset_window(app: &mut App, ctx: &egui::Context) {
             ui.checkbox(&mut d.keep, tr("Keep the original shapes"));
             ui.add_space(6.0);
             apply = ui.add(theme::primary_button(tr("Offset"))).clicked();
-        });
+        }));
     if apply {
         apply_offset(app, &d);
         return;
@@ -581,13 +581,13 @@ fn nest_window(app: &mut App, ctx: &egui::Context) {
     let mut open = true;
     let mut apply = false;
     let has_area = app.material_rect().is_some();
-    egui::Window::new(tr("Nest parts"))
+    crate::theme::dialog(ctx, tr("Nest parts"))
         .open(&mut open)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
         .resizable(false)
         .collapsible(false)
-        .show(ctx, |ui| {
+        .show(ctx, |ui| crate::theme::fit_body(ui, |ui| {
             ui.label(RichText::new(tr("Packs the selected parts (or all of them) close together to save material. Holes and engraving inside a part move with it.")).small().color(theme::muted()));
             ui.add_space(6.0);
             num(ui, tr("Gap between parts"), &mut d.gap, 0.0..=50.0, " mm");
@@ -596,7 +596,7 @@ fn nest_window(app: &mut App, ctx: &egui::Context) {
                 .on_disabled_hover_text(tr("Mark the material in Prepare (right-click the canvas) to nest into it"));
             ui.add_space(6.0);
             apply = ui.add(theme::primary_button(tr("Nest"))).clicked();
-        });
+        }));
     if apply {
         apply_nest(app, &d);
         return;
@@ -612,48 +612,50 @@ fn array_window(app: &mut App, ctx: &egui::Context) {
     };
     let mut open = true;
     let mut apply = false;
-    egui::Window::new(tr("Array"))
+    crate::theme::dialog(ctx, tr("Array"))
         .open(&mut open)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
         .resizable(false)
         .collapsible(false)
         .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut d.circular, false, tr("Grid"));
-                ui.selectable_value(&mut d.circular, true, tr("Circle"));
-            });
-            ui.add_space(4.0);
-            if !d.circular {
-                count(ui, tr("Columns"), &mut d.cols, 1..=200);
-                count(ui, tr("Rows"), &mut d.rows, 1..=200);
-                num(ui, tr("Gap across"), &mut d.gap_x, -500.0..=500.0, " mm");
-                num(ui, tr("Gap down"), &mut d.gap_y, -500.0..=500.0, " mm");
-                ui.label(
-                    RichText::new(tf("{} copies in all", &[&(d.cols.max(1) * d.rows.max(1))]))
+            crate::theme::fit_body(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.selectable_value(&mut d.circular, false, tr("Grid"));
+                    ui.selectable_value(&mut d.circular, true, tr("Circle"));
+                });
+                ui.add_space(4.0);
+                if !d.circular {
+                    count(ui, tr("Columns"), &mut d.cols, 1..=200);
+                    count(ui, tr("Rows"), &mut d.rows, 1..=200);
+                    num(ui, tr("Gap across"), &mut d.gap_x, -500.0..=500.0, " mm");
+                    num(ui, tr("Gap down"), &mut d.gap_y, -500.0..=500.0, " mm");
+                    ui.label(
+                        RichText::new(tf("{} copies in all", &[&(d.cols.max(1) * d.rows.max(1))]))
+                            .small()
+                            .color(theme::muted()),
+                    );
+                } else {
+                    count(ui, tr("Copies"), &mut d.count, 2..=360);
+                    num(ui, tr("Radius"), &mut d.radius, 0.0..=2000.0, " mm");
+                    num(ui, tr("Spread over"), &mut d.span, 1.0..=360.0, "°");
+                    ui.checkbox(&mut d.rotate, tr("Turn each copy to face the centre"));
+                    ui.label(
+                        RichText::new(tr(
+                            "The circle's centre is below the selection, by the radius.",
+                        ))
                         .small()
                         .color(theme::muted()),
-                );
-            } else {
-                count(ui, tr("Copies"), &mut d.count, 2..=360);
-                num(ui, tr("Radius"), &mut d.radius, 0.0..=2000.0, " mm");
-                num(ui, tr("Spread over"), &mut d.span, 1.0..=360.0, "°");
-                ui.checkbox(&mut d.rotate, tr("Turn each copy to face the centre"));
-                ui.label(
-                    RichText::new(tr(
-                        "The circle's centre is below the selection, by the radius.",
-                    ))
-                    .small()
-                    .color(theme::muted()),
-                );
-            }
-            ui.add_space(6.0);
-            apply = ui
-                .add_enabled(
-                    !app.selection.is_empty(),
-                    theme::primary_button(tr("Make copies")),
-                )
-                .clicked();
+                    );
+                }
+                ui.add_space(6.0);
+                apply = ui
+                    .add_enabled(
+                        !app.selection.is_empty(),
+                        theme::primary_button(tr("Make copies")),
+                    )
+                    .clicked();
+            })
         });
     if apply {
         apply_array(app, &d);
@@ -677,59 +679,61 @@ fn trace_window(app: &mut App, ctx: &egui::Context) {
     };
     let mut open = true;
     let mut apply = false;
-    egui::Window::new(tr("Trace image"))
+    crate::theme::dialog(ctx, tr("Trace image"))
         .open(&mut open)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
         .resizable(false)
         .collapsible(false)
         .show(ctx, |ui| {
-            ui.label(
+            crate::theme::fit_body(ui, |ui| {
+                ui.label(
                 RichText::new(tr(
                     "Turns the dark parts of the picture into outlines you can cut, score or fill.",
                 ))
                 .small()
                 .color(theme::muted()),
             );
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                let l = ui.label(tr("Threshold"));
-                ui.add(egui::Slider::new(&mut d.threshold, 1..=254))
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    let l = ui.label(tr("Threshold"));
+                    ui.add(egui::Slider::new(&mut d.threshold, 1..=254))
+                        .labelled_by(l.id);
+                });
+                ui.checkbox(&mut d.invert, tr("Trace the light parts instead"));
+                ui.horizontal_wrapped(|ui| {
+                    let l = ui.label(tr("Simplify"));
+                    ui.add(egui::Slider::new(&mut d.smooth, 0.3..=6.0).step_by(0.1))
+                        .labelled_by(l.id);
+                });
+                ui.horizontal_wrapped(|ui| {
+                    let l = ui.label(tr("Ignore specks under"));
+                    ui.add(
+                        DragValue::new(&mut d.speckle)
+                            .range(0.0..=5000.0)
+                            .suffix(" px²"),
+                    )
                     .labelled_by(l.id);
-            });
-            ui.checkbox(&mut d.invert, tr("Trace the light parts instead"));
-            ui.horizontal(|ui| {
-                let l = ui.label(tr("Simplify"));
-                ui.add(egui::Slider::new(&mut d.smooth, 0.3..=6.0).step_by(0.1))
-                    .labelled_by(l.id);
-            });
-            ui.horizontal(|ui| {
-                let l = ui.label(tr("Ignore specks under"));
-                ui.add(
-                    DragValue::new(&mut d.speckle)
-                        .range(0.0..=5000.0)
-                        .suffix(" px²"),
-                )
-                .labelled_by(l.id);
-            });
-            ui.checkbox(&mut d.curves, tr("Smooth curves"));
-            let key = d.key();
-            if d.preview.as_ref().is_none_or(|(k, _)| *k != key) {
-                d.preview = Some((key, trace(&img, rect, &d)));
-            }
-            let n = d
-                .preview
-                .as_ref()
-                .map_or(0, |(_, p)| geom::flatten(p, 0.5).closed.len());
-            ui.label(
-                RichText::new(tf("{} outlines", &[&n]))
-                    .small()
-                    .color(theme::muted()),
-            );
-            ui.add_space(6.0);
-            apply = ui
-                .add_enabled(n > 0, theme::primary_button(tr("Add outlines")))
-                .clicked();
+                });
+                ui.checkbox(&mut d.curves, tr("Smooth curves"));
+                let key = d.key();
+                if d.preview.as_ref().is_none_or(|(k, _)| *k != key) {
+                    d.preview = Some((key, trace(&img, rect, &d)));
+                }
+                let n = d
+                    .preview
+                    .as_ref()
+                    .map_or(0, |(_, p)| geom::flatten(p, 0.5).closed.len());
+                ui.label(
+                    RichText::new(tf("{} outlines", &[&n]))
+                        .small()
+                        .color(theme::muted()),
+                );
+                ui.add_space(6.0);
+                apply = ui
+                    .add_enabled(n > 0, theme::primary_button(tr("Add outlines")))
+                    .clicked();
+            })
         });
     if apply {
         if let Some((_, p)) = d.preview.take() {

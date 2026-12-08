@@ -53,6 +53,7 @@ fn label_layer(doc: &mut Document, speed: f64, power: f64) -> crate::LayerId {
         z_offset_mm: 0.0,
         outputs: Vec::new(),
         op_id: None,
+        follow_ups: Vec::new(),
     })
 }
 
@@ -138,6 +139,7 @@ pub fn material_grid(p: &GridParams) -> Document {
                 z_offset_mm: 0.0,
                 outputs: Vec::new(),
                 op_id: None,
+                follow_ups: Vec::new(),
             });
             let x = left + col as f64 * pitch;
             let _ = doc.add_shape(
@@ -195,6 +197,7 @@ pub fn dot_test(intervals: &[f64], speed: f64, power: f64) -> Document {
             z_offset_mm: 0.0,
             outputs: Vec::new(),
             op_id: None,
+            follow_ups: Vec::new(),
         });
         let _ = doc.add_shape(
             layer,

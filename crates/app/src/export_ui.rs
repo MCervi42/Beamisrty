@@ -62,14 +62,14 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     let printer = printer_url(app);
     let mut open = true;
     let mut action = None;
-    egui::Window::new(tr("Export G-code"))
+    crate::theme::dialog(ctx, tr("Export G-code"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
-        .show(ctx, |ui| {
-            ui.set_width(520.0);
+        .show(ctx, |ui| crate::theme::fit_body(ui, |ui| {
+            ui.set_width(crate::theme::fit_width(ui.ctx(), 520.0));
             egui::Grid::new("export-sum").num_columns(2).spacing(egui::vec2(14.0, 6.0)).show(ui, |ui| {
                 ui.label(RichText::new(tr("Machine")).color(theme::muted()));
                 ui.label(format!(
@@ -110,7 +110,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                 });
             });
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.add(theme::primary_button(tr("Save to this computer…"))).clicked() {
                     action = Some("save");
                 }
@@ -140,7 +140,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                 }
                 None => {}
             }
-        });
+        }));
     let file = |n: &str| {
         let n: String = n
             .chars()

@@ -97,7 +97,7 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
             });
         });
         let pl = &mut app.settings.placement;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut pl.mode, PlaceMode::Bed, tr("As on the bed"))
                 .on_hover_text(tr("The job runs exactly where it sits on the canvas. Needs a homed machine."));
             if ui
@@ -164,7 +164,7 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
                     );
                     let mut pt = pl.point.unwrap_or([0.0, 0.0]);
                     let before = pt;
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label("X");
                         ui.add(DragValue::new(&mut pt[0]).speed(0.5).suffix(" mm"));
                         ui.label("Y");
@@ -223,7 +223,7 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
                     ui.label(RichText::new(tr("To coordinates")).color(theme::muted()).size(12.0));
                     let id = ui.scope_id().with("goto-xy");
                     let mut xy: [f64; 2] = ui.data_mut(|d| d.get_temp(id).unwrap_or([0.0, 0.0]));
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label("X");
                         ui.add(DragValue::new(&mut xy[0]).speed(0.5));
                         ui.label("Y");
@@ -454,12 +454,14 @@ pub fn draw_overlays(app: &mut App, p: &egui::Painter, r: Rect) {
             theme::muted(),
             Stroke::NONE,
         ));
-        p.text(
+        theme::text_elided(
+            p,
             c + vec2(4.0, -16.0),
             egui::Align2::LEFT_BOTTOM,
             &sp.name,
             font.clone(),
             theme::muted(),
+            180.0,
         );
     }
     let pl = app.settings.placement;

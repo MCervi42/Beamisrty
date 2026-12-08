@@ -743,12 +743,25 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
         y += major;
     }
     // Bed size, top right.
-    p.text(
+    // The size always shows; a long machine name is cut short.
+    let size = format!("{w:.0} × {h:.0} mm");
+    let size_r = theme::text_elided(
+        p,
         bed.right_top() + vec2(0.0, -6.0),
         Align2::RIGHT_BOTTOM,
-        format!("{} · {w:.0} × {h:.0} mm", prof.name),
+        &size,
         font.clone(),
         theme::muted(),
+        f32::INFINITY,
+    );
+    theme::text_elided(
+        p,
+        size_r.left_bottom() + vec2(-4.0, 0.0),
+        Align2::RIGHT_BOTTOM,
+        &format!("{} ·", prof.name),
+        font.clone(),
+        theme::muted(),
+        (bed.width() * 0.45 - size_r.width()).max(0.0),
     );
 
     // Where 0,0 is, and which way X and Y go.

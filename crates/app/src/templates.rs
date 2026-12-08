@@ -106,20 +106,20 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     };
     let mut open = true;
     let mut go = false;
-    egui::Window::new(tr("Save as template"))
+    crate::theme::dialog(ctx, tr("Save as template"))
         .open(&mut open)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
         .collapsible(false)
         .resizable(false)
-        .show(ctx, |ui| {
+        .show(ctx, |ui| crate::theme::fit_body(ui, |ui| {
             ui.label(RichText::new(tr("Saves the layers, their settings, the material and any shapes, to start new projects from.")).color(theme::muted()));
             ui.add_space(6.0);
             let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text(tr("e.g. Coasters 3 mm birch")).desired_width(280.0));
             r.request_focus();
             go = ui.add(theme::primary_button(tr("Save template"))).clicked()
                 || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-        });
+        }));
     if go {
         save(app, &name);
         return;

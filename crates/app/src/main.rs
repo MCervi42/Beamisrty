@@ -12,6 +12,7 @@ mod device_page;
 mod edit;
 mod export_ui;
 mod focus_cal;
+mod follow_ui;
 mod fonts;
 mod history;
 mod hud;

@@ -1319,3 +1319,60 @@ Exhaust or ventilation running	Вытяжка или вентиляция раб
 Material flat, secured and in focus	Материал ровный, закреплён и в фокусе
 Fire extinguisher at hand; I'll stay with the machine	Огнетушитель под рукой; я останусь у станка
 Other tools parked and hotends cooling	Остальные инструменты припаркованы, хотэнды остывают
+
+# UI pass: fitting text, follow-up passes
+Add [include openlaser.cfg] to printer.cfg	Добавить [include openlaser.cfg] в printer.cfg
+Add a GRBL laser	Добавить лазер на GRBL
+Add a Klipper machine (recommended)	Добавить станок на Klipper (рекомендуется)
+Add a pass:	Добавить проход:
+Air	Обдув
+Automatic focus is off: move to focus before starting.	Автофокус выключен: выйдите на фокус перед запуском.
+Built-in single-stroke font: one pass per letter, best for scoring on Line layers.	Встроенный однолинейный шрифт: один проход на букву, лучше всего для надрезки на слоях «Линия».
+Checklist {}/{}	Чек-лист {}/{}
+Choose the copper layer, then Generate preview	Выберите слой меди, затем «Создать предпросмотр»
+Choose your machine	Выберите станок
+Clean-up	Очистка
+Clear all non-copper	Убрать всё, кроме меди
+Copper areas (negative)	Медные области (негатив)
+Diode laser engravers on GRBL, over USB	Диодные гравёры на GRBL, по USB
+Draw new shapes on this layer	Рисовать новые фигуры на этом слое
+Edit machine	Изменить станок
+Exhaust	Вытяжка
+Extra passes over the same shapes after these settings, each with its own: clean-up, outline, polish…	Дополнительные проходы по тем же фигурам после этих настроек, каждый со своими: очистка, контур, полировка…
+Fan	Вентилятор
+Focus	Фокус
+Focus offset: + lifts the laser (softer, wider)	Смещение фокуса: + поднимает лазер (мягче, шире)
+Follows the outlines	Идёт по контурам
+Goes over the areas line by line	Проходит области строка за строкой
+Has a motorised Z axis (OpenLaser moves it to focus)	Есть моторизованная ось Z (OpenLaser выводит её на фокус)
+Import or draw	Импорт или рисование
+Isolation (fast)	Изоляция (быстро)
+Low power and fast, across the first lines: lifts soot and residue without marking deeper	Малая мощность и высокая скорость, поперёк первых линий: снимает копоть и налёт, не углубляя гравировку
+Material test grid	Тестовая сетка материала
+Move Z to focus at the start of each job	Выводить Z на фокус в начале каждой работы
+Move the selection to this layer	Перенести выделение на этот слой
+Next time, open straight into Design	В следующий раз открывать сразу «Макет»
+No address set	Адрес не задан
+No port chosen	Порт не выбран
+Optional	Необязательно
+Out of focus and gentle: evens out the surface	Не в фокусе и мягко: выравнивает поверхность
+Outline	Контур
+PCB dot-size test	Тест размера точки для плат
+Paused	Пауза
+Printer, toolchanger or laser running Klipper, through Moonraker. Full setup assistant, safety in the firmware, camera, macros.	Принтер, станок со сменой инструмента или лазер на Klipper, через Moonraker. Полный помощник настройки, защита в прошивке, камера, макросы.
+Raster speed test	Тест скорости растра
+Resume	Продолжить
+Running	Выполняется
+Squares at every combination of speed and power, each on its own layer. Run it on a scrap of the material and copy the best square's settings.	Квадраты со всеми сочетаниями скорости и мощности, каждый на своём слое. Запустите на обрезке материала и скопируйте настройки лучшего квадрата.
+The design reaches outside the {} × {} mm work area.	Макет выходит за рабочую область {} × {} мм.
+Then	Затем
+Traces the shapes' edges once: a crisp border around an engraving	Один раз обводит края фигур: чёткая граница вокруг гравировки
+Turned against the layer's own fill lines: 90° crosses them	Поворот относительно линий заливки слоя: 90° — поперёк
+USB port not set	USB-порт не задан
+Untick to skip this pass without losing its settings	Снимите, чтобы пропустить проход, не теряя его настроек
+Z moves there automatically when the job starts.	Z переместится туда автоматически при запуске работы.
+not chosen	не выбран
+{} shapes · {} layers	Фигур: {} · слоёв: {}
+‹ Back to {}	‹ Назад: {}
+Filled squares at different line intervals. The largest interval that still clears the paint completely is about your laser's dot size: enter it as "Laser dot size" in PCB mode.	Залитые квадраты с разным шагом линий. Наибольший шаг, при котором краска ещё полностью снимается, примерно равен размеру точки лазера: введите его как «Размер точки лазера» в режиме плат.
+Rows of on/off dots at rising speeds, the hardest pattern to stream. Where the head stutters or the dots smear, the machine can't keep up: engrave images slower than that, or with a larger interval. Mostly useful with Klipper.	Ряды точек вкл/выкл на растущих скоростях — самый тяжёлый для передачи узор. Где голова дёргается или точки размазываются, станок не успевает: гравируйте изображения медленнее или с большим шагом. Полезно в основном для Klipper.

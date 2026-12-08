@@ -147,7 +147,7 @@ fn op_card(
                 .labelled_by(l.id)
                 .on_hover_text(tr("+ lifts the laser out of focus: softer, wider marks (polishing, shading). Needs a Z axis."));
             ui.label(tr("Air assist"));
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut o.air, AirMode::Machine, tr("As set"));
                 ui.selectable_value(&mut o.air, AirMode::On, tr("On"));
                 ui.selectable_value(&mut o.air, AirMode::Off, tr("Off"));
@@ -176,7 +176,7 @@ fn op_card(
         if let Some(j) = remove {
             o.outputs.remove(j);
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if devices.is_empty() {
                 ui.label(RichText::new(tr("Fans, lights and pumps added in Settings › Devices can be set here, e.g. cooling at 60 %.")).small().color(theme::muted()));
             } else if ui
@@ -187,6 +187,8 @@ fn op_card(
                 o.outputs.push(OutputLevel { device: devices[0].clone(), level_pct: 100.0 });
             }
         });
+        ui.add_space(4.0);
+        crate::follow_ui::editor(ui, ("op", k), &mut o.follow_ups, true);
         ui.add(
             egui::TextEdit::singleline(&mut o.notes)
                 .hint_text(tr("Notes for this operation"))
@@ -238,8 +240,11 @@ fn editor(ui: &mut Ui, m: &mut UserMaterial, devices: &[String]) {
     ui.label(RichText::new(tr("Each is a way of working this material, with its own settings. Name them as you like: Cut, Polish, Photo…")).small().color(theme::muted()));
     let n = m.ops.len();
     let mut act = None;
+    // The operations scroll; the Save button below stays in view on a
+    // small window.
+    let ops_h = (ui.ctx().content_rect().height() - 420.0).clamp(140.0, 430.0);
     egui::ScrollArea::vertical()
-        .max_height(430.0)
+        .max_height(ops_h)
         .id_salt("ops-scroll")
         .show(ui, |ui| {
             for k in 0..n {
@@ -293,21 +298,25 @@ pub fn editor_window(app: &mut App, ctx: &egui::Context) {
         .iter()
         .map(|d| d.name.clone())
         .collect();
-    egui::Window::new(if is_new {
-        tr("New material")
-    } else {
-        tr("Edit material")
-    })
+    crate::theme::window(
+        ctx,
+        if is_new {
+            tr("New material")
+        } else {
+            tr("Edit material")
+        },
+    )
     .open(&mut open)
+    .vscroll(false)
     .collapsible(false)
     .resizable(false)
     .pivot(egui::Align2::CENTER_CENTER)
     .default_pos(ctx.content_rect().center())
     .show(ctx, |ui| {
-        ui.set_width(560.0);
+        ui.set_width(crate::theme::fit_width(ui.ctx(), 560.0));
         editor(ui, &mut m, &devices);
         ui.add_space(10.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(!m.name.trim().is_empty(), theme::primary_button(tr("Save")))
                 .on_disabled_hover_text(tr("Give it a name first"))
@@ -391,7 +400,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         .color(theme::muted()),
     );
     ui.add_space(10.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.add(theme::primary_button(tr("+ Create new"))).clicked() {
             app.material_edit = Some((
                 UserMaterial {
@@ -445,47 +454,54 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         };
         frame.show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(&m.name).strong().size(15.0));
+            // Buttons first (right), so a long name or summary never runs
+            // under them: the text takes what's left.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if selected {
+                    ui.label(RichText::new(tr("In use")).color(theme::accent()).strong());
+                } else if ui.add(theme::primary_button(tr("Use"))).clicked() {
+                    pick = Some(m.clone());
+                }
+                if ui.button(tr("Edit")).clicked() {
+                    app.material_edit = Some((m.clone(), false));
+                }
+                if ui
+                    .button(tr("Duplicate"))
+                    .on_hover_text(tr("A copy to start a similar material from"))
+                    .clicked()
+                {
+                    let mut c = m.clone();
+                    c.id = materials::new_id();
+                    c.name = tf("{} (copy)", &[&m.name]);
+                    app.material_edit = Some((c, true));
+                }
+                ui.add_space(8.0);
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.add(egui::Label::new(RichText::new(&m.name).strong().size(15.0)).truncate());
                     let ops: Vec<String> = m
                         .ops
                         .iter()
                         .filter(|o| o.enabled)
                         .map(|o| format!("{} {}", o.name, o.summary()))
                         .collect();
-                    ui.label(
-                        RichText::new(format!("{} mm   {}", m.thickness_mm, ops.join("    ")))
-                            .color(theme::muted())
-                            .size(12.0),
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!("{} mm   {}", m.thickness_mm, ops.join("    ")))
+                                .color(theme::muted())
+                                .size(12.0),
+                        )
+                        .wrap(),
                     );
                     if !m.notes.trim().is_empty() {
-                        ui.label(
-                            RichText::new(m.notes.trim())
-                                .color(theme::muted())
-                                .size(12.0)
-                                .italics(),
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(m.notes.trim())
+                                    .color(theme::muted())
+                                    .size(12.0)
+                                    .italics(),
+                            )
+                            .truncate(),
                         );
-                    }
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if selected {
-                        ui.label(RichText::new(tr("In use")).color(theme::accent()).strong());
-                    } else if ui.add(theme::primary_button(tr("Use"))).clicked() {
-                        pick = Some(m.clone());
-                    }
-                    if ui.button(tr("Edit")).clicked() {
-                        app.material_edit = Some((m.clone(), false));
-                    }
-                    if ui
-                        .button(tr("Duplicate"))
-                        .on_hover_text(tr("A copy to start a similar material from"))
-                        .clicked()
-                    {
-                        let mut c = m.clone();
-                        c.id = materials::new_id();
-                        c.name = tf("{} (copy)", &[&m.name]);
-                        app.material_edit = Some((c, true));
                     }
                 });
             });
@@ -501,7 +517,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
     if app.doc.material.is_some() {
         ui.add_space(6.0);
         let mut t = app.thickness();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let l = ui.label(tr("Thickness for this job"));
             if ui
                 .add(
@@ -557,40 +573,55 @@ pub fn design_bar(app: &mut App, ui: &mut Ui) {
                 None => tr("None (set layers by hand)").to_string(),
             };
             let mut pick: Option<Option<UserMaterial>> = None;
-            let combo = egui::ComboBox::from_id_salt("design-material")
-                .selected_text(RichText::new(text).color(if modified {
-                    theme::warn()
-                } else {
-                    theme::text()
-                }))
-                .width(200.0)
-                .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_label(current.is_none(), tr("None (set layers by hand)"))
-                        .clicked()
-                    {
-                        pick = Some(None);
-                    }
-                    for m in &mats {
-                        let on = current.as_ref().is_some_and(|(id, _)| *id == m.id);
-                        if ui.selectable_label(on, &m.name).clicked() {
-                            pick = Some(Some(m.clone()));
-                        }
-                    }
-                    ui.separator();
-                    if ui.button(tr("+ Create new")).clicked() {
-                        app.material_edit = Some((
-                            UserMaterial {
-                                name: String::new(),
-                                ..Default::default()
-                            },
-                            true,
-                        ));
-                    }
-                });
+            // ComboBox::width is only a minimum: cap the room so a long
+            // name is cut short instead of widening the panel.
+            let combo_w = (ui.available_width() - 110.0).clamp(90.0, 380.0);
+            let combo = ui
+                .scope(|ui| {
+                    ui.set_max_width(combo_w);
+                    egui::ComboBox::from_id_salt("design-material")
+                        .selected_text(RichText::new(text).color(if modified {
+                            theme::warn()
+                        } else {
+                            theme::text()
+                        }))
+                        .width(combo_w)
+                        .truncate()
+                        .show_ui(ui, |ui| {
+                            if ui
+                                .selectable_label(
+                                    current.is_none(),
+                                    tr("None (set layers by hand)"),
+                                )
+                                .clicked()
+                            {
+                                pick = Some(None);
+                            }
+                            for m in &mats {
+                                let on = current.as_ref().is_some_and(|(id, _)| *id == m.id);
+                                if ui.selectable_label(on, &m.name).clicked() {
+                                    pick = Some(Some(m.clone()));
+                                }
+                            }
+                            ui.separator();
+                            if ui.button(tr("+ Create new")).clicked() {
+                                app.material_edit = Some((
+                                    UserMaterial {
+                                        name: String::new(),
+                                        ..Default::default()
+                                    },
+                                    true,
+                                ));
+                            }
+                        })
+                })
+                .inner;
             combo.response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tr("Material"))
             });
+            if let Some((_, n)) = &current {
+                combo.response.clone().on_hover_text(n);
+            }
 
             match pick {
                 Some(Some(m)) => {
@@ -651,7 +682,7 @@ pub fn design_bar(app: &mut App, ui: &mut Ui) {
                 }
             });
         if modified {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(tr("Modified")).color(theme::warn()).strong());
                 if ui
                     .add(theme::primary_button(tr("Save")))
@@ -678,7 +709,7 @@ pub fn design_bar(app: &mut App, ui: &mut Ui) {
                 }
             });
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .small_button(tr("Apply to all layers"))
                 .on_hover_text(tr(

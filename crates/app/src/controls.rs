@@ -16,7 +16,7 @@ pub fn connection_card(app: &mut App, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         let p = app.settings.profile().clone();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&p.name).strong());
+            theme::label_fit(ui, RichText::new(&p.name).strong(), 150.0);
             ui.label(
                 RichText::new(p.firmware.label())
                     .color(theme::muted())
@@ -29,17 +29,21 @@ pub fn connection_card(app: &mut App, ui: &mut Ui) {
             });
         });
         let target = match &p.connection {
-            Connection::Serial { port, .. } if port.is_empty() => "No port chosen".to_string(),
+            Connection::Serial { port, .. } if port.is_empty() => tr("No port chosen").to_string(),
             Connection::Serial { port, .. } => port.clone(),
-            Connection::Moonraker { url } if url.is_empty() => "No address set".to_string(),
+            Connection::Moonraker { url } if url.is_empty() => tr("No address set").to_string(),
             Connection::Moonraker { url } => url.clone(),
         };
-        ui.label(RichText::new(target).color(theme::muted()).size(12.0));
+        theme::label_fit(
+            ui,
+            RichText::new(target).color(theme::muted()).size(12.0),
+            0.0,
+        );
         ui.add_space(4.0);
         match app.link.clone() {
             Link::Connected(d) => {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(d).color(theme::ok()));
+                    theme::label_fit(ui, RichText::new(d).color(theme::ok()), 110.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(tr("Disconnect")).clicked() {
                             app.disconnect();
@@ -48,7 +52,7 @@ pub fn connection_card(app: &mut App, ui: &mut Ui) {
                 });
             }
             Link::Connecting => {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.spinner();
                     ui.label(tr("Connecting…"));
                 });
@@ -68,7 +72,7 @@ pub fn position_card(app: &mut App, ui: &mut Ui) {
     theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.add_enabled_ui(connected && !app.job_running, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 egui::Grid::new("jog")
                     .spacing(vec2(4.0, 4.0))
                     .show(ui, |ui| {
@@ -199,7 +203,7 @@ pub fn z_card(app: &mut App, ui: &mut Ui) {
     theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
         let mut t = app.thickness();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let lbl = ui.label(tr("Material thickness"));
             if ui
                 .add(DragValue::new(&mut t).range(0.0..=100.0).speed(0.05).max_decimals(2).suffix(" mm"))
@@ -229,16 +233,16 @@ pub fn z_card(app: &mut App, ui: &mut Ui) {
         );
         ui.label(
             RichText::new(if z.auto_focus {
-                "Z moves there automatically when the job starts."
+                tr("Z moves there automatically when the job starts.")
             } else {
-                "Automatic focus is off: move to focus before starting."
+                tr("Automatic focus is off: move to focus before starting.")
             })
             .color(theme::muted())
             .size(12.0),
         );
         ui.add_space(4.0);
         ui.add_enabled_ui(connected && !app.job_running, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if icons::button(ui, Icon::Arrow(90), false, 30.0, "Z up").clicked() {
                     app.jog_z(app.settings.z_step_mm);
                 }
@@ -249,7 +253,7 @@ pub fn z_card(app: &mut App, ui: &mut Ui) {
                     ui.selectable_value(&mut app.settings.z_step_mm, s, format!("{s}"));
                 }
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button(tr("Move to focus")).clicked() {
                     app.move_to_focus();
                 }
@@ -288,10 +292,10 @@ pub fn devices_card(app: &mut App, ui: &mut Ui) {
                 let on = level > 0.0;
                 let mut lbl_id = None;
                 ui.horizontal(|ui| {
-                    let lbl = ui.label(RichText::new(&d.name).strong());
+                    let lbl = theme::label_fit(ui, RichText::new(&d.name).strong(), 150.0);
                     lbl_id = Some(lbl.id);
                     ui.label(
-                        RichText::new(d.kind.label())
+                        RichText::new(tr(d.kind.label()))
                             .color(theme::muted())
                             .size(11.5),
                     );
@@ -302,7 +306,7 @@ pub fn devices_card(app: &mut App, ui: &mut Ui) {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let mut want = on;
                         if ui
-                            .toggle_value(&mut want, if on { "On" } else { "Off" })
+                            .toggle_value(&mut want, if on { tr("On") } else { tr("Off") })
                             .labelled_by(lbl.id)
                             .clicked()
                         {
@@ -312,7 +316,8 @@ pub fn devices_card(app: &mut App, ui: &mut Ui) {
                 });
                 if d.dimmable() {
                     let mut pct = level * 100.0;
-                    ui.spacing_mut().slider_width = (ui.available_width() - 60.0).max(80.0);
+                    // Leaves room for the value box beside the slider.
+                    ui.spacing_mut().slider_width = (ui.available_width() - 84.0).max(80.0);
                     let r = ui.add(
                         egui::Slider::new(&mut pct, 0.0..=100.0)
                             .suffix(" %")
@@ -353,8 +358,12 @@ pub fn macros_card(app: &mut App, ui: &mut Ui) {
         ui.add_enabled_ui(connected && !app.job_running, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (i, m) in macros.iter().enumerate() {
-                    let tip = format!("{}\n\n{}", m.trigger.label(), m.gcode);
-                    if ui.button(&m.name).on_hover_text(tip).clicked() {
+                    let tip = format!("{}\n\n{}", tr(m.trigger.label()), m.gcode);
+                    if ui
+                        .add(egui::Button::new(&m.name).wrap())
+                        .on_hover_text(tip)
+                        .clicked()
+                    {
                         app.run_user_macro(i, false);
                     }
                 }
@@ -365,7 +374,7 @@ pub fn macros_card(app: &mut App, ui: &mut Ui) {
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             for m in &printer {
-                                if ui.small_button(m).clicked() {
+                                if ui.add(egui::Button::new(m).small().wrap()).clicked() {
                                     app.run_now(m.clone());
                                 }
                             }
@@ -390,7 +399,7 @@ pub fn head_card(app: &mut App, ui: &mut Ui) {
     let busy = app.head_task.is_some();
     theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr("Head")).strong());
             let (text, color) = match (connected, laser) {
                 (false, _) => (tr("unknown (not connected)"), theme::muted()),
@@ -400,7 +409,7 @@ pub fn head_card(app: &mut App, ui: &mut Ui) {
             ui.label(RichText::new(text).color(color).strong());
         });
         if busy {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.spinner();
                 ui.label(tr("Switching: Klipper restarts, about 10–30 s…"));
             });
@@ -463,7 +472,7 @@ pub fn head_confirm_dialog(app: &mut App, ctx: &egui::Context) {
                 .size(12.0),
         );
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui.button(tr("Cancel")).clicked() {
                 close = true;
             }
