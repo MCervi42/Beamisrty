@@ -44,6 +44,10 @@ pub struct MachineProfile {
     pub bed_width_mm: f64,
     /// Work area height in mm.
     pub bed_height_mm: f64,
+    /// Where the work area starts: the lowest X and Y the machine reaches.
+    /// Negative when the head can go past 0 (Klipper's `position_min`).
+    pub bed_x0_mm: f64,
+    pub bed_y0_mm: f64,
     /// S value that means 100 % power (GRBL `$30`; 1000 for the Klipper macros).
     pub s_max: f64,
     /// Speed for moves with the laser off, in mm/min.
@@ -76,6 +80,16 @@ pub struct MachineProfile {
 }
 
 impl MachineProfile {
+    /// The work area in machine coordinates.
+    pub fn bed_rect(&self) -> kurbo::Rect {
+        kurbo::Rect::new(
+            self.bed_x0_mm,
+            self.bed_y0_mm,
+            self.bed_x0_mm + self.bed_width_mm,
+            self.bed_y0_mm + self.bed_height_mm,
+        )
+    }
+
     /// Values for macro variables with this machine and a material thickness.
     /// What cards in a macro need to know about this machine.
     pub fn card_target(&self) -> crate::cards::Target<'_> {
@@ -331,6 +345,8 @@ impl Default for MachineProfile {
             },
             bed_width_mm: 400.0,
             bed_height_mm: 400.0,
+            bed_x0_mm: 0.0,
+            bed_y0_mm: 0.0,
             s_max: 1000.0,
             travel_speed_mm_min: 6000.0,
             accel_mm_s2: 3000.0,

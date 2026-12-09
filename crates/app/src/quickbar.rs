@@ -16,7 +16,7 @@ pub const EDGE_MM: f64 = 5.0;
 
 fn bed(app: &App) -> kurbo::Rect {
     let p = app.settings.profile();
-    kurbo::Rect::new(0.0, 0.0, p.bed_width_mm, p.bed_height_mm)
+    p.bed_rect()
 }
 
 /// Where on the bed a box goes for an anchor: the middle, or a corner or

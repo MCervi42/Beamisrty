@@ -134,6 +134,13 @@ fn page(app: &mut App, ui: &mut Ui) {
                 controls::position_card(app, ui);
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .button(tr("Laser test…"))
+                        .on_hover_text(tr("Fire the laser on purpose: a dot or a short line at a power you choose"))
+                        .clicked()
+                    {
+                        crate::laser_test::open(app);
+                    }
                     if ui.button(tr("Home all")).clicked() {
                         app.run_now(if prof.firmware == Firmware::Grbl {
                             "$H".into()

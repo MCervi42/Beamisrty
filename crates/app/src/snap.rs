@@ -48,8 +48,9 @@ fn candidates(app: &App, exclude: &[ShapeId]) -> (Vec<f64>, Vec<f64>) {
     let (mut xs, mut ys) = (Vec::new(), Vec::new());
     if s.objects {
         let p = app.settings.profile();
-        xs.extend([0.0, p.bed_width_mm / 2.0, p.bed_width_mm]);
-        ys.extend([0.0, p.bed_height_mm / 2.0, p.bed_height_mm]);
+        let bed = p.bed_rect();
+        xs.extend([bed.x0, bed.center().x, bed.x1, 0.0]);
+        ys.extend([bed.y0, bed.center().y, bed.y1, 0.0]);
         for (id, sh) in app.doc.shapes() {
             if exclude.contains(&id) {
                 continue;
@@ -203,10 +204,10 @@ const GUIDE_PICK_PX: f32 = 5.0;
 
 fn bed_rect(app: &App, r: Rect) -> Rect {
     let p = app.settings.profile();
+    let bed = p.bed_rect();
     Rect::from_two_pos(
-        app.view.to_screen(r, Point::ORIGIN),
-        app.view
-            .to_screen(r, Point::new(p.bed_width_mm, p.bed_height_mm)),
+        app.view.to_screen(r, Point::new(bed.x0, bed.y0)),
+        app.view.to_screen(r, Point::new(bed.x1, bed.y1)),
     )
 }
 

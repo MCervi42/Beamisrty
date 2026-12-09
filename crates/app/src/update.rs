@@ -21,6 +21,9 @@ use serde::Deserialize;
 
 /// Where releases are published.
 pub const REPO: &str = "MCervi42/Beamistry";
+/// The same repository by its number, which stays the same when the
+/// repository is renamed (names only redirect from earlier names).
+pub const REPO_ID: u64 = 1_487_357_786;
 /// The project page on GitHub.
 pub const REPO_URL: &str = "https://github.com/MCervi42/Beamistry";
 
@@ -334,15 +337,31 @@ impl Updater {
         let me = self.clone();
         std::thread::spawn(move || {
             let r = (|| -> Result<Option<Release>, String> {
-                let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=20");
-                let releases: Vec<Release> = agent()
-                    .get(&url)
-                    .header("Accept", "application/vnd.github+json")
-                    .call()
-                    .map_err(|e| format!("couldn't reach GitHub ({e})"))?
-                    .body_mut()
-                    .read_json()
-                    .map_err(|e| e.to_string())?;
+                // By number first: it works whatever the repository is called.
+                let urls = [
+                    format!("https://api.github.com/repositories/{REPO_ID}/releases?per_page=20"),
+                    format!("https://api.github.com/repos/{REPO}/releases?per_page=20"),
+                ];
+                let mut last_err = String::new();
+                let mut found = None;
+                for url in &urls {
+                    match agent()
+                        .get(url)
+                        .header("Accept", "application/vnd.github+json")
+                        .call()
+                    {
+                        Ok(mut resp) => {
+                            found = Some(
+                                resp.body_mut()
+                                    .read_json::<Vec<Release>>()
+                                    .map_err(|e| e.to_string())?,
+                            );
+                            break;
+                        }
+                        Err(e) => last_err = format!("couldn't reach GitHub ({e})"),
+                    }
+                }
+                let releases = found.ok_or(last_err)?;
                 let current = Version::parse(current_version()).ok_or("bad version")?;
                 Ok(newest(&releases, &current, prereleases).cloned())
             })();

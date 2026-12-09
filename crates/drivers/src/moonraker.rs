@@ -22,6 +22,8 @@ pub struct Moonraker {
     pending_macros: Option<Vec<String>>,
     /// The head mode to announce (read after connecting and restarts).
     pending_head: Option<Option<bool>>,
+    /// The axis limits last announced.
+    limits: Option<[f64; 4]>,
     /// Klipper's own state (ready, startup, shutdown, error).
     klippy: String,
     /// Time of the newest console line seen; `None` before the first read,
@@ -43,6 +45,7 @@ impl Moonraker {
             sensors: Vec::new(),
             pending_macros: None,
             pending_head: None,
+            limits: None,
             klippy: String::new(),
             console_since: None,
         };
@@ -201,6 +204,18 @@ impl Machine for Moonraker {
             self.last_state = state.clone();
         }
         let homed = st["toolhead"]["homed_axes"].as_str().map(str::to_string);
+        // Where the head can go (position_min and position_max).
+        let axis = |k: &str| -> Option<(f64, f64)> {
+            let a = st["toolhead"][k].as_array()?;
+            Some((a.first()?.as_f64()?, a.get(1)?.as_f64()?))
+        };
+        if let (Some((x0, y0)), Some((x1, y1))) = (axis("axis_minimum"), axis("axis_maximum")) {
+            let l = [x0, y0, x1, y1];
+            if self.limits != Some(l) {
+                self.limits = Some(l);
+                events.push(Event::AxisLimits(l));
+            }
+        }
         let temps = self
             .sensors
             .iter()

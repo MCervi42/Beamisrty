@@ -470,3 +470,103 @@ pub fn step_run(p: &Painter, r: Rect) {
     theme::glow(p, head, 10.0, theme::accent().gamma_multiply(0.7));
     p.circle_filled(head, 2.0, Color32::from_rgb(255, 236, 214));
 }
+
+/// Seen from above: the laser spot, and the sensor or probe where its X/Y
+/// offset puts it, with the offsets measured out. + X is right, + Y is
+/// towards the back (up in the picture), as in Klipper.
+pub fn offsets_from_above(p: &Painter, r: Rect, dx: f32, dy: f32, what: &str) {
+    let font = egui::FontId::proportional(10.5);
+    let text = |at: Pos2, align: egui::Align2, s: &str, c: Color32| {
+        p.text(at, align, s, font.clone(), c);
+    };
+    // Orientation in the corners, out of the drawing's way.
+    text(
+        r.left_top() + vec2(8.0, 6.0),
+        egui::Align2::LEFT_TOP,
+        crate::i18n::tr("back"),
+        faint(),
+    );
+    text(
+        r.left_bottom() + vec2(8.0, -6.0),
+        egui::Align2::LEFT_BOTTOM,
+        crate::i18n::tr("front (you)"),
+        faint(),
+    );
+    let area = r.shrink2(vec2(44.0, 24.0));
+    // Scale so the larger offset fits, with the spot in the middle.
+    let reach = dx.abs().max(dy.abs()).max(10.0);
+    let k = (area.width().min(area.height()) * 0.42) / reach;
+    let spot = area.center();
+    let sensor = spot + vec2(dx * k, -dy * k);
+    let axis = Stroke::new(1.0, faint());
+    p.line_segment(
+        [pos2(area.left(), spot.y), pos2(area.right(), spot.y)],
+        axis,
+    );
+    p.line_segment(
+        [pos2(spot.x, area.top()), pos2(spot.x, area.bottom())],
+        axis,
+    );
+    text(
+        pos2(area.right(), spot.y - 2.0),
+        egui::Align2::RIGHT_BOTTOM,
+        "+X",
+        faint(),
+    );
+    text(
+        pos2(spot.x - 4.0, area.top()),
+        egui::Align2::RIGHT_TOP,
+        "+Y",
+        faint(),
+    );
+    // The offsets: along X, then along Y, each with its value.
+    let corner = pos2(sensor.x, spot.y);
+    let dim = Stroke::new(1.2, theme::accent().gamma_multiply(0.7));
+    if dx.abs() > 0.01 {
+        p.line_segment([spot, corner], dim);
+        text(
+            pos2((spot.x + corner.x) / 2.0, spot.y + 4.0),
+            egui::Align2::CENTER_TOP,
+            &format!("X {dx:+.1}"),
+            theme::text(),
+        );
+    }
+    if dy.abs() > 0.01 {
+        p.line_segment([corner, sensor], dim);
+        let (off, align) = if dx >= 0.0 {
+            (5.0, egui::Align2::LEFT_CENTER)
+        } else {
+            (-5.0, egui::Align2::RIGHT_CENTER)
+        };
+        text(
+            pos2(corner.x + off, (corner.y + sensor.y) / 2.0),
+            align,
+            &format!("Y {dy:+.1}"),
+            theme::text(),
+        );
+    }
+    // The laser spot, and the sensor with its name on the far side.
+    theme::glow(p, spot, 10.0, theme::accent().gamma_multiply(0.6));
+    p.circle_filled(spot, 3.5, theme::accent());
+    let laser_left = dx >= 0.0;
+    text(
+        spot + vec2(if laser_left { -6.0 } else { 6.0 }, 4.0),
+        if laser_left {
+            egui::Align2::RIGHT_TOP
+        } else {
+            egui::Align2::LEFT_TOP
+        },
+        crate::i18n::tr("laser"),
+        theme::accent(),
+    );
+    p.circle_filled(sensor, 7.0, theme::surface_hi());
+    p.circle_stroke(sensor, 7.0, Stroke::new(1.5, theme::text()));
+    // On the outer side, away from the spot; straight above or below it,
+    // on the left (the Y value is on the right).
+    let (off, align) = if dx > 0.01 {
+        (vec2(11.0, 0.0), egui::Align2::LEFT_CENTER)
+    } else {
+        (vec2(-11.0, 0.0), egui::Align2::RIGHT_CENTER)
+    };
+    text(sensor + off, align, what, theme::text());
+}

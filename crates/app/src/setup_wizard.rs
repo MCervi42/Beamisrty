@@ -221,6 +221,12 @@ impl Wizard {
                     self.draft.bed_width_mm = w;
                     self.draft.bed_height_mm = h;
                 }
+                // Where it starts: below 0 when the head goes past the
+                // endstop (position_min), so the canvas uses real coordinates.
+                if let Some((x0, y0, _, _)) = facts.travel {
+                    self.draft.bed_x0_mm = x0;
+                    self.draft.bed_y0_mm = y0;
+                }
                 // The printer's acceleration, for job times and the preview.
                 if let Some(a) = facts
                     .sections
@@ -795,8 +801,13 @@ fn analyse_step(app: &mut App, ui: &mut Ui) {
             row(
                 ui,
                 tr("Work area"),
-                f.bed_size()
-                    .map_or("unknown".into(), |(w, h)| format!("{w:.0} × {h:.0} mm")),
+                f.travel.map_or("unknown".into(), |(x0, y0, x1, y1)| {
+                    format!(
+                        "{:.0} × {:.0} mm (X {x0:.0}…{x1:.0}, Y {y0:.0}…{y1:.0})",
+                        x1 - x0,
+                        y1 - y0
+                    )
+                }),
             );
             row(
                 ui,
@@ -952,6 +963,7 @@ fn z_homing_editor(
                         .on_hover_text(tr("Klipper's z_offset: the height above Z 0 at which the sensor triggers. Run PROBE_CALIBRATE in laser mode to measure it."));
                     ui.end_row();
                 });
+                offsets_picture(ui, z.probe_x_offset, z.probe_y_offset, tr("sensor"));
                 note(ui, tr("The sensor becomes Klipper's probe in laser mode: it homes Z, and gantry levelling (QUAD_GANTRY_LEVEL) and bed meshes can use it. The printer's own probe is turned off until printer mode."));
             }
             ZHomingKind::Probe => {
@@ -975,6 +987,7 @@ fn z_homing_editor(
                     .on_hover_text(tr("Where the probe pin is from the laser spot, as in Klipper: + X is to the right, + Y to the back."));
                     ui.end_row();
                 });
+                offsets_picture(ui, z.probe_x_offset, z.probe_y_offset, tr("probe"));
                 if has_probe {
                     note(ui, tr("With the pins left empty, the printer's own probe section is used with these offsets: for a probe wired to the same connector on both heads."));
                 }
@@ -1087,6 +1100,7 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
             });
             field(ui, tr("Hardware PWM"), |ui| {
                 ui.checkbox(&mut k.hardware_pwm, tr("Pin supports hardware PWM"))
+                    .on_hover_text(tr("How the board makes the laser's power signal (PWM) on this pin. Hardware PWM is made by the chip itself: steadier and fine at high frequencies. Software PWM works on any pin but loads the board above 100 Hz. Turn it on only if the pin is a hardware PWM pin (a timer channel; see your board's pinout); otherwise Klipper refuses to start. Most lasers work fine with it off at 100 Hz or less."))
             });
             field(ui, tr("Klipper mode"), |ui| {
                 use beamistry_core::LaserOutput;
@@ -1624,4 +1638,21 @@ fn done_step(app: &mut App, ui: &mut Ui) {
         app.wizard = None;
         workflow::go(app, Phase::Material);
     }
+}
+
+/// The offsets drawn from above, so + and - are clear.
+fn offsets_picture(ui: &mut egui::Ui, x: f64, y: f64, what: &str) {
+    let w = ui.available_width().min(320.0);
+    let (r, _) = ui.allocate_exact_size(vec2(w, 150.0), egui::Sense::hover());
+    let p = ui.painter_at(r);
+    p.rect_filled(r, 8.0, theme::bg().gamma_multiply(0.6));
+    crate::illustrate::offsets_from_above(&p, r, x as f32, y as f32, what);
+    ui.add(
+        egui::Label::new(
+            RichText::new(tr("Seen from above. Measure from the laser spot to the middle of the sensor: right and towards the back are plus, left and towards you are minus."))
+                .size(11.5)
+                .color(theme::muted()),
+        )
+        .wrap(),
+    );
 }
