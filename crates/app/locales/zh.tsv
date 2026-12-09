@@ -1780,3 +1780,11 @@ How far the laser's spot is from the nozzle, so jobs land where you place them.	
 If lines along X and Y cut differently (most diode lasers), evens them out.	如果沿 X 和 Y 的线切割效果不同（多数二极管激光如此），将其拉平。
 Speed and power for each material you use: one grid per material.	为每种材料确定速度和功率：每种材料一个网格。
 Wiring	接线
+Homing is needed first: everything is measured from it.	需要先归零：所有测量都以此为基准。
+Saved. Klipper restarted with the laser's coordinates: home the machine once more to finish.	已保存。Klipper 已使用激光坐标重启：请再归零一次以完成。
+Homed in the new coordinates.	已在新坐标下归零。
+Pointer off	关闭指示光
+Wear laser glasses. The laser at a tiny power so you see where the head is; it stays on while you move and turns itself off 5 minutes after the last move.	请戴上激光护目镜。激光以极小功率发光，便于看清打印头位置；移动时保持开启，最后一次移动 5 分钟后自动关闭。
+Laser on at pointer power: wear laser glasses.	激光以指示光功率开启：请戴上激光护目镜。
+Bed and axes…	工作台与轴…
+Step by step: find the bed's corners (and the axes' real travel) with the laser's dot	分步操作：用激光光点找出工作台的角（以及各轴的实际行程）

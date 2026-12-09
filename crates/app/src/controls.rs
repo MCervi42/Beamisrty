@@ -153,6 +153,65 @@ pub fn jog_pad(app: &mut App, ui: &mut Ui) {
     }
 }
 
+/// The pointer: the laser at a tiny power, to see where the head is when
+/// placing material or checking a spot. Stays on while the head moves and
+/// turns itself off 5 minutes after the last move.
+pub fn pointer_row(app: &mut App, ui: &mut Ui) {
+    let connected = app.is_connected();
+    let id = ui.make_persistent_id("pointer-power");
+    let default = {
+        let p = app.settings.profile().pointer_power_pct;
+        if p > 0.0 {
+            p.min(crate::laser_test::MAX_POINTER_POWER)
+        } else {
+            0.5
+        }
+    };
+    let mut power: f64 = ui.data_mut(|d| *d.get_persisted_mut_or(id, default));
+    let on = app.pointer.map(|(_, p)| p);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(tr("Pointer")).strong());
+        for p in [0.2, 0.5, 1.0, 2.0] {
+            if ui
+                .selectable_label((power - p).abs() < 0.01, crate::laser_test::pct_label(p))
+                .clicked()
+            {
+                power = p;
+                // Already on: change its power at once.
+                if on.is_some() {
+                    app.pointer_on(power, 10.0);
+                }
+            }
+        }
+        let can = connected && !app.job_running;
+        match on {
+            Some(_) => {
+                if ui.add_enabled(can, theme::danger_button(tr("Pointer off"))).clicked() {
+                    app.laser_off_now();
+                }
+            }
+            None => {
+                if ui
+                    .add_enabled(can, theme::primary_button(tr("Turn the pointer on")))
+                    .on_hover_text(tr("Wear laser glasses. The laser at a tiny power so you see where the head is; it stays on while you move and turns itself off 5 minutes after the last move."))
+                    .on_disabled_hover_text(tr("Connect to the machine first."))
+                    .clicked()
+                {
+                    app.pointer_on(power, 10.0);
+                }
+            }
+        }
+    });
+    if on.is_some() {
+        ui.label(
+            RichText::new(tr("Laser on at pointer power: wear laser glasses."))
+                .size(11.5)
+                .color(theme::danger()),
+        );
+    }
+    ui.data_mut(|d| d.insert_persisted(id, power));
+}
+
 /// The head's movement and focus in one card: X/Y and Z, steps, homing,
 /// the laser test, the bed corner guide, and focusing.
 pub fn motion_card(app: &mut App, ui: &mut Ui) {
@@ -162,6 +221,8 @@ pub fn motion_card(app: &mut App, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         jog_pad(app, ui);
         ui.add_space(6.0);
+        pointer_row(app, ui);
+        ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             if ui.add_enabled(connected && !app.job_running, egui::Button::new(tr("Home all"))).clicked() {
                 app.run_now(if firmware == Firmware::Grbl { "$H".into() } else { "G28".into() });
@@ -174,8 +235,8 @@ pub fn motion_card(app: &mut App, ui: &mut Ui) {
                 crate::laser_test::open(app);
             }
             if ui
-                .button(tr("Find the bed corners…"))
-                .on_hover_text(tr("Step by step: move the laser to the bed's corners so Beamistry knows where the bed really is"))
+                .button(tr("Bed and axes…"))
+                .on_hover_text(tr("Step by step: find the bed's corners (and the axes' real travel) with the laser's dot"))
                 .clicked()
             {
                 crate::bed_cal::open(app);

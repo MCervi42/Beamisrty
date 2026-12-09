@@ -86,6 +86,9 @@ pub enum Event {
     Status(MachineStatus),
     /// The printer's own macros (Klipper), for the Device page.
     Macros(Vec<String>),
+    /// Beamistry's own macros on the printer (OPENLASER_*), upper case:
+    /// tells which version of the laser config is installed.
+    LaserMacros(Vec<String>),
     /// A swappable head's mode from the printer's files: `Some(true)` in
     /// laser mode, `Some(false)` in printer mode, `None` if the printer
     /// has no Beamistry mode file. Read even while Klipper is stopped.

@@ -61,6 +61,8 @@ pub struct BedCal {
     /// Where the head was right after homing.
     home_pos: Option<[f64; 2]>,
     waiting_home: bool,
+    /// Home was pressed in this guide (needed before measuring).
+    homed_here: bool,
     /// Moved past the limits: Klipper's position is shifted until homing.
     moved_free: bool,
     read: Option<Receiver<Result<ReadBack, String>>>,
@@ -107,10 +109,12 @@ fn can_measure_axes(app: &App) -> bool {
     p.firmware == Firmware::Klipper && p.klipper.as_ref().is_some_and(|k| k.shared_pins)
 }
 
+/// The installed laser config has the guide's macro. Unknown (Klipper
+/// hasn't listed its macros yet) counts as yes.
 fn has_free_jog(app: &App) -> bool {
-    app.printer_macros
-        .iter()
-        .any(|m| m.eq_ignore_ascii_case("OPENLASER_FREE_JOG"))
+    app.laser_macros
+        .as_ref()
+        .is_none_or(|m| m.iter().any(|m| m == "OPENLASER_FREE_JOG"))
 }
 
 pub fn open(app: &mut App) {
@@ -126,6 +130,7 @@ pub fn open(app: &mut App) {
         corners: [None; 4],
         home_pos: None,
         waiting_home: false,
+        homed_here: false,
         moved_free: false,
         read: None,
         back: None,
@@ -638,6 +643,7 @@ fn body(app: &mut App, c: &mut BedCal, ui: &mut Ui) -> bool {
                     c.moved_free = false;
                     c.home_pos = None;
                     c.waiting_home = c.full;
+                    c.homed_here = true;
                     app.run_now(if fw == Firmware::Grbl {
                         "$H".into()
                     } else if c.full {
@@ -662,7 +668,14 @@ fn body(app: &mut App, c: &mut BedCal, ui: &mut Ui) -> bool {
                 .homed
                 .as_deref()
                 .is_some_and(|h| h.contains('x') && h.contains('y'));
-            if fw == Firmware::Klipper && (!homed || (c.full && c.home_pos.is_none())) {
+            if !c.homed_here {
+                note(
+                    ui,
+                    tr("Homing is needed first: everything is measured from it."),
+                    theme::warn(),
+                );
+                can_next = false;
+            } else if fw == Firmware::Klipper && (!homed || (c.full && c.home_pos.is_none())) {
                 note(ui, tr("Waiting for X and Y to be homed…"), theme::muted());
                 can_next = false;
             }
@@ -944,14 +957,37 @@ fn result(app: &mut App, c: &mut BedCal, ui: &mut Ui) -> bool {
     let busy = c.writing.is_some();
     match &c.written {
         Some(Ok(w)) if w.state.ready && !w.rolled_back => {
-            note(ui, tr("Saved. Klipper restarted with the laser's coordinates: home the machine before the next job."), theme::ok());
-            if ui.add(theme::primary_button(tr("Done"))).clicked() {
+            note(ui, tr("Saved. Klipper restarted with the laser's coordinates: home the machine once more to finish."), theme::ok());
+            let homed = app
+                .status
+                .homed
+                .as_deref()
+                .is_some_and(|h| h.contains('x') && h.contains('y'));
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(
+                        app.is_connected() && !homed,
+                        theme::primary_button(tr("Home all")),
+                    )
+                    .clicked()
+                {
+                    app.run_now("G28".into());
+                }
+                if homed {
+                    ui.label(RichText::new(tr("Homed in the new coordinates.")).color(theme::ok()));
+                }
+            });
+            let mut done = false;
+            if ui
+                .add_enabled(homed, theme::primary_button(tr("Done")))
+                .clicked()
+            {
                 app.info(tr(
                     "The laser's coordinates are saved: X 0 Y 0 is the bed's front-left corner.",
                 ));
-                return true;
+                done = true;
             }
-            return false;
+            return done;
         }
         Some(Ok(w)) => {
             note(ui, &tf("Klipper didn't start with the new coordinates, so the previous files were put back: {}", &[&w.state.message]), theme::danger());
@@ -1030,6 +1066,7 @@ mod tests {
             corners: [None; 4],
             home_pos: None,
             waiting_home: false,
+            homed_here: false,
             moved_free: false,
             read: None,
             back: None,

@@ -20,6 +20,7 @@ pub struct Moonraker {
     sensors: Vec<String>,
     /// Macros to announce once after connecting.
     pending_macros: Option<Vec<String>>,
+    pending_laser_macros: Option<Vec<String>>,
     /// The head mode to announce (read after connecting and restarts).
     pending_head: Option<Option<bool>>,
     /// The axis limits last announced.
@@ -44,6 +45,7 @@ impl Moonraker {
             job_running: false,
             sensors: Vec::new(),
             pending_macros: None,
+            pending_laser_macros: None,
             pending_head: None,
             limits: None,
             klippy: String::new(),
@@ -79,6 +81,7 @@ impl Moonraker {
             let (sensors, macros) = classify_objects(&objects);
             self.sensors = sensors;
             self.pending_macros = Some(macros);
+            self.pending_laser_macros = Some(laser_macros(&objects));
         }
     }
 
@@ -135,6 +138,9 @@ impl Machine for Moonraker {
         if let Some(macros) = self.pending_macros.take() {
             events.push(Event::Macros(macros));
         }
+        if let Some(m) = self.pending_laser_macros.take() {
+            events.push(Event::LaserMacros(m));
+        }
         if let Some(mode) = self.pending_head.take() {
             events.push(Event::HeadMode(mode));
         }
@@ -168,6 +174,9 @@ impl Machine for Moonraker {
                 self.refresh_objects();
                 if let Some(macros) = self.pending_macros.take() {
                     events.push(Event::Macros(macros));
+                }
+                if let Some(m) = self.pending_laser_macros.take() {
+                    events.push(Event::LaserMacros(m));
                 }
             }
             self.klippy = klippy.clone();
@@ -400,6 +409,16 @@ pub fn classify_objects(objects: &[String]) -> (Vec<String>, Vec<String>) {
     sensors.truncate(12);
     macros.sort();
     (sensors, macros)
+}
+
+/// Beamistry's own macros among Klipper's objects, upper case.
+pub fn laser_macros(objects: &[String]) -> Vec<String> {
+    objects
+        .iter()
+        .filter_map(|o| o.strip_prefix("gcode_macro "))
+        .map(|m| m.trim().to_uppercase())
+        .filter(|m| m.starts_with("OPENLASER") || m.starts_with("_OPENLASER"))
+        .collect()
 }
 
 /// A camera the printer knows about.
@@ -661,5 +680,25 @@ mod console_tests {
         assert_eq!(probe_z(&got[1]), Some(1.234));
         assert_eq!(probe_z("< OPENLASER_PROBE_Z=-0.5"), Some(-0.5));
         assert_eq!(probe_z("nothing"), None);
+    }
+}
+
+#[cfg(test)]
+mod laser_macro_tests {
+    #[test]
+    fn own_macros_are_found_even_though_hidden() {
+        let o = vec![
+            "gcode_macro OPENLASER_FREE_JOG".to_string(),
+            "gcode_macro openlaser_power".to_string(),
+            "gcode_macro PRINT_START".to_string(),
+        ];
+        assert_eq!(
+            super::laser_macros(&o),
+            vec![
+                "OPENLASER_FREE_JOG".to_string(),
+                "OPENLASER_POWER".to_string()
+            ]
+        );
+        assert!(super::classify_objects(&o).1 == vec!["PRINT_START".to_string()]);
     }
 }
