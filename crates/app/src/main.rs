@@ -29,6 +29,7 @@ mod panels;
 mod pcb_dialog;
 mod position;
 mod position_guide;
+mod preview;
 mod project_ui;
 mod quickbar;
 mod settings;

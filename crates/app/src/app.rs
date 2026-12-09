@@ -254,7 +254,8 @@ pub struct App {
     pub frame_pointer: bool,
     /// Put the keyboard focus in the text box (after creating text).
     pub focus_text: bool,
-    pub preview_progress: f32,
+    /// The job preview: what's shown, playback, the simulated job.
+    pub job_preview: crate::preview::State,
     planned: Option<Planned>,
     /// A toolpath being built in the background: (document revision, result).
     plan_task: Option<(u64, std::sync::mpsc::Receiver<Planned>)>,
@@ -426,7 +427,7 @@ impl App {
             view: View::default(),
             canvas: CanvasState::default(),
             preview: false,
-            preview_progress: 1.0,
+            job_preview: Default::default(),
             planned: None,
             plan_task: None,
             edit: Default::default(),
@@ -616,7 +617,7 @@ impl App {
 
     /// True while the toolpath for the current design is being built.
     pub fn planning(&self) -> bool {
-        self.planned.as_ref().is_none_or(|p| p.rev != self.rev)
+        self.planned.as_ref().is_none_or(|p| p.rev != self.rev) || self.job_preview.building()
     }
 
     /// The toolpath for exactly the current design, waiting if needed. For
@@ -1583,7 +1584,8 @@ impl App {
             (right as i32 - left as i32) as f64 * step,
             (up as i32 - down as i32) as f64 * step,
         );
-        if dx != 0.0 || dy != 0.0 {
+        // In the preview the arrows step through the job instead.
+        if (dx != 0.0 || dy != 0.0) && !self.preview {
             self.transform_selection(Affine::translate((dx, dy)));
         }
     }

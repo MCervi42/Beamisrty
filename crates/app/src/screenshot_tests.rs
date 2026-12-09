@@ -527,6 +527,17 @@ fn stress() {
             w.step = Step::Done;
             app.wizard = Some(w);
         }),
+        ("preview", |app| {
+            app.phase = Phase::Design;
+            app.preview = true;
+            app.job_preview.fraction = Some(0.5);
+            app.job_preview.show_gcode = true;
+        }),
+        ("preview-run", |app| {
+            app.phase = Phase::Run;
+            app.job_preview.fraction = Some(0.5);
+            app.job_preview.legend_open_placing = true;
+        }),
         ("device-connected", |app| {
             app.phase = Phase::Device;
             app.link = Link::Connected("Klipper ready".into());
@@ -962,6 +973,32 @@ fn screenshots() {
             },
         );
     }
+    shoot("41a-preview-layers", |app| {
+        app.phase = Phase::Design;
+        app.preview = true;
+        app.job_preview.scheme = crate::preview::Scheme::Layer;
+        app.job_preview.fraction = Some(0.55);
+    });
+    shoot("41b-preview-power", |app| {
+        app.phase = Phase::Design;
+        app.preview = true;
+        app.job_preview.scheme = crate::preview::Scheme::Power;
+        app.job_preview.fraction = Some(0.55);
+        app.job_preview.show_gcode = true;
+    });
+    shoot("41c-preview-real-speed", |app| {
+        app.phase = Phase::Design;
+        app.preview = true;
+        app.job_preview.scheme = crate::preview::Scheme::RealSpeed;
+        app.job_preview.fraction = Some(0.55);
+    });
+    shoot("41d-preview-move-type", |app| {
+        app.phase = Phase::Design;
+        app.preview = true;
+        app.job_preview.scheme = crate::preview::Scheme::MoveType;
+        app.job_preview.fraction = Some(0.55);
+        app.job_preview.show_dark = true;
+    });
     shoot("4-prepare", |app| {
         app.selection.clear();
         app.phase = Phase::Prepare;
@@ -986,7 +1023,7 @@ fn screenshots() {
     });
     shoot("5-run", |app| {
         app.phase = Phase::Run;
-        app.preview_progress = 0.6;
+        app.job_preview.fraction = Some(0.6);
     });
     shoot("5b-run-live", |app| {
         app.phase = Phase::Run;

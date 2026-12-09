@@ -55,6 +55,8 @@ Beamistry starts from Klipper:
 | Machines: the head mode shows on the card, in the step bar and the badge | Make › Folding boxes: pick a style by its flat layout |
 | ![Z homing choices with pictures](docs/screens/38b-z-homing-inductive-sensor.png) | ![Prepare with the status lights](docs/screens/13-russian.png) |
 | Setup assistant: Z homing with the laser head, explained in pictures | Prepare, here in Russian: status lights and the checklist unlock Start |
+| ![Job preview by layer](docs/screens/41a-preview-layers.png) | ![Job preview by laser power, with the G-code](docs/screens/41b-preview-power.png) |
+| Job preview: play the job, layers along the timeline, the head's state | Colour by laser power (PWM), with the G-code at the current move |
 
 More in [`docs/screens/`](docs/screens/).
 
@@ -122,6 +124,28 @@ More in [`docs/screens/`](docs/screens/).
   one to zoom to it.
 - **PCB mode:** Gerber copper, outline, drills and silkscreen to laser
   layers for paint-resist boards. Try `examples/pcb/`.
+
+### Job preview
+
+Press **P** (or Preview) to play the job exactly as the machine will run it.
+Beamistry writes the G-code and runs it through a simulator that follows
+Klipper's planner: acceleration (from the printer's `max_accel`), slowing
+for corners, laser power from the S values, air assist, fans and other
+devices.
+
+- **Colour by** layer, laser power (PWM), set speed, real speed, move type
+  (laser on, laser off for overscan, travel, focus moves), air assist, or
+  time. The legend says what each colour means and how much of the job each
+  layer or move type takes; click a row to hide it.
+- **Timeline:** play, pause and speed (1× to 1000×), drag to any moment, the
+  layers as coloured bands, and marks where devices or air assist switch.
+- **Head card:** position, laser on or off with power and S value, real and
+  set speed, the layer, air assist and every device's level.
+- **G-code:** the lines around the current move; click one to jump there.
+- **Totals:** time with acceleration, laser-on time and length, travel,
+  how often the laser switches on.
+- While a job runs, the preview follows the printer.
+- Keys: Space plays or pauses, ← / → step a move (Shift: 5 s), Home / End.
 
 ### Prepare and run
 
@@ -226,7 +250,7 @@ cargo run -p beamistry-cli -- test-grid -o grid.olp
 | Keys | Action |
 | --- | --- |
 | V / R / E / T / N | Select / Rectangle / Ellipse / Text / Edit points |
-| P | Toolpath preview |
+| P | Job preview (Space plays, ← / → step) |
 | F | Zoom to fit |
 | Arrows (Shift: 10 mm) | Nudge the selection 1 mm |
 | ⌘Z / ⇧⌘Z | Undo / redo |

@@ -1198,11 +1198,15 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                 ui.add_space(4.0);
                 ui.label(RichText::new(p.to_string()).color(theme::warn()));
             }
-            if app.preview {
+            if !app.preview {
                 ui.add_space(6.0);
-                let lbl = ui.label(tr("Preview progress"));
-                ui.add(egui::Slider::new(&mut app.preview_progress, 0.0..=1.0).show_value(false))
-                    .labelled_by(lbl.id);
+                if ui
+                    .button(tr("Preview the job (P)"))
+                    .on_hover_text(tr("Play the job as the machine will run it: moves, laser power, speeds, air assist and devices"))
+                    .clicked()
+                {
+                    app.preview = true;
+                }
             }
         });
     }

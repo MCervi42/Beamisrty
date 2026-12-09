@@ -59,9 +59,11 @@ fn pill_button(ui: &mut Ui, text: &str, tip: &str) -> bool {
 pub fn view_bar(app: &mut App, ui: &mut Ui, r: Rect) {
     // On a narrow canvas only the bed and zoom buttons stay.
     let narrow = r.width() < 600.0;
+    // Above the preview's timeline when it shows.
+    let lift = if app.preview { 72.0 } else { 0.0 };
     let area = Rect::from_min_max(
-        pos2(r.right() - 400.0, r.bottom() - 46.0),
-        pos2(r.right() - 10.0, r.bottom() - 10.0),
+        pos2(r.right() - 400.0, r.bottom() - 46.0 - lift),
+        pos2(r.right() - 10.0, r.bottom() - 10.0 - lift),
     );
     ui.scope_builder(
         egui::UiBuilder::new()

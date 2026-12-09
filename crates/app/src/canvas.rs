@@ -2,7 +2,6 @@
 //! The design canvas: the bed, the shapes, and mouse interaction.
 
 use beamistry_core::{hit_test, primitives, ShapeId};
-use beamistry_plan::Op;
 use egui::{
     pos2, vec2, Align2, Color32, CursorIcon, FontId, Painter, PointerButton, Pos2, Rect, Sense,
     Shape, Stroke, StrokeKind, Ui, Vec2,
@@ -102,7 +101,7 @@ enum Drag {
 pub struct Textures(
     std::collections::HashMap<usize, egui::TextureHandle>,
     /// Engraving results, keyed by image and settings.
-    std::collections::HashMap<u64, egui::TextureHandle>,
+    pub(crate) std::collections::HashMap<u64, egui::TextureHandle>,
 );
 
 impl std::fmt::Debug for Textures {
@@ -113,7 +112,7 @@ impl std::fmt::Debug for Textures {
 
 #[derive(Debug, Default)]
 pub struct CanvasState {
-    textures: Textures,
+    pub(crate) textures: Textures,
     /// Where the right-click menu was opened, mm.
     menu_at: Option<Point>,
     drag: Drag,
@@ -152,12 +151,6 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     if let Some(t) = app.canvas.fit_to.take() {
         app.view.fit(r, t);
     }
-    // The preview follows the real job while it runs.
-    if app.job_running && app.phase == crate::app::Phase::Run {
-        if let Some(pr) = app.status.progress {
-            app.preview_progress = pr as f32;
-        }
-    }
 
     handle_zoom_and_scroll(app, ui, &resp);
     let hover = resp.hover_pos();
@@ -182,7 +175,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         if placing {
             crate::position::draw_material(app, &painter, r);
         }
-        draw_preview(app, ui.ctx(), &painter, r);
+        crate::preview::draw(app, ui.ctx(), &painter, r);
         if placing {
             crate::position::draw_overlays(app, &painter, r);
         }
@@ -213,6 +206,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
     crate::quickbar::place_bar(app, ui, r);
     crate::quickbar::view_bar(app, ui, r);
+    if app.preview {
+        crate::preview::overlays(app, ui, r);
+    }
 
     // Right-click menu: move the laser, place the job, mark the material.
     if placing {
@@ -843,7 +839,7 @@ fn draw_path(p: &Painter, v: &View, r: Rect, path: &BezPath, stroke: Stroke) {
 const PREVIEW_DOTS: f64 = 600_000.0;
 
 /// A texture of what will burn for an image shape (dark = burned).
-fn result_texture(
+pub(crate) fn result_texture(
     app: &mut App,
     ctx: &egui::Context,
     id: ShapeId,
@@ -1090,184 +1086,6 @@ fn draw_drag_feedback(app: &App, p: &Painter, r: Rect, ui: &Ui) {
             );
         }
         _ => {}
-    }
-}
-
-fn draw_preview(app: &mut App, ctx: &egui::Context, p: &Painter, r: Rect) {
-    let progress = app.preview_progress;
-    let view = app.view;
-    // In Prepare and Run, show the job where it will really run.
-    let off = if matches!(
-        app.phase,
-        crate::app::Phase::Prepare | crate::app::Phase::Run
-    ) {
-        app.job_offset().unwrap_or_default()
-    } else {
-        kurbo::Vec2::ZERO
-    };
-    // Images: the burned result, revealed row by row as the job runs.
-    let spans: Vec<(std::ops::Range<usize>, ShapeId)> = app
-        .planned()
-        .toolpath
-        .rasters
-        .iter()
-        .map(|s| (s.ops.clone(), s.shape))
-        .collect();
-    let total = app.planned().toolpath.ops.len();
-    let n_all = ((total as f32) * progress).round() as usize;
-    let mut live = std::collections::HashSet::new();
-    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-    let mut drawn = std::collections::HashSet::new();
-    for (range, id) in &spans {
-        // One picture per image, even with several passes.
-        if n_all <= range.start || !drawn.insert(*id) {
-            continue;
-        }
-        let Some((tex, rect)) = result_texture(app, ctx, *id, &mut live) else {
-            continue;
-        };
-        let screen = Rect::from_two_pos(
-            view.to_screen(r, Point::new(rect.x0, rect.y1) + off),
-            view.to_screen(r, Point::new(rect.x1, rect.y0) + off),
-        );
-        let clip = if n_all >= range.end {
-            screen
-        } else {
-            // Rows run top to bottom: show down to the current row.
-            let y = app.planned().toolpath.ops[n_all.saturating_sub(1)].to().y;
-            let sy = view.to_screen(r, Point::new(rect.x0, y) + off).y;
-            Rect::from_min_max(
-                screen.min,
-                pos2(screen.max.x, sy.clamp(screen.min.y, screen.max.y)),
-            )
-        };
-        p.with_clip_rect(clip.intersect(p.clip_rect()))
-            .image(tex, screen, uv, Color32::WHITE);
-    }
-    app.canvas.textures.1.retain(|k, _| live.contains(k));
-    let in_raster = |i: usize| spans.iter().any(|(rg, _)| rg.contains(&i));
-    let planned = app.planned();
-    let ops = &planned.toolpath.ops;
-    let n = n_all;
-    // Start at the first move, so no line is drawn from 0,0.
-    let mut pos = ops.first().map_or(Point::ORIGIN, |o| o.to());
-    let mut cut_run: Vec<Pos2> = Vec::new();
-    let mut run_color = Color32::BLACK;
-    let look = theme::canvas_look();
-    // Where each layer starts, in the order they run.
-    let mut starts: Vec<(Pos2, Color32)> = Vec::new();
-    let flush = |run: &mut Vec<Pos2>, color: Color32| {
-        if run.len() > 1 {
-            p.add(Shape::line(std::mem::take(run), Stroke::new(1.4, color)));
-        }
-        run.clear();
-    };
-    for (i, op) in ops.iter().enumerate().take(n) {
-        if in_raster(i) {
-            flush(&mut cut_run, run_color);
-            pos = op.to();
-            continue;
-        }
-        match *op {
-            Op::Travel { to } => {
-                flush(&mut cut_run, run_color);
-                let a = view.to_screen(r, pos + off);
-                let b = view.to_screen(r, to + off);
-                if look.show_travel && a.distance(b) > 1.0 {
-                    p.line_segment(
-                        [a, b],
-                        Stroke::new(0.8, theme::travel().gamma_multiply(0.55)),
-                    );
-                }
-            }
-            Op::Cut {
-                to, color, power, ..
-            } => {
-                if power <= 0.0 {
-                    // Laser off (raster gaps and overscan): break the line,
-                    // unless the gap is too small to see.
-                    let a = view.to_screen(r, pos + off);
-                    let b = view.to_screen(r, to + off);
-                    if a.distance(b) >= 1.0 {
-                        flush(&mut cut_run, run_color);
-                    } else if !cut_run.is_empty() {
-                        cut_run.push(b);
-                    }
-                    pos = to;
-                    continue;
-                }
-                let c = theme::on_bed(theme::color32(color));
-                if look.order_numbers && !starts.iter().any(|(_, sc)| *sc == c) {
-                    starts.push((view.to_screen(r, pos + off), c));
-                }
-                if c != run_color {
-                    flush(&mut cut_run, run_color);
-                    run_color = c;
-                }
-                if cut_run.is_empty() {
-                    cut_run.push(view.to_screen(r, pos + off));
-                }
-                cut_run.push(view.to_screen(r, to + off));
-            }
-        }
-        pos = op.to();
-    }
-    flush(&mut cut_run, run_color);
-    // What's still to come, faint, so the whole job stays visible.
-    if n < ops.len() {
-        let mut pos = if n == 0 { ops[0].to() } else { ops[n - 1].to() };
-        let mut ghost: Vec<Pos2> = Vec::new();
-        let mut gc = Color32::BLACK;
-        let gflush = |run: &mut Vec<Pos2>, color: Color32| {
-            if run.len() > 1 {
-                p.add(Shape::line(
-                    std::mem::take(run),
-                    Stroke::new(1.0, color.gamma_multiply(0.28)),
-                ));
-            }
-            run.clear();
-        };
-        for (i, op) in ops.iter().enumerate().skip(n) {
-            match *op {
-                Op::Cut {
-                    to, color, power, ..
-                } if power > 0.0 && !in_raster(i) => {
-                    let c = theme::on_bed(theme::color32(color));
-                    if c != gc {
-                        gflush(&mut ghost, gc);
-                        gc = c;
-                    }
-                    if ghost.is_empty() {
-                        ghost.push(view.to_screen(r, pos + off));
-                    }
-                    ghost.push(view.to_screen(r, to + off));
-                }
-                _ => gflush(&mut ghost, gc),
-            }
-            pos = op.to();
-        }
-        gflush(&mut ghost, gc);
-    }
-    // Numbered markers: which layer runs first, second…
-    for (i, (at, c)) in starts.iter().enumerate() {
-        let at = *at + vec2(-14.0, -12.0);
-        p.circle_filled(at, 8.5, *c);
-        p.circle_stroke(at, 8.5, Stroke::new(1.5, theme::panel()));
-        p.text(
-            at,
-            Align2::CENTER_CENTER,
-            (i + 1).to_string(),
-            FontId::proportional(10.5),
-            theme::readable_on(*c),
-        );
-    }
-    if n > 0 && n < ops.len() {
-        let head = view.to_screen(r, pos + off);
-        if theme::glow_on() {
-            theme::glow(p, head, 26.0, theme::accent().gamma_multiply(0.6));
-        }
-        p.circle_filled(head, 3.0, Color32::from_rgb(255, 236, 214));
-        p.circle_stroke(head, 7.0, Stroke::new(1.2, theme::accent()));
     }
 }
 
