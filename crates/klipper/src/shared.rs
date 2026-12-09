@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Swappable heads that share pins (Hermit Crab and similar).
 //!
 //! When the laser head replaces the print head on the same connector, the

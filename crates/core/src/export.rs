@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Saving designs for other programs: SVG (Inkscape, browsers, other laser
 //! software) and DXF (CAD). Vectors only; images are left out.
 

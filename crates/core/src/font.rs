@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! A tiny single-stroke font for labels the laser can score in one pass:
 //! test-grid values, titles. Upper-case letters, digits and a few symbols;
 //! lower case is drawn as upper case.

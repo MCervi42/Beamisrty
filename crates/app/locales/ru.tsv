@@ -144,7 +144,6 @@ Frame material	Обвести материал
 Framed on the material	Рамка проверена на материале
 Frames with the laser off. A visible low-power pointer can be set in Settings › Machine.	Обводка идёт с выключенным лазером. Видимую указку на малой мощности можно задать в Настройки › Станок.
 Framing with the laser on at this power makes the path visible. 0 = laser off. Diode lasers show a dot at about 0.5–2 %.	Обводка с лазером на этой мощности делает путь видимым. 0 — лазер выключен. Диодные лазеры видны как точка примерно при 0,5–2 %.
-Free and open-source laser software. Licensed under the GNU GPL, version 3 or later.	Свободная программа для лазеров с открытым кодом. Лицензия GNU GPL версии 3 или новее.
 Free, open-source laser software for GRBL lasers and Klipper machines.	Свободная программа с открытым кодом для лазеров на GRBL и станков на Klipper.
 G-code	G-код
 G-code buttons	Кнопки G-кода
@@ -219,7 +218,7 @@ Layers	Слои
 Leave a pilot hole in pads	Оставлять отверстие в площадках
 Left	Слева
 Letter spacing	Межбуквенный интервал
-Licensed under GPL-3.0-or-later.	Лицензия GPL-3.0-or-later.
+Licensed under AGPL-3.0-or-later.	Лицензия AGPL-3.0-or-later.
 Lift after job	Подъём после работы
 Light	Свет
 Line	Линия
@@ -1013,7 +1012,6 @@ Focus height saved: {} mm.	Высота фокуса сохранена: {} мм
 Focus offset	Смещение фокуса
 Follows outlines: cutting, scoring, marking	Идёт по контурам: резка, разметка, маркировка
 For {} mm material, set the laser {} mm higher than it is now.	Для материала {} мм поднимите лазер на {} мм относительно текущего положения.
-Free and open-source. Licensed under the GNU GPL, version 3 or later.	Свободная программа с открытым кодом. Лицензия GNU GPL версии 3 или новее.
 G-code copied.	G-code скопирован.
 G-code it makes	Получающийся G-code
 Gap between bins	Зазор между ячейками
@@ -1581,3 +1579,62 @@ Tick the safety check first.	Сначала отметьте пункт о бе�
 Laser test sent.	Тест лазера отправлен.
 Sends M5 at once	Сразу отправляет M5
 G-code that will be sent	G-код, который будет отправлен
+Free and open-source. Licensed under the GNU Affero GPL (AGPL), version 3 or later: anything built from it, also when offered over a network, must stay open too.	Свободное ПО с открытым кодом. Лицензия GNU Affero GPL (AGPL) версии 3 или новее: всё, что сделано на его основе, в том числе предлагаемое по сети, тоже должно оставаться открытым.
+Free and open-source laser software. Licensed under the GNU Affero GPL (AGPL), version 3 or later.	Свободная программа для лазеров с открытым кодом. Лицензия GNU Affero GPL (AGPL) версии 3 или новее.
+Laser on {} · {} · turn off	Лазер включён {} · {} · выключить
+The low-power pointer is on. Click to turn the laser off.	Включена указка малой мощности. Нажмите, чтобы выключить лазер.
+Step X/Y (mm)	Шаг X/Y (мм)
+Step Z (mm)	Шаг Z (мм)
+Find the bed corners…	Найти углы стола…
+Step by step: move the laser to the bed's corners so Beamistry knows where the bed really is	Пошагово: подведите лазер к углам стола, чтобы Beamistry знал, где стол на самом деле
+The laser pointer turned itself off.	Лазерная указка выключилась сама.
+Before every job	Перед каждой работой
+After every job	После каждой работы
+Runs at the start of every job, after the machine's own start (on Klipper: after OPENLASER_START, so the laser is ready and focused). Build it from cards, or add a G-code card for anything else, including your Klipper macros.	Выполняется в начале каждой работы, после собственного старта станка (в Klipper — после OPENLASER_START, когда лазер готов и сфокусирован). Соберите из карточек или добавьте карточку G-кода для всего остального, включая ваши макросы Klipper.
+Runs at the end of every job, before the machine's own end. Build it from cards, or add a G-code card for anything else, including your Klipper macros.	Выполняется в конце каждой работы, перед собственным завершением станка. Соберите из карточек или добавьте карточку G-кода для всего остального, включая ваши макросы Klipper.
+Variables like {thickness} and {focus_z} work in G-code cards.	В карточках G-кода работают переменные вроде {thickness} и {focus_z}.
+Saved: runs before every job.	Сохранено: выполняется перед каждой работой.
+Saved: runs after every job.	Сохранено: выполняется после каждой работы.
+2  Movement and focus	2  Перемещение и фокус
+3  Position	3  Размещение
+Movement and focus	Перемещение и фокус
+Find the bed corners	Найти углы стола
+Start	Начало
+Pointer	Указка
+Front left	Передний левый
+Back right	Задний правый
+Beamistry needs to know where the bed really is for the laser. You'll move the laser's dot to two corners of the bed: front left, then back right. From then on the canvas, the bed checks and placing use exactly that area.	Beamistry нужно знать, где стол на самом деле находится для лазера. Вы подведёте точку лазера к двум углам стола: переднему левому, затем заднему правому. После этого холст, проверки и размещение будут использовать именно эту область.
+You'll need: the laser head fitted, laser glasses on, and a few minutes.	Понадобится: установленная лазерная голова, защитные очки и пара минут.
+Home the machine so its positions are known.	Запаркуйте станок, чтобы его координаты были известны.
+Waiting for X and Y to be homed…	Ждём парковки X и Y…
+Turn on the pointer: the laser at a tiny power, so you can see its dot without burning. If you can't see it, raise the power a little.	Включите указку: лазер на крошечной мощности, чтобы видеть точку, ничего не прожигая. Если точку не видно, немного поднимите мощность.
+I'm wearing laser glasses.	Я в защитных очках.
+Pointer on: change power	Указка включена: сменить мощность
+Turn the pointer on	Включить указку
+You can also go on without it and use your eye or a marker on the nozzle.	Можно продолжить и без неё, ориентируясь на глаз или метку на сопле.
+Move the dot to the bed's front-left corner (the one nearest you, on the left), then press the button.	Подведите точку к переднему левому углу стола (ближнему к вам, слева) и нажмите кнопку.
+Now move the dot to the back-right corner (far from you, on the right), then press the button.	Теперь подведите точку к заднему правому углу (дальнему от вас, справа) и нажмите кнопку.
+This is the front-left corner	Это передний левый угол
+This is the back-right corner	Это задний правый угол
+Saved: X {} Y {}	Сохранено: X {} Y {}
+The machine hasn't reported where the head is yet.	Станок ещё не сообщил положение головы.
+X	X
+Y	Y
+Bed	Стол
+Part of the bed is below 0: that's fine, the canvas shows it shaded.	Часть стола ниже 0: это нормально, на холсте она заштрихована.
+Use these as the bed	Использовать как стол
+Bed corners saved: the canvas now shows the real bed.	Углы стола сохранены: холст теперь показывает настоящий стол.
+The two corners are too close together: check them and try again.	Углы слишком близко друг к другу: проверьте и попробуйте снова.
+Both corners are needed.	Нужны оба угла.
+‹ Back	‹ Назад
+Next ›	Далее ›
+Pointer on	Указка включена
+Where the bed's front-left corner is, in the laser's coordinates. Negative when the head goes past the bed at the endstops. Easiest to find with Device page › Find the bed corners.	Где передний левый угол стола в координатах лазера. Отрицательный, если голова у концевиков выходит за стол. Проще всего найти через Устройство › Найти углы стола.
+Start and end of every job	Начало и конец каждой работы
+Your own steps before and after every job, for this machine: moves, fans and lights, waits, messages, your Klipper macros, or any G-code you type. Built from cards, like macros.	Ваши шаги до и после каждой работы на этом станке: перемещения, вентиляторы и свет, ожидания, сообщения, ваши макросы Klipper или любой G-код. Собираются из карточек, как макросы.
+Add steps…	Добавить шаги…
+Nothing extra.	Ничего дополнительно.
+Also runs: {} of your macros set to run at job start or end (Macros).	Также выполняются: {} ваших макросов, назначенных на начало или конец работы (Макросы).
+Stays on at a tiny power while you jog: for finding points	Светит на крошечной мощности, пока вы двигаете голову: для поиска точек
+Turns off after	Выключится через
+Pointer on at {}	Включить указку на {}

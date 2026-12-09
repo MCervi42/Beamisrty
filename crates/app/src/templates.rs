@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Project templates (a starting layout, layers and settings you reuse) and
 //! exporting designs as SVG or DXF.
 

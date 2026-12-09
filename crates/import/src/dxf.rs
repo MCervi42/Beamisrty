@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! DXF import (ASCII DXF, as written by CAD programs and Inkscape).
 //!
 //! Reads LINE, LWPOLYLINE (with arcs), POLYLINE/VERTEX, CIRCLE, ARC, ELLIPSE

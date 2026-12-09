@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Binary masks: painting Gerber primitives, distance transforms, and
 //! tracing mask outlines back into closed paths.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Design tokens and the egui style built from them.
 //!
 //! Every colour, radius and spacing the app uses comes from here. Themes,

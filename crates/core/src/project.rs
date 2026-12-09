@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Project files (`.beamistry`; `.openlaser` from before the rename): everything needed to pick a job up again,
 //! on this computer or another: the design (shapes, text, images, layers,
 //! guides), the material with its settings, the machine it was made for,

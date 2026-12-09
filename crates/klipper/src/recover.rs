@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Getting the setup back from a printer Beamistry already installed on,
 //! when the app has no machine for it (an install that was never finished
 //! in the app, another computer, a reinstalled app).

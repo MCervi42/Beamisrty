@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Job history: what ran, when, for how long, on what, and how it ended,
 //! plus the machine's total laser time.
 

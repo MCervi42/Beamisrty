@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Everything around the canvas: menus, toolbar, side panels, dialogs.
 
 use beamistry_core::{LayerMode, PALETTE};
@@ -316,6 +316,21 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     connection_pill(app, ui);
+                    // The pointer is on: always visible, one click turns it off.
+                    if let Some((until, power)) = app.pointer {
+                        let left = until.saturating_duration_since(std::time::Instant::now()).as_secs();
+                        let text = tf(
+                            "Laser on {} · {} · turn off",
+                            &[&format!("{power:.1} %"), &format!("{}:{:02}", left / 60, left % 60)],
+                        );
+                        if ui
+                            .add(theme::danger_button(&text))
+                            .on_hover_text(tr("The low-power pointer is on. Click to turn the laser off."))
+                            .clicked()
+                        {
+                            app.laser_off_now();
+                        }
+                    }
                     if let crate::update::State::Available { version, .. }
                     | crate::update::State::Ready { version } = app.updater.state()
                     {
@@ -1335,7 +1350,7 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
                 ui.label("·");
                 ui.hyperlink_to(tr("Report a problem"), format!("{}/issues", crate::update::REPO_URL));
             });
-            ui.label(RichText::new(tr("Licensed under GPL-3.0-or-later.")).color(theme::muted()));
+            ui.label(RichText::new(tr("Licensed under AGPL-3.0-or-later.")).color(theme::muted()));
             ui.add_space(8.0);
             ui.button(tr("Close")).clicked()
         });

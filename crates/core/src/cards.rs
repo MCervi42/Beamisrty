@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Macros built from cards, for people who don't speak G-code: "Home all
 //! axes", "Move to X 10 Y 10", "Set Cooling fan to 60 %", "Wait 2 seconds",
 //! "Repeat 3 times". Cards turn into G-code for Klipper or GRBL; the result

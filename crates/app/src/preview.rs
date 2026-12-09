@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! The job preview: the G-code run as the machine will run it, drawn on the
 //! bed and played back like a slicer's preview.
 //!

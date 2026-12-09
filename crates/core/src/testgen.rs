@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Test patterns for dialling in a machine: a speed × power grid for any
 //! material, and a line-interval test for PCB resist removal.
 //!

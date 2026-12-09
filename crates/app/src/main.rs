@@ -1,10 +1,11 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Beamistry desktop app.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // no console window on Windows
 
 mod app;
 mod backups;
+mod bed_cal;
 mod calibrate;
 mod canvas;
 mod controls;

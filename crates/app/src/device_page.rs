@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! The Device page: the machine's own controls, like the Device tab in
 //! slicers. Status, temperatures, homing, the printer's macros, devices,
 //! console, and a link to the printer's web interface.
@@ -130,37 +130,8 @@ fn page(app: &mut App, ui: &mut Ui) {
                     temperatures(app, ui);
                     ui.add_space(10.0);
                 }
-                theme::section_label(ui, tr("Position"));
-                controls::position_card(app, ui);
-                ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .button(tr("Laser test…"))
-                        .on_hover_text(tr("Fire the laser on purpose: a dot or a short line at a power you choose"))
-                        .clicked()
-                    {
-                        crate::laser_test::open(app);
-                    }
-                    if ui.button(tr("Home all")).clicked() {
-                        app.run_now(if prof.firmware == Firmware::Grbl {
-                            "$H".into()
-                        } else {
-                            "G28".into()
-                        });
-                    }
-                    if let Some(h) = &app.status.homed {
-                        ui.label(
-                            RichText::new(tf(
-                                "Homed: {}",
-                                &[&if h.is_empty() { tr("none") } else { h.as_str() }],
-                            ))
-                            .color(theme::muted()),
-                        );
-                    }
-                });
-                ui.add_space(10.0);
-                theme::section_label(ui, tr("Z and focus"));
-                controls::z_card(app, ui);
+                theme::section_label(ui, tr("Movement and focus"));
+                controls::motion_card(app, ui);
             },
         );
         ui.allocate_ui_with_layout(

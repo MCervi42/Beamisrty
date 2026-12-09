@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Interface languages.
 //!
 //! Texts are written in English in the code and wrapped in [`t`]. Each other

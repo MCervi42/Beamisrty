@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Full-page steps: choosing the machine and the material.
 
 use beamistry_core::{Connection, Firmware};

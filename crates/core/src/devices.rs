@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Extras around the laser: board outputs (fans, lights, air, relays), the
 //! Z axis used for focus, and user macros.
 

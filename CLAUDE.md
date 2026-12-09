@@ -1,6 +1,6 @@
 # Beamistry: notes for AI assistants
 
-Free, open-source laser software (GPL-3.0-or-later). Rust workspace, egui + wgpu UI.
+Free, open-source laser software (AGPL-3.0-or-later). Rust workspace, egui + wgpu UI.
 
 ## Rules
 
@@ -9,7 +9,7 @@ Free, open-source laser software (GPL-3.0-or-later). Rust workspace, egui + wgpu
 - Millimetres, Y up, everywhere in the core. Convert units once, at import.
 - Every path that stops a job must turn the laser off. Add a test when you touch one.
 - No new dependency without a reason. It must pass `cargo deny check`.
-- Start each source file with `// SPDX-License-Identifier: GPL-3.0-or-later`.
+- Start each source file with `// SPDX-License-Identifier: AGPL-3.0-or-later`.
 - UI colours come from `theme::accent()` etc. in `crates/app/src/theme.rs` only
   (they switch with the light/dark theme). Never hard-code colours in the UI.
 

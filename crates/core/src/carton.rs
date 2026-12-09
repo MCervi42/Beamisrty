@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Folding boxes cut from one piece of card or cardboard: the flat layout
 //! (a "dieline") with the outline to cut and the lines to fold.
 //!

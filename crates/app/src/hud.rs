@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! What's drawn over the canvas to show what is going on: status pills
 //! (laser on, paused, not homed…), the problems chip and list, red hatching
 //! where the job leaves the bed, warning badges on shapes, and a card with

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Importers. SVG today; DXF and bitmaps in Phase 1.
 
 use beamistry_core::{Document, PALETTE};

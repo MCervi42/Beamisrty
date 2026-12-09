@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Renders the app headlessly and saves screenshots to `target/screenshots/`.
 //!
 //! Needs a GPU or a software Vulkan driver, so it is ignored by default:
@@ -538,6 +538,14 @@ fn stress() {
             app.job_preview.fraction = Some(0.5);
             app.job_preview.legend_open_placing = true;
         }),
+        ("bed-corners", |app| {
+            app.phase = Phase::Device;
+            app.link = Link::Connected("Klipper ready".into());
+            crate::bed_cal::open(app);
+            if let Some(c) = app.bed_cal.as_mut() {
+                c.step = 3;
+            }
+        }),
         ("laser-test", |app| {
             app.phase = Phase::Device;
             app.link = Link::Connected("Klipper ready".into());
@@ -1021,6 +1029,30 @@ fn screenshots() {
         p.bed_y0_mm = -44.0;
         p.bed_width_mm = 257.0;
         p.bed_height_mm = 271.0;
+    });
+    shoot("44-bed-corners", |app| {
+        app.phase = Phase::Device;
+        app.link = Link::Connected("Klipper ready".into());
+        app.head_mode = Some(true);
+        app.status.position = Some([12.0, 30.0, 5.0]);
+        crate::bed_cal::open(app);
+        if let Some(c) = app.bed_cal.as_mut() {
+            c.step = 3;
+        }
+    });
+    shoot("42b-laser-pointer", |app| {
+        app.phase = Phase::Device;
+        app.link = Link::Connected("Klipper ready".into());
+        app.head_mode = Some(true);
+        crate::laser_test::open(app);
+        if let Some(t) = app.laser_test.as_mut() {
+            t.kind = crate::laser_test::Kind::Pointer;
+            t.power = 0.5;
+        }
+        app.pointer = Some((
+            std::time::Instant::now() + std::time::Duration::from_secs(300),
+            0.5,
+        ));
     });
     shoot("4-prepare", |app| {
         app.selection.clear();

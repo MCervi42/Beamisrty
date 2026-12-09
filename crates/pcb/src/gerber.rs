@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! A Gerber (RS-274X / X2) reader for copper and outline layers.
 //!
 //! Supports what PCB tools such as KiCad, EasyEDA and Altium export for

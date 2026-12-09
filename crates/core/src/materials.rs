@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Materials: the user's own, with their own settings for cutting,
 //! scoring and engraving. Beamistry ships none: every laser, lens and batch
 //! of material differs, so settings come from the user's own tests.

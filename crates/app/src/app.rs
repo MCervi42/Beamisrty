@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Application state, menus, shortcuts and file handling.
 
 use std::collections::VecDeque;
@@ -289,6 +289,10 @@ pub struct App {
     pub settings_tab: crate::settings::Tab,
     pub pcb: Option<crate::pcb_dialog::PcbDialog>,
     pub tools: Option<crate::tools::ToolDialog>,
+    /// The low-power pointer: when it turns itself off, and its power.
+    pub pointer: Option<(Instant, f64)>,
+    /// The bed corner guide, when open.
+    pub bed_cal: Option<crate::bed_cal::BedCal>,
     /// The laser test window, when open.
     pub laser_test: Option<crate::laser_test::LaserTest>,
     /// The Make window.
@@ -475,6 +479,8 @@ impl App {
             focus_text: false,
             tools: None,
             laser_test: None,
+            bed_cal: None,
+            pointer: None,
             printer_macros: Vec::new(),
             head_mode: None,
             machine_delete: None,
@@ -1688,6 +1694,39 @@ impl App {
         1.0 - (1.0 - k) * (1.0 - k)
     }
 
+    /// Turns the laser on at a low power until turned off (or `minutes`).
+    pub fn pointer_on(&mut self, power: f64, minutes: f64) {
+        let p = self.settings.profile();
+        let g = crate::laser_test::pointer_on_gcode(power, p.firmware, p.s_max);
+        self.run_now(g);
+        if self.is_connected() {
+            let until = Instant::now()
+                + std::time::Duration::from_secs_f64(minutes.clamp(0.5, 30.0) * 60.0);
+            self.pointer = Some((until, power));
+        }
+    }
+
+    /// Laser off at once (the pointer too).
+    pub fn laser_off_now(&mut self) {
+        self.pointer = None;
+        let off = crate::laser_test::off_gcode(self.settings.profile().firmware);
+        self.run_now(off.into());
+    }
+
+    /// The pointer's time is up, or the connection went: off.
+    fn check_pointer(&mut self, ctx: &egui::Context) {
+        if let Some((until, _)) = self.pointer {
+            if !self.is_connected() {
+                self.pointer = None;
+            } else if Instant::now() >= until {
+                self.laser_off_now();
+                self.info(tr("The laser pointer turned itself off."));
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(500));
+            }
+        }
+    }
+
     /// Writes the settings file now if anything changed.
     pub fn save_settings_now(&mut self) {
         if let Some(store) = &mut self.store {
@@ -1699,8 +1738,11 @@ impl App {
     /// the head goes below it, use the real range (once, and say so).
     fn take_axis_limits(&mut self, [x0, y0, x1, y1]: [f64; 4]) {
         let p = self.settings.profile_mut();
+        // Travel limits are for the nozzle; the laser's dot is offset.
+        let [ox, oy] = p.laser_offset_mm;
+        let (x0, y0, x1, y1) = (x0 + ox, y0 + oy, x1 + ox, y1 + oy);
         let below = x0 < -0.5 || y0 < -0.5;
-        let untouched = p.bed_x0_mm == 0.0 && p.bed_y0_mm == 0.0;
+        let untouched = p.bed_x0_mm == 0.0 && p.bed_y0_mm == 0.0 && !p.bed_calibrated;
         if below && untouched && x1 > x0 && y1 > y0 {
             p.bed_x0_mm = x0;
             p.bed_y0_mm = y0;
@@ -1944,6 +1986,8 @@ impl eframe::App for App {
         crate::pcb_dialog::window(self, &ctx);
         crate::tools::window(self, &ctx);
         crate::laser_test::window(self, &ctx);
+        crate::bed_cal::window(self, &ctx);
+        self.check_pointer(&ctx);
         crate::controls::head_confirm_dialog(self, &ctx);
         crate::materials_ui::editor_window(self, &ctx);
         crate::edit::windows(self, &ctx);
@@ -2010,6 +2054,9 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self) {
+        if self.pointer.is_some() {
+            self.laser_off_now();
+        }
         self.save_settings_now();
     }
 }

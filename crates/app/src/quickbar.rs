@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! One-click controls over the canvas: show the whole bed, the design or
 //! the selection, zoom in and out, and put the selection (or the whole
 //! design) at the middle or a corner of the bed without typing numbers.

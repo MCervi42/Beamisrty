@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! The node tool: edit the points and curve handles of a shape.
 //!
 //! Click a shape to edit it. Drag points and handles; Shift-click or drag a

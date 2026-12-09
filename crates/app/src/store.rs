@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Where the settings live: `settings.json` next to eframe's own state.
 //!
 //! Written within a second of any change (not only every 30 s and on quit

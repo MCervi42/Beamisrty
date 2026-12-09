@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Installing Beamistry's Klipper config through Moonraker, with a backup
 //! and automatic rollback if Klipper doesn't come back up.
 //!

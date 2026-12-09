@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Follow-up passes: extra runs over a layer's shapes after its own passes,
 //! with their own settings (a low-power clean-up after engraving, an
 //! outline around a fill, a defocused polish). Shared by the layer panel

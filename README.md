@@ -7,7 +7,7 @@
 <p align="center">
   <b>Laser design and control for Klipper machines · GRBL too</b><br>
   3D printers with a laser head, toolchangers and manual head swaps, and Klipper-driven lasers.<br>
-  Free and open source, written in Rust, GPL-3.0-or-later.
+  Free and open source, written in Rust, AGPL-3.0-or-later.
 </p>
 
 <p align="center">
@@ -84,8 +84,15 @@ More in [`docs/screens/`](docs/screens/).
 - **Several machines:** add, edit, delete and switch. GRBL over USB too.
 - **Real coordinates:** the work area can start below 0 (a head that goes
   past the endstop, Klipper's `position_min`); it's read from the printer.
-- **Laser test** (Device page or Tools): fire a dot for a set time or burn a
-  short line, at the power you pick, with the G-code shown before it's sent.
+- **Laser test** (Device page or Tools): fire a dot for a set time, burn a
+  short line, or turn on a pointer at a tiny power (from 0.1 %) that stays on
+  while you jog and switches itself off; the G-code is shown before it's sent.
+- **Find the bed corners:** a step-by-step guide that moves the laser's dot
+  to the bed's front-left and back-right corners and uses them as the work
+  area; coordinates below 0 are shaded on the canvas.
+- **Start and end of every job:** your own steps for each machine, built from
+  cards like macros (moves, devices, waits, messages, Klipper macros, typed
+  G-code).
 - **Device page:** state, temperatures, homing, the printer's own macros,
   fans, lights, air assist and exhaust, console, camera, firmware restart,
   emergency stop, and a link to Mainsail or Fluidd.
@@ -293,5 +300,21 @@ settings that work for you, translations and docs are as welcome as code.
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE). Dependency licences are checked by
-`cargo deny` (see `deny.toml`).
+**AGPL-3.0-or-later.** See [LICENSE](LICENSE).
+
+In short: you may use, study, change and share Beamistry, also commercially,
+as long as everything you build from it stays open under the same licence:
+
+- If you distribute Beamistry or anything based on it (a fork, a product
+  that includes it, a rebranded version), you must give its users the full
+  source code under the AGPL.
+- If people use a modified version over a network (a web service, a cloud
+  version), you must offer them its source too.
+- Plugins, modules and add-ons that run inside Beamistry or link to its code
+  are part of it and must be released under the AGPL (or a compatible
+  licence).
+
+The name "Beamistry" and the logo are not covered by the licence: forks must
+use their own name.
+
+Dependency licences are checked by `cargo deny` (see `deny.toml`).

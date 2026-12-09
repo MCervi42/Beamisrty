@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Turns a document into a firmware-neutral toolpath.
 //!
 //! The G-code writer, the preview and the time estimate all read the same

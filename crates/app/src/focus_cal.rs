@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Focus calibration: find exactly where the laser focuses.
 //!
 //! With a Z axis: a ladder of short lines, each at a different height,
