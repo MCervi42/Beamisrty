@@ -804,6 +804,19 @@ fn machine(app: &mut App, ui: &mut Ui) {
             },
             t("Moves with the laser off, and framing."),
         );
+        row(
+            ui,
+            t("Acceleration"),
+            |ui| {
+                ui.add(
+                    DragValue::new(&mut p.accel_mm_s2)
+                        .range(50.0..=50_000.0)
+                        .speed(10.0)
+                        .suffix(" mm/s²"),
+                )
+            },
+            t("How fast the head speeds up: Klipper's max_accel, GRBL's $120. Makes job times and the preview match the machine."),
+        );
         if fw == Firmware::Grbl {
             row(
                 ui,

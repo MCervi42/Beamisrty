@@ -48,6 +48,9 @@ pub struct MachineProfile {
     pub s_max: f64,
     /// Speed for moves with the laser off, in mm/min.
     pub travel_speed_mm_min: f64,
+    /// How fast the head speeds up and slows down, mm/s² (Klipper's
+    /// `max_accel`, GRBL's `$120`/`$121`). For job times and the preview.
+    pub accel_mm_s2: f64,
     /// Optical output of the laser in watts (not electrical input).
     pub laser_watts: f64,
     /// Answers from the Klipper setup assistant, kept so the config can be
@@ -330,6 +333,7 @@ impl Default for MachineProfile {
             bed_height_mm: 400.0,
             s_max: 1000.0,
             travel_speed_mm_min: 6000.0,
+            accel_mm_s2: 3000.0,
             laser_watts: 10.0,
             klipper: None,
             z: ZAxis::default(),

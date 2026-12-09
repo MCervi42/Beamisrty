@@ -221,6 +221,16 @@ impl Wizard {
                     self.draft.bed_width_mm = w;
                     self.draft.bed_height_mm = h;
                 }
+                // The printer's acceleration, for job times and the preview.
+                if let Some(a) = facts
+                    .sections
+                    .get("printer")
+                    .and_then(|p| p.get("max_accel"))
+                    .and_then(|v| v.trim().parse::<f64>().ok())
+                    .filter(|a| *a > 0.0)
+                {
+                    self.draft.accel_mm_s2 = a;
+                }
                 self.add_include = !kl::has_include(&cfg.printer_cfg);
                 self.facts = Some(facts);
                 self.printer = Some(cfg);

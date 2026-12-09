@@ -1503,3 +1503,51 @@ Printer	Принтер
 Laser wiring	Подключение лазера
 Review	Проверка
 Install	Установка
+Preview the job (P)	Предпросмотр работы (P)
+Play the job as the machine will run it: moves, laser power, speeds, air assist and devices	Проиграть работу так, как её выполнит станок: перемещения, мощность лазера, скорости, обдув и устройства
+Preparing the preview…	Готовим предпросмотр…
+Click to hide or show	Нажмите, чтобы скрыть или показать
+Colours, what they mean, and what to show	Цвета, что они значат и что показывать
+Air on	Обдув включён
+Air off	Обдув выключен
+Fastest real speed while burning: {} of the set speed	Наибольшая реальная скорость при работе лазера: {} от заданной
+Travel moves	Холостые перемещения
+Laser-off moves (overscan)	Ходы с выключенным лазером (перебег)
+What's still to come, faint	Что ещё впереди, бледно
+Follow the head while playing	Следовать за головой при проигрывании
+Total time	Общее время
+Laser on	Лазер включён
+Travel	Холостой ход
+Laser switches on	Включений лазера
+Moves	Перемещений
+G-code lines	Строк G-кода
+PWM: S{} of {}	ШИМ: S{} из {}
+{} mm/min (set {})	{} мм/мин (задано {})
+Layer	Слой
+Line {}: {}	Строка {}: {}
+Start (Home)	В начало (Home)
+Pause (Space)	Пауза (пробел)
+Play (Space)	Проиграть (пробел)
+End (End)	В конец (End)
+Playback speed: 10× plays ten seconds of the job each second	Скорость проигрывания: 10× — десять секунд работы за секунду
+Air assist on	Обдув включён
+Air assist off	Обдув выключен
+Job end	Конец работы
+Job start: tool, focus, air assist	Начало работы: инструмент, фокус, обдув
+Acceleration	Ускорение
+How fast the head speeds up: Klipper's max_accel, GRBL's $120. Makes job times and the preview match the machine.	Как быстро разгоняется голова: max_accel в Klipper, $120 в GRBL. Чтобы время работы и предпросмотр совпадали со станком.
+Laser power (PWM)	Мощность лазера (ШИМ)
+Set speed	Заданная скорость
+Real speed	Реальная скорость
+Move type	Тип хода
+Each layer in its own colour, images as they will burn.	Каждый слой своим цветом, изображения — как они выжгутся.
+How strongly the laser fires on each move: the S value, as a share of full power.	Насколько сильно работает лазер на каждом ходе: значение S в долях полной мощности.
+The speed each move asks for (F).	Скорость, заданная для каждого хода (F).
+The top speed the head really reaches, slowed by acceleration and corners. Short moves and small details never reach the set speed.	Наибольшая скорость, которую голова реально набирает с учётом ускорения и углов. Короткие ходы и мелкие детали не достигают заданной скорости.
+Laser on, laser off (overscan and gaps), travel between shapes, and focus moves.	Лазер включён, лазер выключен (перебег и промежутки), холостые переходы между фигурами и ходы фокусировки.
+Where air assist blows.	Где работает обдув.
+Early moves dark, late ones bright: the order things happen in.	Ранние ходы тёмные, поздние яркие: порядок выполнения.
+Laser off (overscan, gaps)	Лазер выключен (перебег, промежутки)
+Focus moves (Z)	Ходы фокусировки (Z)
+Set to	Задано
+Below the set speed for {} of the laser-on time (corners, short moves): burns darker there unless the firmware scales power with speed.	Ниже заданной скорости {} времени работы лазера (углы, короткие ходы): там выжигается темнее, если прошивка не снижает мощность вместе со скоростью.

@@ -1503,3 +1503,51 @@ Printer	打印机
 Laser wiring	激光接线
 Review	检查
 Install	安装
+Preview the job (P)	预览任务 (P)
+Play the job as the machine will run it: moves, laser power, speeds, air assist and devices	按机器实际运行的方式播放任务：移动、激光功率、速度、气泵和设备
+Preparing the preview…	正在准备预览…
+Click to hide or show	点击隐藏或显示
+Colours, what they mean, and what to show	颜色、含义以及显示内容
+Air on	气泵开
+Air off	气泵关
+Fastest real speed while burning: {} of the set speed	激光工作时的最高实际速度：设定速度的 {}
+Travel moves	空程移动
+Laser-off moves (overscan)	激光关闭的移动（过冲）
+What's still to come, faint	尚未执行的部分（淡色）
+Follow the head while playing	播放时跟随激光头
+Total time	总时间
+Laser on	激光开
+Travel	空程
+Laser switches on	激光开启次数
+Moves	移动数
+G-code lines	G 代码行数
+PWM: S{} of {}	PWM：S{} / {}
+{} mm/min (set {})	{} mm/min（设定 {}）
+Layer	图层
+Line {}: {}	第 {} 行：{}
+Start (Home)	开头 (Home)
+Pause (Space)	暂停（空格）
+Play (Space)	播放（空格）
+End (End)	结尾 (End)
+Playback speed: 10× plays ten seconds of the job each second	播放速度：10× 表示每秒播放任务的十秒
+Air assist on	气泵开启
+Air assist off	气泵关闭
+Job end	任务结束
+Job start: tool, focus, air assist	任务开始：工具、对焦、气泵
+Acceleration	加速度
+How fast the head speeds up: Klipper's max_accel, GRBL's $120. Makes job times and the preview match the machine.	激光头加速有多快：Klipper 的 max_accel，GRBL 的 $120。使任务时间和预览与机器一致。
+Laser power (PWM)	激光功率 (PWM)
+Set speed	设定速度
+Real speed	实际速度
+Move type	移动类型
+Each layer in its own colour, images as they will burn.	每个图层用自己的颜色，图片按实际烧刻效果显示。
+How strongly the laser fires on each move: the S value, as a share of full power.	每次移动激光的强度：S 值占全功率的比例。
+The speed each move asks for (F).	每次移动设定的速度 (F)。
+The top speed the head really reaches, slowed by acceleration and corners. Short moves and small details never reach the set speed.	激光头受加速度和拐角限制实际达到的最高速度。短移动和细小细节达不到设定速度。
+Laser on, laser off (overscan and gaps), travel between shapes, and focus moves.	激光开、激光关（过冲和间隙）、图形之间的空程，以及对焦移动。
+Where air assist blows.	气泵吹气的位置。
+Early moves dark, late ones bright: the order things happen in.	早的移动颜色深，晚的颜色亮：执行顺序。
+Laser off (overscan, gaps)	激光关（过冲、间隙）
+Focus moves (Z)	对焦移动 (Z)
+Set to	设定
+Below the set speed for {} of the laser-on time (corners, short moves): burns darker there unless the firmware scales power with speed.	激光开启时间中有 {} 低于设定速度（拐角、短移动）：除非固件随速度调整功率，否则这些地方会烧得更深。

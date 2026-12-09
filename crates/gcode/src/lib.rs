@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Writes toolpaths as G-code for a given firmware.
 
+pub mod sim;
+
 use beamistry_plan::{Op, Toolpath};
 use std::fmt::Write as _;
 
@@ -214,6 +216,43 @@ fn job_centre(sections: &[(Option<f64>, &Toolpath)]) -> Option<kurbo::Point> {
 
 /// Like [`write`], with several toolpaths; each may first move Z to a height.
 pub fn write_sections(sections: &[(Option<f64>, &Toolpath)], opts: &GcodeOptions) -> String {
+    write_inner(sections, opts, None)
+}
+
+/// Like [`write`], and for each op the (0-based) line that moves it, so a
+/// preview can tie the G-code back to the design (images, layers).
+pub fn write_mapped(path: &Toolpath, opts: &GcodeOptions) -> (String, Vec<u32>) {
+    let mut map = Vec::with_capacity(path.ops.len());
+    let g = write_inner(&[(None, path)], opts, Some(&mut map));
+    (g, map)
+}
+
+/// Counts lines as the text grows, without rescanning it.
+struct LineCounter {
+    scanned: usize,
+    lines: u32,
+}
+
+impl LineCounter {
+    fn now(&mut self, g: &str) -> u32 {
+        self.lines += g.as_bytes()[self.scanned..]
+            .iter()
+            .filter(|&&b| b == b'\n')
+            .count() as u32;
+        self.scanned = g.len();
+        self.lines
+    }
+}
+
+fn write_inner(
+    sections: &[(Option<f64>, &Toolpath)],
+    opts: &GcodeOptions,
+    mut map: Option<&mut Vec<u32>>,
+) -> String {
+    let mut counter = LineCounter {
+        scanned: 0,
+        lines: 0,
+    };
     let mut g = String::new();
     let w = &mut g;
     match opts.dialect {
@@ -335,8 +374,16 @@ pub fn write_sections(sections: &[(Option<f64>, &Toolpath)], opts: &GcodeOptions
                         let _ = write!(line, " F{}", num(speed_mm_min));
                         last_f = Some(speed_mm_min);
                     }
+                    if let Some(m) = map.as_deref_mut() {
+                        m.push(counter.now(w));
+                    }
                     let _ = writeln!(w, "{line}");
+                    continue;
                 }
+            }
+            if let Some(m) = map.as_deref_mut() {
+                // A travel: its line is the last one written.
+                m.push(counter.now(w).saturating_sub(1));
             }
         }
         write_marks(w, path, path.ops.len(), opts, &mut laser_on, &mut z_off);

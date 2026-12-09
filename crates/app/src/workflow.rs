@@ -21,7 +21,8 @@ pub fn go(app: &mut App, phase: Phase) {
     }
     if phase == Phase::Design {
         app.preview = false;
-        app.preview_progress = 1.0;
+        app.job_preview.t = f32::MAX;
+        app.job_preview.playing = false;
     }
     app.phase = phase;
 }
