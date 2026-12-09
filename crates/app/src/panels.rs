@@ -280,6 +280,9 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     if menu_item(ui, tr("Laser test…"), None, true) {
                         crate::laser_test::open(app);
                     }
+                    if menu_item(ui, tr("Power by direction…"), None, true) {
+                        crate::beam_dir::open(app);
+                    }
                     if menu_item(ui, tr("Position the material…"), None, app.doc.output_bounds().is_some()) {
                         crate::position_guide::open(app);
                     }

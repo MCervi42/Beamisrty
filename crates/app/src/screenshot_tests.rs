@@ -546,6 +546,9 @@ fn stress() {
                 c.step = 3;
             }
         }),
+        ("power-by-direction", |app| {
+            crate::beam_dir::open(app);
+        }),
         ("laser-test", |app| {
             app.phase = Phase::Device;
             app.link = Link::Connected("Klipper ready".into());
@@ -1053,6 +1056,14 @@ fn screenshots() {
             std::time::Instant::now() + std::time::Duration::from_secs(300),
             0.5,
         ));
+    });
+    shoot("45-power-by-direction", |app| {
+        app.phase = Phase::Design;
+        crate::beam_dir::open(app);
+        if let Some(b) = app.beam_dir.as_mut() {
+            b.x_pct = 15.0;
+            b.y_pct = 10.0;
+        }
     });
     shoot("4-prepare", |app| {
         app.selection.clear();

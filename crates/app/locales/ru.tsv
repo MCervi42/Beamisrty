@@ -1638,3 +1638,29 @@ Also runs: {} of your macros set to run at job start or end (Macros).	Также
 Stays on at a tiny power while you jog: for finding points	Светит на крошечной мощности, пока вы двигаете голову: для поиска точек
 Turns off after	Выключится через
 Pointer on at {}	Включить указку на {}
+Power by direction…	Мощность по направлениям…
+deeper	глубже
+shallower	мельче
+Power by direction	Мощность по направлениям
+Most diode lasers make a rectangular spot, not a round one. Lines along its long side get more energy per point and cut deeper; lines across it cut less. Beamistry can even this out: it lowers the power on the stronger direction, and smoothly in between for curves and diagonals.	Большинство диодных лазеров дают прямоугольное пятно, а не круглое. Линии вдоль его длинной стороны получают больше энергии на точку и режут глубже, поперёк — слабее. Beamistry может это выровнять: снижает мощность в более сильном направлении и плавно между ними на кривых и диагоналях.
+1  Run the test	1  Запустите тест
+A square at each power, on a scrap of the material you care about. The top and bottom of each square are lines along X, the sides lines along Y.	По квадрату на каждую мощность, на обрезке нужного материала. Верх и низ квадрата — линии вдоль X, боковые стороны — вдоль Y.
+Power from	Мощность от
+Powers: {}	Мощности: {}
+Add the test to the design	Добавить тест в макет
+Power by direction is off while you test; saving the result turns it back on.	На время теста коррекция по направлениям выключена; сохранение результата снова её включит.
+2  Enter what you see	2  Введите результат
+For each direction, the lowest power that cut through (or, for marking, the square whose lines look right).	Для каждого направления — наименьшая мощность, которая прорезала насквозь (или, для маркировки, квадрат, где линии выглядят правильно).
+Along X (top and bottom)	Вдоль X (верх и низ)
+Along Y (sides)	Вдоль Y (боковые стороны)
+Lines along X will get {} of the power, lines along Y all of it.	Линии вдоль X получат {} мощности, линии вдоль Y — всю.
+Lines along Y will get {} of the power, lines along X all of it.	Линии вдоль Y получат {} мощности, линии вдоль X — всю.
+Both directions are the same: nothing to correct.	Оба направления одинаковы: корректировать нечего.
+Set each material's power for the weaker direction (the higher number): the stronger one is turned down for you.	Задавайте мощность материала по более слабому направлению (большее число): более сильное будет снижено автоматически.
+Save and turn on	Сохранить и включить
+Power by direction saved for this machine.	Мощность по направлениям сохранена для этого станка.
+For lasers that cut deeper along one axis than the other (a rectangular spot): the stronger direction gets less power, curves and diagonals in between.	Для лазеров, которые режут глубже вдоль одной оси (прямоугольное пятно): более сильное направление получает меньше мощности, кривые и диагонали — промежуточную.
+Along X	Вдоль X
+Along Y	Вдоль Y
+X gets {}, Y gets {} of each layer's power.	X получает {}, Y — {} мощности каждого слоя.
+Measure it with the direction test…	Измерить тестом направлений…

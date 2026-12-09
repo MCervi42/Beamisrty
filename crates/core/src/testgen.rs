@@ -168,6 +168,65 @@ pub fn material_grid(p: &GridParams) -> Document {
     doc
 }
 
+/// The direction test: a square at each power, each on its own layer. The
+/// square's top and bottom are lines along X, its sides lines along Y: the
+/// lowest power at which each pair cuts through (or marks the same) is what
+/// the direction power setting wants.
+pub fn direction_test(powers: &[f64], speed: f64, passes: u32) -> Document {
+    let mut doc = Document::new();
+    let size = 10.0;
+    let pitch = size + 5.0;
+    let text = 2.5;
+    // Labels faint and fast, so they don't cut thin material.
+    let lowest = powers.iter().copied().fold(f64::MAX, f64::min).max(0.5);
+    let labels = label_layer(&mut doc, speed * 2.0, lowest * 0.5);
+    for (i, &power) in powers.iter().enumerate() {
+        let x = i as f64 * pitch;
+        let y = text + 2.5;
+        let layer = doc.add_layer(Layer {
+            name: format!("Direction test {power:.1}%"),
+            color: cell_color(i, powers.len()),
+            mode: LayerMode::Line,
+            settings: CutSettings {
+                speed_mm_min: speed,
+                power_pct: power,
+                passes: passes.max(1),
+                interval_mm: 0.1,
+            }
+            .sanitized(),
+            enabled: true,
+            image: Default::default(),
+            fill: Default::default(),
+            cut: Default::default(),
+            z_offset_mm: 0.0,
+            outputs: Vec::new(),
+            op_id: None,
+            follow_ups: Vec::new(),
+        });
+        let _ = doc.add_shape(layer, primitives::rect(Rect::new(x, y, x + size, y + size)));
+        let tag = if (power - power.round()).abs() < 1e-6 {
+            format!("{power:.0}")
+        } else {
+            format!("{power:.1}")
+        };
+        let w = font::text_width(&tag, text);
+        let _ = doc.add_shape(
+            labels,
+            font::text_path(&tag, Point::new(x + (size - w) / 2.0, 0.0), text),
+        );
+    }
+    let top = text + 2.5 + size + 3.0;
+    let _ = doc.add_shape(
+        labels,
+        font::text_path(
+            "POWER %: X = TOP AND BOTTOM, Y = SIDES",
+            Point::new(0.0, top),
+            text,
+        ),
+    );
+    doc
+}
+
 /// Filled squares at different line intervals. The smallest interval whose
 /// square is completely clean is about the laser dot size: use it as "Laser
 /// dot size" in PCB mode.
@@ -221,6 +280,14 @@ pub fn dot_test(intervals: &[f64], speed: f64, power: f64) -> Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direction_test_has_a_square_per_power() {
+        let d = direction_test(&[8.0, 10.0, 12.5], 600.0, 1);
+        let layers: Vec<_> = d.layers().map(|(_, l)| l.settings.power_pct).collect();
+        assert!(layers.contains(&8.0) && layers.contains(&12.5));
+        assert_eq!(d.layers().count(), 4, "three squares and the labels");
+    }
 
     #[test]
     fn grid_has_one_layer_per_cell_plus_labels() {

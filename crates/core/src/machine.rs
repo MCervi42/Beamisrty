@@ -56,6 +56,8 @@ pub struct MachineProfile {
     pub job_start: Vec<crate::cards::Card>,
     /// Runs after every job, before the machine's own end.
     pub job_end: Vec<crate::cards::Card>,
+    /// Power by direction, for lasers whose spot is longer one way.
+    pub direction_power: DirectionPower,
     /// S value that means 100 % power (GRBL `$30`; 1000 for the Klipper macros).
     pub s_max: f64,
     /// Speed for moves with the laser off, in mm/min.
@@ -189,6 +191,55 @@ impl MachineProfile {
         }
         out
     }
+}
+
+/// Most diode lasers make a rectangular spot, not a round one: lines along
+/// the spot's long side get more energy per point and cut deeper (or burn
+/// darker) than lines across it. This evens it out by lowering the power on
+/// the stronger direction, smoothly for the angles in between.
+///
+/// Measured with the direction test: the lowest power that cuts through
+/// (or marks the same) along X, and along Y.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DirectionPower {
+    pub enabled: bool,
+    /// Power needed along X and along Y, % (only their ratio matters).
+    pub x_pct: f64,
+    pub y_pct: f64,
+}
+
+impl Default for DirectionPower {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            x_pct: 10.0,
+            y_pct: 10.0,
+        }
+    }
+}
+
+impl DirectionPower {
+    /// Power factors for moves along X and along Y (the weaker direction
+    /// gets 1, the stronger one less), or None when off or even.
+    pub fn factors(&self) -> Option<[f64; 2]> {
+        let (x, y) = (self.x_pct, self.y_pct);
+        if !self.enabled || x <= 0.0 || y <= 0.0 || (x - y).abs() < 1e-9 {
+            return None;
+        }
+        let m = x.max(y);
+        Some([x / m, y / m])
+    }
+}
+
+/// The power factor for a move by (dx, dy): X's along X, Y's along Y, and
+/// in between by the angle (cos² and sin² weights, so it's smooth).
+pub fn direction_factor(f: [f64; 2], dx: f64, dy: f64) -> f64 {
+    let l2 = dx * dx + dy * dy;
+    if l2 < 1e-18 {
+        return 1.0;
+    }
+    (f[0] * dx * dx + f[1] * dy * dy) / l2
 }
 
 /// How the laser is wired to a Klipper printer.
@@ -373,6 +424,7 @@ impl Default for MachineProfile {
             bed_calibrated: false,
             job_start: Vec::new(),
             job_end: Vec::new(),
+            direction_power: DirectionPower::default(),
             s_max: 1000.0,
             travel_speed_mm_min: 6000.0,
             accel_mm_s2: 3000.0,
@@ -414,5 +466,28 @@ mod job_code_tests {
         assert!(start.iter().any(|l| l == "M117 Cutting 3 mm"), "{start:?}");
         assert!(start.iter().any(|l| l == "LIGHTS_ON"), "{start:?}");
         assert_eq!(p.job_hooks(false, 3.0), ["M117 Done"]);
+    }
+
+    #[test]
+    fn direction_power_lowers_the_stronger_direction() {
+        let d = DirectionPower {
+            enabled: true,
+            x_pct: 15.0,
+            y_pct: 10.0,
+        };
+        let f = d.factors().unwrap();
+        assert_eq!(f[0], 1.0);
+        assert!((f[1] - 2.0 / 3.0).abs() < 1e-9);
+        assert!((direction_factor(f, 5.0, 0.0) - 1.0).abs() < 1e-9);
+        assert!((direction_factor(f, 0.0, -5.0) - 2.0 / 3.0).abs() < 1e-9);
+        // 45°: halfway.
+        assert!((direction_factor(f, 3.0, 3.0) - 5.0 / 6.0).abs() < 1e-9);
+        assert!(DirectionPower {
+            enabled: false,
+            ..d.clone()
+        }
+        .factors()
+        .is_none());
+        assert!(DirectionPower { y_pct: 15.0, ..d }.factors().is_none());
     }
 }

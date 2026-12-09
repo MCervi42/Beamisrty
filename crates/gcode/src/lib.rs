@@ -41,6 +41,9 @@ pub struct GcodeOptions {
     /// Klipper: probe the material at the job's centre and focus from it,
     /// with this offset (focus minus probe trigger height).
     pub probe_offset_mm: Option<f64>,
+    /// Power factors for moves along X and along Y (a rectangular laser
+    /// spot cuts stronger one way); None leaves the power as it is.
+    pub direction_power: Option<[f64; 2]>,
 }
 
 impl GcodeOptions {
@@ -65,6 +68,7 @@ impl GcodeOptions {
             laser_offset: profile.laser_offset_mm,
             devices: profile.devices.clone(),
             z_moves: profile.z.present,
+            direction_power: profile.direction_power.factors(),
             probe_offset_mm: (profile.firmware == Dialect::Klipper)
                 .then(|| profile.z.probe())
                 .flatten(),
@@ -101,6 +105,7 @@ impl Default for GcodeOptions {
             devices: Vec::new(),
             z_moves: false,
             probe_offset_mm: None,
+            direction_power: None,
         }
     }
 }
@@ -309,6 +314,8 @@ fn write_inner(
 
     let mut last_s: Option<f64> = None;
     let mut last_f: Option<f64> = None;
+    // Where the head is, for the direction of each cut.
+    let mut pos: Option<kurbo::Point> = None;
     let mut laser_on = false; // Klipper only
 
     for (z, path) in sections {
@@ -333,6 +340,10 @@ fn write_inner(
                 }
             }
             let op = &shifted(op, opts.laser_offset);
+            let prev = pos;
+            pos = Some(match *op {
+                Op::Travel { to } | Op::Cut { to, .. } => to,
+            });
             match *op {
                 Op::Travel { to } => match opts.dialect {
                     Dialect::Grbl => {
@@ -354,7 +365,20 @@ fn write_inner(
                     speed_mm_min,
                     ..
                 } => {
-                    let s = (power.clamp(0.0, 1.0) * opts.s_max).round();
+                    let mut power = power;
+                    if let (Some(f), Some(from)) = (opts.direction_power, prev) {
+                        let d = to - from;
+                        power *= beamistry_core::direction_factor(f, d.x, d.y);
+                    }
+                    let s = match opts.direction_power {
+                        // In steps of 0.5 %, so curves don't change the
+                        // power on every little segment.
+                        Some(_) => {
+                            let step = (opts.s_max / 200.0).max(1.0);
+                            ((power.clamp(0.0, 1.0) * opts.s_max) / step).round() * step
+                        }
+                        None => (power.clamp(0.0, 1.0) * opts.s_max).round(),
+                    };
                     let mut line = format!("G1 X{} Y{}", num(to.x), num(to.y));
                     match opts.dialect {
                         Dialect::Grbl => {
@@ -609,6 +633,7 @@ mod tests {
         let mut opts = GcodeOptions {
             dialect: Dialect::Klipper,
             probe_offset_mm: Some(-1.5),
+            direction_power: None,
             ..Default::default()
         };
         let g = write(&square_path(), &opts);
@@ -783,5 +808,59 @@ mod tests {
             },
         );
         assert!(!g2.contains("G0 Z3") && g2.contains("no Z axis"));
+    }
+}
+
+#[cfg(test)]
+mod direction_tests {
+    use super::*;
+    use beamistry_plan::{Op, Toolpath};
+    use kurbo::Point;
+
+    /// A square: lines along Y get less power than lines along X.
+    #[test]
+    fn direction_power_lowers_y_lines() {
+        let cut = |x, y| Op::Cut {
+            to: Point::new(x, y),
+            power: 0.15,
+            speed_mm_min: 600.0,
+            color: [0, 0, 0],
+        };
+        let tp = Toolpath {
+            ops: vec![
+                Op::Travel {
+                    to: Point::new(0.0, 0.0),
+                },
+                cut(10.0, 0.0),
+                cut(10.0, 10.0),
+                cut(0.0, 10.0),
+                cut(0.0, 0.0),
+            ],
+            ..Default::default()
+        };
+        let opts = GcodeOptions {
+            dialect: Dialect::Grbl,
+            direction_power: Some([1.0, 10.0 / 15.0]),
+            ..Default::default()
+        };
+        let g = write(&tp, &opts);
+        let lines: Vec<&str> = g.lines().filter(|l| l.starts_with("G1 X")).collect();
+        assert!(lines[0].contains("S150"), "{g}");
+        assert!(lines[1].contains("S100"), "{g}");
+        assert!(lines[2].contains("S150"), "{g}");
+        assert!(lines[3].contains("S100"), "{g}");
+        // Off: the same power everywhere.
+        let plain = write(
+            &tp,
+            &GcodeOptions {
+                dialect: Dialect::Grbl,
+                ..Default::default()
+            },
+        );
+        let with_s = plain
+            .lines()
+            .filter(|l| l.starts_with("G1") && l.contains(" S"))
+            .count();
+        assert_eq!(with_s, 1, "{plain}");
     }
 }

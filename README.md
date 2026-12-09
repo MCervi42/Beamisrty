@@ -90,6 +90,10 @@ More in [`docs/screens/`](docs/screens/).
 - **Find the bed corners:** a step-by-step guide that moves the laser's dot
   to the bed's front-left and back-right corners and uses them as the work
   area; coordinates below 0 are shaded on the canvas.
+- **Power by direction:** diode lasers with a rectangular spot cut deeper
+  along one axis. A test (a square at each power) finds what each direction
+  needs; jobs then lower the power on the stronger direction, smoothly for
+  curves and diagonals (Tools › Power by direction, or Settings › Machine).
 - **Start and end of every job:** your own steps for each machine, built from
   cards like macros (moves, devices, waits, messages, Klipper macros, typed
   G-code).
