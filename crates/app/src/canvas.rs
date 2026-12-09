@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The design canvas: the bed, the shapes, and mouse interaction.
 
+use beamistry_core::{hit_test, primitives, ShapeId};
+use beamistry_plan::Op;
 use egui::{
     pos2, vec2, Align2, Color32, CursorIcon, FontId, Painter, PointerButton, Pos2, Rect, Sense,
     Shape, Stroke, StrokeKind, Ui, Vec2,
 };
 use kurbo::{Affine, BezPath, PathEl, Point};
-use openlaser_core::{hit_test, primitives, ShapeId};
-use openlaser_plan::Op;
 
 use crate::app::{App, Tool};
 use crate::theme;
@@ -866,7 +866,7 @@ fn result_texture(
     let key = h.finish();
     live.insert(key);
     let tex = app.canvas.textures.1.entry(key).or_insert_with(|| {
-        let (w, hgt, px) = openlaser_plan::raster::preview(
+        let (w, hgt, px) = beamistry_plan::raster::preview(
             img,
             rect,
             &layer.settings.sanitized(),

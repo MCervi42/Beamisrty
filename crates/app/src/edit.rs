@@ -2,10 +2,10 @@
 //! Arrange and shape commands: weld/subtract/intersect/exclude, offset,
 //! align and distribute, grid and circular arrays, and image tracing.
 
+use beamistry_core::geom::{self, BoolOp, Corners};
+use beamistry_core::ShapeId;
 use egui::{DragValue, RichText, Ui};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
-use openlaser_core::geom::{self, BoolOp, Corners};
-use openlaser_core::ShapeId;
 
 use crate::app::App;
 use crate::i18n::{tf, tr};
@@ -105,7 +105,7 @@ fn apply_offset(app: &mut App, d: &OffsetDialog) {
     let dist = if d.outward { d.distance } else { -d.distance };
     let mut made = Vec::new();
     let mut lost = 0;
-    let jobs: Vec<(openlaser_core::LayerId, BezPath)> = ids
+    let jobs: Vec<(beamistry_core::LayerId, BezPath)> = ids
         .iter()
         .filter_map(|id| app.doc.shape(*id))
         .map(|s| (s.layer, s.path.clone()))
@@ -367,7 +367,7 @@ fn apply_nest(app: &mut App, d: &NestDialog) {
         _ => bed.inset(-d.gap),
     };
     let boxes: Vec<Rect> = groups.iter().map(|(r, _)| *r).collect();
-    let places = openlaser_core::make::nest(&boxes, area, d.gap, d.rotate);
+    let places = beamistry_core::make::nest(&boxes, area, d.gap, d.rotate);
     app.checkpoint();
     let mut left = 0;
     for ((r, members), place) in groups.iter().zip(places) {
@@ -441,8 +441,8 @@ impl TraceDialog {
 }
 
 /// Traces the dark (or light) areas of an image into outlines, in mm.
-pub fn trace(img: &openlaser_core::image::ImageData, rect: Rect, d: &TraceDialog) -> BezPath {
-    use openlaser_pcb::raster::Mask;
+pub fn trace(img: &beamistry_core::image::ImageData, rect: Rect, d: &TraceDialog) -> BezPath {
+    use beamistry_pcb::raster::Mask;
     let (w, h) = (img.width as usize, img.height as usize);
     // Work on at most ~1600 px on the long side.
     let step = ((w.max(h) as f64) / 1600.0).ceil().max(1.0) as usize;
@@ -770,7 +770,7 @@ mod tests {
                 g[(y * w + x) as usize] = 0;
             }
         }
-        let img = openlaser_core::image::ImageData::new(w, h, g);
+        let img = beamistry_core::image::ImageData::new(w, h, g);
         let rect = Rect::new(0.0, 0.0, 40.0, 20.0);
         let d = TraceDialog {
             curves: false,

@@ -36,7 +36,7 @@ pub fn to_svg(doc: &Document, bed: Option<(f64, f64)>) -> (String, Skipped) {
         s,
         r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="{w}mm" height="{h}mm" viewBox="0 0 {w} {h}">"#
     );
-    let _ = writeln!(s, "  <!-- Made with OpenLaser. 1 unit = 1 mm. -->");
+    let _ = writeln!(s, "  <!-- Made with Beamistry. 1 unit = 1 mm. -->");
     // SVG's Y goes down; the bed's goes up.
     let _ = writeln!(
         s,
@@ -115,7 +115,7 @@ fn dxf_name(s: &str) -> String {
 }
 
 /// The design as DXF (R12, millimetres): one polyline per outline or line,
-/// on layers named after OpenLaser's. Curves become short straight lines.
+/// on layers named after Beamistry's. Curves become short straight lines.
 pub fn to_dxf(doc: &Document) -> (String, Skipped) {
     let mut skipped = Skipped::default();
     let mut s = String::new();

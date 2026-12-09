@@ -1,6 +1,6 @@
 [package]
-name = "openlaser-pcb"
-description = "PCB mode for OpenLaser: Gerber and Excellon to laser shapes for resist removal"
+name = "beamistry-pcb"
+description = "PCB mode for Beamistry: Gerber and Excellon to laser shapes for resist removal"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

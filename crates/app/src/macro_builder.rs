@@ -5,9 +5,9 @@
 //! Klipper or GRBL. No G-code knowledge needed; the code is there to look
 //! at, copy as a Klipper macro, or run straight away.
 
+use beamistry_core::cards::{self, Axes, Card, Spot};
+use beamistry_core::devices::{MacroTrigger, UserMacro};
 use egui::{pos2, vec2, Color32, DragValue, Painter, Rect, RichText, Stroke, Ui};
-use openlaser_core::cards::{self, Axes, Card, Spot};
-use openlaser_core::devices::{MacroTrigger, UserMacro};
 
 use crate::app::App;
 use crate::i18n::{tf, tr};

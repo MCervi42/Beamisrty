@@ -495,6 +495,117 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "beamistry"
+version = "0.3.0"
+dependencies = [
+ "beamistry-core",
+ "beamistry-drivers",
+ "beamistry-gcode",
+ "beamistry-import",
+ "beamistry-klipper",
+ "beamistry-pcb",
+ "beamistry-plan",
+ "eframe",
+ "egui",
+ "egui_kittest",
+ "env_logger",
+ "image",
+ "kurbo",
+ "log",
+ "rfd",
+ "serde",
+ "serde_json",
+ "ureq",
+ "winresource",
+]
+
+[[package]]
+name = "beamistry-cli"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "beamistry-core",
+ "beamistry-gcode",
+ "beamistry-import",
+ "beamistry-plan",
+ "clap",
+ "kurbo",
+ "serde_json",
+]
+
+[[package]]
+name = "beamistry-core"
+version = "0.3.0"
+dependencies = [
+ "i_overlay",
+ "kurbo",
+ "qrcodegen",
+ "serde",
+ "serde_json",
+ "skrifa 0.50.0",
+ "slotmap",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "beamistry-drivers"
+version = "0.3.0"
+dependencies = [
+ "beamistry-core",
+ "beamistry-klipper",
+ "serde_json",
+ "serialport",
+ "thiserror 2.0.21",
+ "ureq",
+]
+
+[[package]]
+name = "beamistry-gcode"
+version = "0.3.0"
+dependencies = [
+ "beamistry-core",
+ "beamistry-plan",
+ "kurbo",
+]
+
+[[package]]
+name = "beamistry-import"
+version = "0.3.0"
+dependencies = [
+ "beamistry-core",
+ "image",
+ "kurbo",
+ "thiserror 2.0.21",
+ "usvg",
+]
+
+[[package]]
+name = "beamistry-klipper"
+version = "0.3.0"
+dependencies = [
+ "beamistry-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "beamistry-pcb"
+version = "0.3.0"
+dependencies = [
+ "kurbo",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "beamistry-plan"
+version = "0.3.0"
+dependencies = [
+ "beamistry-core",
+ "kurbo",
+ "serde",
+]
+
+[[package]]
 name = "bit-set"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2718,117 +2829,6 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
-name = "openlaser"
-version = "0.2.4"
-dependencies = [
- "eframe",
- "egui",
- "egui_kittest",
- "env_logger",
- "image",
- "kurbo",
- "log",
- "openlaser-core",
- "openlaser-drivers",
- "openlaser-gcode",
- "openlaser-import",
- "openlaser-klipper",
- "openlaser-pcb",
- "openlaser-plan",
- "rfd",
- "serde",
- "serde_json",
- "ureq",
- "winresource",
-]
-
-[[package]]
-name = "openlaser-cli"
-version = "0.2.4"
-dependencies = [
- "anyhow",
- "clap",
- "kurbo",
- "openlaser-core",
- "openlaser-gcode",
- "openlaser-import",
- "openlaser-plan",
- "serde_json",
-]
-
-[[package]]
-name = "openlaser-core"
-version = "0.2.4"
-dependencies = [
- "i_overlay",
- "kurbo",
- "qrcodegen",
- "serde",
- "serde_json",
- "skrifa 0.50.0",
- "slotmap",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "openlaser-drivers"
-version = "0.2.4"
-dependencies = [
- "openlaser-core",
- "openlaser-klipper",
- "serde_json",
- "serialport",
- "thiserror 2.0.21",
- "ureq",
-]
-
-[[package]]
-name = "openlaser-gcode"
-version = "0.2.4"
-dependencies = [
- "kurbo",
- "openlaser-core",
- "openlaser-plan",
-]
-
-[[package]]
-name = "openlaser-import"
-version = "0.2.4"
-dependencies = [
- "image",
- "kurbo",
- "openlaser-core",
- "thiserror 2.0.21",
- "usvg",
-]
-
-[[package]]
-name = "openlaser-klipper"
-version = "0.2.4"
-dependencies = [
- "openlaser-core",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "openlaser-pcb"
-version = "0.2.4"
-dependencies = [
- "kurbo",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "openlaser-plan"
-version = "0.2.4"
-dependencies = [
- "kurbo",
- "openlaser-core",
- "serde",
-]
 
 [[package]]
 name = "orbclient"

@@ -4,11 +4,11 @@
 //! The G-code writer, the preview and the time estimate all read the same
 //! [`Toolpath`], so what the user previews is what the machine runs.
 
-use kurbo::{BezPath, PathEl, Point};
-use openlaser_core::geom;
-use openlaser_core::{
+use beamistry_core::geom;
+use beamistry_core::{
     AirMode, CutOptions, CutSettings, Document, FillGrouping, FillSettings, LayerMode,
 };
+use kurbo::{BezPath, PathEl, Point};
 use serde::Serialize;
 
 pub mod raster;
@@ -64,7 +64,7 @@ pub enum Mark {
 #[derive(Debug, Clone, Serialize)]
 pub struct RasterSpan {
     pub ops: std::ops::Range<usize>,
-    pub shape: openlaser_core::ShapeId,
+    pub shape: beamistry_core::ShapeId,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -804,9 +804,11 @@ fn hatch(
         }
         xs.sort_by(f64::total_cmp);
         let mut line: Vec<(Point, Point)> = xs
-            .chunks_exact(2)
-            .filter(|c| c[1] - c[0] > 1e-6)
-            .map(|c| (Point::new(c[0], y), Point::new(c[1], y)))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .filter(|[a, b]| b - a > 1e-6)
+            .map(|[a, b]| (Point::new(*a, y), Point::new(*b, y)))
             .collect();
         if !forward {
             line.reverse();
@@ -854,8 +856,8 @@ pub fn stats(path: &Toolpath, opts: &PlanOptions) -> Stats {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use beamistry_core::PALETTE;
     use kurbo::{Rect, Shape};
-    use openlaser_core::PALETTE;
 
     fn doc_with_squares(offsets: &[(f64, f64)], mode: LayerMode, passes: u32) -> Document {
         let mut doc = Document::new();
@@ -896,7 +898,7 @@ mod tests {
 
     #[test]
     fn follow_ups_run_after_the_layer_with_their_own_settings() {
-        use openlaser_core::FollowUp;
+        use beamistry_core::FollowUp;
         let mut doc = doc_with_squares(&[(0.0, 0.0)], LayerMode::Fill, 1);
         let base = plan(&doc, &PlanOptions::default());
         let id = doc.layers().next().unwrap().0;
@@ -1149,7 +1151,7 @@ mod tests {
 #[cfg(test)]
 mod fill_regressions {
     use super::*;
-    use openlaser_core::{primitives, PALETTE};
+    use beamistry_core::{primitives, PALETTE};
 
     /// Ellipses end where they start without a close command: still fillable.
     #[test]
@@ -1172,8 +1174,8 @@ mod fill_regressions {
 #[cfg(test)]
 mod cut_options {
     use super::*;
+    use beamistry_core::PALETTE;
     use kurbo::{Rect, Shape};
-    use openlaser_core::PALETTE;
 
     /// A 40 mm square part with a 10 mm square hole.
     fn part(o: CutOptions) -> Toolpath {

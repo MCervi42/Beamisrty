@@ -127,7 +127,7 @@ impl Device {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ZAxis {
-    /// The machine has a motorised Z axis that OpenLaser may move.
+    /// The machine has a motorised Z axis that Beamistry may move.
     pub present: bool,
     /// Z position (mm) at which the laser is focused on the bare bed.
     pub focus_height_mm: f64,

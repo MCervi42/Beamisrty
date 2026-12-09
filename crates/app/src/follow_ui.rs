@@ -4,8 +4,8 @@
 //! outline around a fill, a defocused polish). Shared by the layer panel
 //! and the material editor.
 
+use beamistry_core::{AirMode, FollowUp, LayerMode};
 use egui::{vec2, DragValue, RichText, Ui};
-use openlaser_core::{AirMode, FollowUp, LayerMode};
 
 use crate::i18n::tr;
 use crate::theme;

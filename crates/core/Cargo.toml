@@ -1,6 +1,6 @@
 [package]
-name = "openlaser-core"
-description = "Geometry and document model for OpenLaser"
+name = "beamistry-core"
+description = "Geometry and document model for Beamistry"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

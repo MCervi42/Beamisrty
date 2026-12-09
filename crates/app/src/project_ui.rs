@@ -2,8 +2,8 @@
 //! Saving and opening whole projects, and the Project info window (notes
 //! and what the file holds).
 
+use beamistry_core::project::{Project, ViewState};
 use egui::{RichText, Ui};
-use openlaser_core::project::{Project, ViewState};
 
 use crate::app::App;
 use crate::i18n::{tf, tr};
@@ -186,7 +186,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
             ui.add_space(6.0);
             ui.label(
                 RichText::new(tr(
-                    "A project file (.openlaser) keeps the design with its images and text, the layers, guides, the material and its settings, the machine, where the job goes on the bed, the view and these notes.",
+                    "A project file (.beamistry) keeps the design with its images and text, the layers, guides, the material and its settings, the machine, where the job goes on the bed, the view and these notes.",
                 ))
                 .small()
                 .color(theme::muted()),

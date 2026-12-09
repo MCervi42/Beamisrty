@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Importers. SVG today; DXF and bitmaps in Phase 1.
 
+use beamistry_core::{Document, PALETTE};
 use kurbo::{BezPath, Point};
-use openlaser_core::{Document, PALETTE};
 use usvg::tiny_skia_path::PathSegment;
 
 /// SVG user units are CSS pixels at 96 per inch.
@@ -29,7 +29,7 @@ const MAX_SIDE: u32 = 2400;
 
 /// Decodes a PNG, JPEG, BMP or GIF into grayscale. Returns the pixels and a
 /// suggested size in mm (0.1 mm per pixel, i.e. 254 dpi, before scaling).
-pub fn import_image(data: &[u8]) -> Result<(openlaser_core::ImageData, f64, f64), ImportError> {
+pub fn import_image(data: &[u8]) -> Result<(beamistry_core::ImageData, f64, f64), ImportError> {
     let img = image::load_from_memory(data)?;
     // Transparent pixels count as white (not burned).
     let rgba = img.to_rgba8();
@@ -56,7 +56,7 @@ pub fn import_image(data: &[u8]) -> Result<(openlaser_core::ImageData, f64, f64)
         w = nw;
         h = nh;
     }
-    Ok((openlaser_core::ImageData::new(w, h, gray), mm_w, mm_h))
+    Ok((beamistry_core::ImageData::new(w, h, gray), mm_w, mm_h))
 }
 
 /// Imports an SVG. Each shape goes to the layer of the palette colour nearest

@@ -1,6 +1,6 @@
 [package]
-name = "openlaser"
-description = "OpenLaser desktop app"
+name = "beamistry"
+description = "Beamistry desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,17 +8,17 @@ rust-version.workspace = true
 publish = false
 
 [[bin]]
-name = "openlaser"
+name = "beamistry"
 path = "src/main.rs"
 
 [dependencies]
-openlaser-core.workspace = true
-openlaser-import.workspace = true
-openlaser-plan.workspace = true
-openlaser-gcode.workspace = true
-openlaser-drivers.workspace = true
-openlaser-klipper.workspace = true
-openlaser-pcb.workspace = true
+beamistry-core.workspace = true
+beamistry-import.workspace = true
+beamistry-plan.workspace = true
+beamistry-gcode.workspace = true
+beamistry-drivers.workspace = true
+beamistry-klipper.workspace = true
+beamistry-pcb.workspace = true
 eframe.workspace = true
 egui.workspace = true
 kurbo.workspace = true
@@ -35,5 +35,5 @@ serde_json.workspace = true
 winresource = "0.1"
 
 [dev-dependencies]
-openlaser-plan.workspace = true
+beamistry-plan.workspace = true
 egui_kittest = { version = "0.38", features = ["wgpu", "eframe"] }

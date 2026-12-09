@@ -1,4 +1,4 @@
-# OpenLaser: Russian interface texts.
+# Beamistry: Russian interface texts.
 # One text per line: English, a TAB, the translation. "\n" is a line break.
 # Missing lines fall back to English.
 + Add device	+ Добавить устройство
@@ -13,7 +13,7 @@
 A regular dot grid. Predictable; good on tiles and slate.	Правильная сетка точек. Предсказуемо; хорошо для плитки и сланца.
 A second fill at right angles: darker, more even results.	Вторая заливка под прямым углом: темнее и ровнее.
 About	О программе
-About OpenLaser	Об OpenLaser
+About Beamistry	Об Beamistry
 Above 1 opens up dark areas; below 1 deepens them.	Больше 1 осветляет тени; меньше 1 делает их глубже.
 Accent colour	Цвет акцента
 Add a machine	Добавить станок
@@ -64,7 +64,7 @@ Close	Закрыть
 Compatible	Совместимый
 Complete the checklist	Пройдите проверку
 Connect	Подключить
-Connect so OpenLaser knows where the laser is	Подключитесь, чтобы OpenLaser знал, где лазер
+Connect so Beamistry knows where the laser is	Подключитесь, чтобы Beamistry знал, где лазер
 Connect to the machine first	Сначала подключитесь к станку
 Connect to the machine first.	Сначала подключитесь к станку.
 Connected	Подключено
@@ -167,7 +167,7 @@ Hardware PWM	Аппаратный ШИМ
 Height	Высота
 Height of capital letters.	Высота заглавных букв.
 Help	Справка
-Here's what OpenLaser found:	Вот что нашёл OpenLaser:
+Here's what Beamistry found:	Вот что нашёл Beamistry:
 High contrast with clean highlights. Good on light woods.	Высокий контраст и чистые светлые места. Хорошо на светлой древесине.
 Highest power	Наибольшая мощность
 Home X and Y first	Сначала запаркуйте X и Y
@@ -193,7 +193,7 @@ Job	Работа
 Job complete	Работа выполнена
 Job finished	Работа завершена
 Jobs and safety	Работа и безопасность
-Jog Z until the dot is sharpest on the material, then press this: OpenLaser works out the focus height for you.	Двигайте Z, пока точка не станет самой резкой на материале, затем нажмите: OpenLaser сам рассчитает высоту фокуса.
+Jog Z until the dot is sharpest on the material, then press this: Beamistry works out the focus height for you.	Двигайте Z, пока точка не станет самой резкой на материале, затем нажмите: Beamistry сам рассчитает высоту фокуса.
 Jog speed	Скорость перемещения
 Jog step	Шаг перемещения
 Jogging	Ручное перемещение
@@ -279,8 +279,8 @@ One manual step	Один ручной шаг
 One sweep over everything: best for text and shapes side by side.	Один проход по всему: лучше для текста и фигур рядом друг с другом.
 One way	В одну сторону
 Open project…	Открыть проект…
-OpenLaser already installed	OpenLaser уже установлен
-OpenLaser reads the printer's configuration to find free pins, tools, and how pause and cancel work. Nothing is changed until you approve it.	OpenLaser читает конфигурацию принтера, чтобы найти свободные пины, инструменты и то, как работают пауза и отмена. Ничего не меняется без вашего согласия.
+Beamistry already installed	Beamistry уже установлен
+Beamistry reads the printer's configuration to find free pins, tools, and how pause and cancel work. Nothing is changed until you approve it.	Beamistry читает конфигурацию принтера, чтобы найти свободные пины, инструменты и то, как работают пауза и отмена. Ничего не меняется без вашего согласия.
 Opening the enclosure door turns the laser off and pauses the job.	Открытие двери выключает лазер и ставит работу на паузу.
 Optical output (not the electrical input). Material presets scale with it.	Оптическая мощность (не электрическая). Предустановки материалов масштабируются по ней.
 Optical output, not electrical input. A '40 W' diode module is usually 5 to 10 W optical.	Оптическая мощность, а не потребляемая. Диодный модуль «40 Вт» обычно даёт 5–10 Вт оптической мощности.
@@ -393,7 +393,7 @@ Stops at once and turns the laser off. The Esc key does the same while a job run
 Stucki	Стаки
 Style	Начертание
 Switches on for every job	Включается на каждую работу
-Tell OpenLaser how the laser is wired. Pins are named as in your printer.cfg.	Укажите, как подключён лазер. Пины называются так же, как в printer.cfg.
+Tell Beamistry how the laser is wired. Pins are named as in your printer.cfg.	Укажите, как подключён лазер. Пины называются так же, как в printer.cfg.
 Temperatures	Температуры
 Text	Текст
 The MCU pin wired to the laser's PWM or TTL input.	Пин MCU, подключённый ко входу ШИМ или TTL лазера.
@@ -412,7 +412,7 @@ These are starting points. Test on a scrap piece first: every laser, lens and ba
 Thickness	Толщина
 This Klipper is too old for Fast mode (pwm_tool). Undo the install, then update Klipper, or choose Compatible mode in Laser wiring.	Этот Klipper слишком старый для быстрого режима (pwm_tool). Отмените установку, затем обновите Klipper или выберите совместимый режим в разделе подключения лазера.
 This Klipper machine hasn't been through the setup assistant yet.	Этот станок с Klipper ещё не прошёл мастер настройки.
-This machine has a motorised Z axis OpenLaser may move	У станка есть моторизованная ось Z, которой может управлять OpenLaser
+This machine has a motorised Z axis Beamistry may move	У станка есть моторизованная ось Z, которой может управлять Beamistry
 Threshold	Порог
 Tick the ones you want buttons for. Ones marked Auto switch on during jobs.	Отметьте те, для которых нужны кнопки. Отмеченные «Авто» включаются во время работы.
 Time for the laser driver to start after power-on.	Время запуска драйвера лазера после включения питания.
@@ -443,7 +443,7 @@ View	Вид
 Waiting for the printer	Ожидание принтера
 Wear laser safety glasses rated for your laser's wavelength. Never leave a running laser unattended.	Надевайте защитные очки под длину волны вашего лазера. Никогда не оставляйте работающий лазер без присмотра.
 What are you working with?	С чем вы работаете?
-When OpenLaser opens	При открытии OpenLaser
+When Beamistry opens	При открытии Beamistry
 When off, Start asks for a confirmation instead.	Если выключено, запуск попросит подтверждение.
 Where does the job go?	Где выполнять работу?
 Where jobs go	Где выполнять работы
@@ -494,22 +494,22 @@ Next: {} ›	Далее: {} ›
 Laser starts here	Лазер начнёт здесь
 Choose where the job goes (Position)	Выберите, где выполнять работу (Положение)
 Material {} × {} mm	Материал {} × {} мм
-A new version of OpenLaser is available	Доступна новая версия OpenLaser
+A new version of Beamistry is available	Доступна новая версия Beamistry
 Check for updates	Проверить обновления
-Check for updates when OpenLaser starts	Проверять обновления при запуске OpenLaser
+Check for updates when Beamistry starts	Проверять обновления при запуске Beamistry
 Checking…	Проверка…
-Downloading OpenLaser {}…	Загрузка OpenLaser {}…
+Downloading Beamistry {}…	Загрузка Beamistry {}…
 Downloads the new version, checks it, and installs it. Your settings and projects are kept.	Скачивает новую версию, проверяет и устанавливает её. Настройки и проекты сохраняются.
 Every changed file is backed up first. If Klipper doesn't start, the previous config is put back.	Каждый изменённый файл сначала копируется. Если Klipper не запустится, прежняя конфигурация будет возвращена.
 Finish the job first.	Сначала завершите работу.
 Fit the laser head, then switch. The print head's sections are turned off until you switch back.	Установите лазерную голову, затем переключите. Секции печатающей головы будут выключены, пока вы не переключитесь обратно.
-For Hermit Crab and other manual head swaps on one connector. Pins the print head also uses (heater, fans) are fine: OpenLaser switches the printer between printer mode and laser mode, turning the print head's sections off while the laser is on.	Для Hermit Crab и других ручных смен головы на одном разъёме. Пины, которые использует и печатающая голова (нагреватель, вентиляторы), допустимы: OpenLaser переключает принтер между режимом печати и режимом лазера и выключает секции печатающей головы, пока стоит лазер.
+For Hermit Crab and other manual head swaps on one connector. Pins the print head also uses (heater, fans) are fine: Beamistry switches the printer between printer mode and laser mode, turning the print head's sections off while the laser is on.	Для Hermit Crab и других ручных смен головы на одном разъёме. Пины, которые использует и печатающая голова (нагреватель, вентиляторы), допустимы: Beamistry переключает принтер между режимом печати и режимом лазера и выключает секции печатающей головы, пока стоит лазер.
 Head	Голова
 Include test versions (pre-releases)	Включать тестовые версии (пре-релизы)
 Laser mode	Режим лазера
-Newer features sooner, but less tested. Recommended while OpenLaser is young.	Новые функции раньше, но они меньше проверены. Рекомендуется, пока OpenLaser молод.
-OpenLaser {} is available.	Доступна OpenLaser {}.
-OpenLaser {} is installed. Restart to use it.	OpenLaser {} установлен. Перезапустите программу.
+Newer features sooner, but less tested. Recommended while Beamistry is young.	Новые функции раньше, но они меньше проверены. Рекомендуется, пока Beamistry молод.
+Beamistry {} is available.	Доступна Beamistry {}.
+Beamistry {} is installed. Restart to use it.	Beamistry {} установлен. Перезапустите программу.
 Printer mode	Режим печати
 Printer mode: switch to laser mode (Machine, Head)	Режим печати: переключитесь в режим лазера (Станок, Голова)
 Put the print head back on first, then switch.	Сначала верните печатающую голову, затем переключите.
@@ -560,15 +560,15 @@ Material thickness for this job	Толщина материала для это�
 Materials exported	Материалы экспортированы
 Modified	Изменено
 New material	Новый материал
-No OpenLaser backups on this printer.	На этом принтере нет резервных копий OpenLaser.
+No Beamistry backups on this printer.	На этом принтере нет резервных копий Beamistry.
 No material	Без материала
 No materials yet	Материалов пока нет
 No materials yet. Create one to reuse your settings.	Материалов пока нет. Создайте материал, чтобы повторно использовать настройки.
 None (set layers by hand)	Нет (слои вручную)
 Notes	Заметки
-OpenLaser copies every config file before changing it. Restoring puts all files of that moment back and restarts Klipper.	OpenLaser копирует каждый файл конфигурации перед изменением. Восстановление возвращает все файлы того момента и перезапускает Klipper.
-OpenLaser installs straight into the matching mode. With the wrong one, Klipper can't read the hotend temperature and stops (ADC out of range).	OpenLaser сразу устанавливает подходящий режим. При неверном выборе Klipper не сможет прочитать температуру хотэнда и остановится (ADC out of range).
-OpenLaser materials	Материалы OpenLaser
+Beamistry copies every config file before changing it. Restoring puts all files of that moment back and restarts Klipper.	Beamistry копирует каждый файл конфигурации перед изменением. Восстановление возвращает все файлы того момента и перезапускает Klipper.
+Beamistry installs straight into the matching mode. With the wrong one, Klipper can't read the hotend temperature and stops (ADC out of range).	Beamistry сразу устанавливает подходящий режим. При неверном выборе Klipper не сможет прочитать температуру хотэнда и остановится (ADC out of range).
+Beamistry materials	Материалы Beamistry
 Print head	Печатающая голова
 Restore	Восстановить
 Restored, but Klipper is {}: {}	Восстановлено, но Klipper в состоянии {}: {}
@@ -603,7 +603,7 @@ printer.cfg will include openlaser-mode.cfg (added at its end), which switches b
 {} h ago	{} ч назад
 {} has no {} settings	У «{}» нет настроек для {}
 {} min ago	{} мин назад
-Newest first. The oldest one is your config from before OpenLaser changed anything.	Сначала новые. Самая старая — ваша конфигурация до любых изменений OpenLaser.
+Newest first. The oldest one is your config from before Beamistry changed anything.	Сначала новые. Самая старая — ваша конфигурация до любых изменений Beamistry.
 
 # Look, boot screen, canvas hints and problems
 1 open shape on a Fill layer	1 незамкнутая фигура на слое заливки
@@ -672,7 +672,7 @@ Rulers	Линейки
 Save them in the material bar if you want to keep them for next time.	Сохраните их в панели материала, если хотите использовать в следующий раз.
 Select and show	Выделить и показать
 Show moves with the laser off	Показывать перемещения с выключенным лазером
-Show the boot screen when OpenLaser starts	Показывать заставку при запуске OpenLaser
+Show the boot screen when Beamistry starts	Показывать заставку при запуске Beamistry
 Soft glow on the laser, running jobs and main buttons	Мягкое свечение лазера, идущих работ и главных кнопок
 Spacious	Просторная
 Teal	Бирюзовый
@@ -697,7 +697,7 @@ click to skip	нажмите, чтобы пропустить
 # Design tools, cutting options, Make, Klipper safety, history, export
 A box with interlocking fingers, laid out flat. Set the kerf (from the kerf test) so the joints are snug.	Коробка с шипами, разложенная на плоскости. Укажите ширину реза (из теста реза), чтобы соединения были плотными.
 A camera picture address (JPEG snapshot). Leave empty to use the printer's camera (Moonraker).	Адрес снимка камеры (JPEG). Оставьте пустым, чтобы использовать камеру принтера (Moonraker).
-A flame (IR) sensor module. Klipper turns the laser off and pauses the job by itself, even if OpenLaser has lost the connection.	Датчик пламени (ИК). Klipper сам выключает лазер и ставит работу на паузу, даже если связь с OpenLaser потеряна.
+A flame (IR) sensor module. Klipper turns the laser off and pauses the job by itself, even if Beamistry has lost the connection.	Датчик пламени (ИК). Klipper сам выключает лазер и ставит работу на паузу, даже если связь с Beamistry потеряна.
 A temperature sensor in the enclosure. Above the limit, Klipper turns the laser off and pauses.	Датчик температуры в корпусе. Выше предела Klipper выключает лазер и ставит работу на паузу.
 Add outlines	Добавить контуры
 After the number	После номера
@@ -745,7 +745,7 @@ Curve	Кривая
 Cut it, then enter the width of all {} pieces pushed together	Вырежьте и введите общую ширину всех {} деталей, сдвинутых вплотную
 Cut length	Длина реза
 Cut off	Срезать
-Cut the strip, push the pieces together and measure them. OpenLaser works out the kerf.	Вырежьте полосу, сдвиньте детали вплотную и измерьте. OpenLaser рассчитает ширину реза.
+Cut the strip, push the pieces together and measure them. Beamistry works out the kerf.	Вырежьте полосу, сдвиньте детали вплотную и измерьте. Beamistry рассчитает ширину реза.
 Cuts shapes that sit inside others first, so a part doesn't move once it's cut free.	Сначала режет фигуры внутри других, чтобы деталь не сдвинулась, когда освободится.
 Delete this template	Удалить шаблон
 Depth	Глубина
@@ -955,7 +955,7 @@ Edit points (N): drag points and handles, double-click a line to add a point	Т�
 3. Where is the line thinnest? Read it off the scale.	3. Где линия тоньше всего? Посмотрите по шкале.
 A [gcode_macro] to paste into printer.cfg, so it also shows in Mainsail/Fluidd	[gcode_macro] для вставки в printer.cfg, чтобы он был виден и в Mainsail/Fluidd
 A case insert cut from stacked foam sheets: each pocket goes as deep as you set, sheet by sheet. Add pockets by size, or from shapes you selected (traced tools, for example).	Вкладыш для кейса из нескольких листов поролона: каждое гнездо идёт на заданную глубину, лист за листом. Добавляйте гнёзда по размеру или из выбранных фигур (например, трассированных инструментов).
-A project file (.openlaser) keeps the design with its images and text, the layers, guides, the material and its settings, the machine, where the job goes on the bed, the view and these notes.	Файл проекта (.openlaser) хранит макет с изображениями и текстом, слои, направляющие, материал и его настройки, станок, положение работы на столе, вид и эти заметки.
+A project file (.beamistry) keeps the design with its images and text, the layers, guides, the material and its settings, the machine, where the job goes on the bed, the view and these notes.	Файл проекта (.openlaser) хранит макет с изображениями и текстом, слои, направляющие, материал и его настройки, станок, положение работы на столе, вид и эти заметки.
 A second, finer ladder: ±1 mm in 0.2 mm steps around your pick	Вторая, более точная лесенка: ±1 мм с шагом 0,2 мм вокруг выбранного
 Add	Добавить
 Add devices in Settings › Devices	Добавьте устройства в Настройки › Устройства
@@ -980,7 +980,7 @@ Clearance	Зазор
 Click cards on the left to build your macro.	Нажимайте карточки слева, чтобы собрать макрос.
 Closed box	Закрытая коробка
 Coarse	Грубо
-Connect so OpenLaser knows the Z height of the test.	Подключитесь, чтобы OpenLaser знал высоту Z во время теста.
+Connect so Beamistry knows the Z height of the test.	Подключитесь, чтобы Beamistry знал высоту Z во время теста.
 Connect to a Klipper printer to list its macros, or type one	Подключитесь к принтеру Klipper, чтобы увидеть его макросы, или введите имя
 Copy all the G-code	Скопировать весь G-code
 Copy as Klipper macro	Копировать как макрос Klipper
@@ -1087,7 +1087,7 @@ The laser focuses {} mm above the bed.	Лазер фокусируется на 
 They run from top to bottom, like a recipe. Change the values right on each card.	Они выполняются сверху вниз, как рецепт. Меняйте значения прямо на карточках.
 Thinnest at	Тоньше всего на
 This material can't do that (the operation is switched off).	Этот материал так не обрабатывается (операция выключена).
-This needs a Z axis OpenLaser can move (Settings › Machine). Use the slope test instead.	Нужна ось Z, которой управляет OpenLaser (Настройки › Станок). Используйте тест на наклоне.
+This needs a Z axis Beamistry can move (Settings › Machine). Use the slope test instead.	Нужна ось Z, которой управляет Beamistry (Настройки › Станок). Используйте тест на наклоне.
 This project was made for "{}", which isn't set up here.	Проект сделан для «{}», которого здесь нет.
 Total	Всего
 Tray with dividers	Лоток с перегородками
@@ -1211,7 +1211,7 @@ Not started	Не запущено
 Nothing under the piece that must not burn; leave the honeycomb or slats clear.	Под заготовкой не должно быть ничего, что не должно гореть; соты или рейки должны быть свободны.
 On toolchangers, a check that the other tools are parked is added too.	На станках со сменой инструмента добавляется и проверка, что остальные инструменты припаркованы.
 Open web interface	Открыть веб-интерфейс
-OpenLaser	OpenLaser
+Beamistry	Beamistry
 Pick a corner to push the piece against your stops, or the middle.	Выберите угол, чтобы упереть заготовку в упоры, или центр.
 Pins already in use ({})	Уже занятые пины ({})
 Position the material	Разместить материал
@@ -1344,7 +1344,7 @@ Focus	Фокус
 Focus offset: + lifts the laser (softer, wider)	Смещение фокуса: + поднимает лазер (мягче, шире)
 Follows the outlines	Идёт по контурам
 Goes over the areas line by line	Проходит области строка за строкой
-Has a motorised Z axis (OpenLaser moves it to focus)	Есть моторизованная ось Z (OpenLaser выводит её на фокус)
+Has a motorised Z axis (Beamistry moves it to focus)	Есть моторизованная ось Z (Beamistry выводит её на фокус)
 Import or draw	Импорт или рисование
 Isolation (fast)	Изоляция (быстро)
 Low power and fast, across the first lines: lifts soot and residue without marking deeper	Малая мощность и высокая скорость, поперёк первых линий: снимает копоть и налёт, не углубляя гравировку
@@ -1379,18 +1379,18 @@ Rows of on/off dots at rising speeds, the hardest pattern to stream. Where the h
 
 # Printer search, laser-mode recovery, Z homing with the laser head
 Add it as it is	Добавить как есть
-An earlier OpenLaser setup switched it to laser mode, so the print head's sections are turned off and the assistant can't see the whole printer.	Прежняя настройка OpenLaser перевела его в лазерный режим: секции печатающей головы выключены, и помощник не видит принтер целиком.
+An earlier Beamistry setup switched it to laser mode, so the print head's sections are turned off and the assistant can't see the whole printer.	Прежняя настройка Beamistry перевела его в лазерный режим: секции печатающей головы выключены, и помощник не видит принтер целиком.
 BLTouch / probe on the laser head	BLTouch / датчик на лазерной голове
 Endstop switch	Концевик
 Find printers	Найти принтеры
 Home Z at	Парковать Z в точке
-If that setup works, add it as it is. To change the setup, OpenLaser turns the print head's sections back on (printer mode), reads the printer, and you finish the steps as usual; at the end, pick the head that's fitted and, with the laser head on, it goes straight back to laser mode. In between, Klipper may say it can't read the hotend temperature: expected with the laser head fitted.	Если та настройка работает, добавьте её как есть. Чтобы изменить настройку, OpenLaser снова включит секции печатающей головы (режим принтера), прочитает принтер, и вы пройдёте шаги как обычно; в конце выберите установленную голову — с лазерной головой принтер сразу вернётся в лазерный режим. В промежутке Klipper может сообщить, что не читает температуру хотэнда: с лазерной головой это ожидаемо.
-Keeps laser mode and the installed setup: OpenLaser reads its answers from openlaser.cfg. For an install that worked but was never added here.	Оставляет лазерный режим и установленную настройку: OpenLaser берёт ответы из openlaser.cfg. Для установки, которая работала, но не была добавлена здесь.
+If that setup works, add it as it is. To change the setup, Beamistry turns the print head's sections back on (printer mode), reads the printer, and you finish the steps as usual; at the end, pick the head that's fitted and, with the laser head on, it goes straight back to laser mode. In between, Klipper may say it can't read the hotend temperature: expected with the laser head fitted.	Если та настройка работает, добавьте её как есть. Чтобы изменить настройку, Beamistry снова включит секции печатающей головы (режим принтера), прочитает принтер, и вы пройдёте шаги как обычно; в конце выберите установленную голову — с лазерной головой принтер сразу вернётся в лазерный режим. В промежутке Klipper может сообщить, что не читает температуру хотэнда: с лазерной головой это ожидаемо.
+Keeps laser mode and the installed setup: Beamistry reads its answers from openlaser.cfg. For an install that worked but was never added here.	Оставляет лазерный режим и установленную настройку: Beamistry берёт ответы из openlaser.cfg. Для установки, которая работала, но не была добавлена здесь.
 Klipper's position_endstop with the laser head: the Z at which the switch clicks.	position_endstop в Klipper для лазерной головы: Z, при котором срабатывает концевик.
 Leave empty to use the printer's own Z switch, pressed by the laser head instead.	Оставьте пустым, чтобы использовать собственный концевик Z принтера, нажимаемый лазерной головой.
 Looking for printers on the network…	Поиск принтеров в сети…
 Looks for Klipper printers (Moonraker) on this computer's network: by name, by announcement, and by trying each address. Takes a few seconds.	Ищет принтеры Klipper (Moonraker) в сети этого компьютера: по имени, по объявлению и перебором адресов. Занимает несколько секунд.
-No printers found. Check the printer is on and on the same network, or type its address. On a Mac, allow OpenLaser in System Settings › Privacy & Security › Local Network.	Принтеры не найдены. Проверьте, что принтер включён и в той же сети, или введите его адрес. На Mac разрешите OpenLaser в Системных настройках › Конфиденциальность и безопасность › Локальная сеть.
+No printers found. Check the printer is on and on the same network, or type its address. On a Mac, allow Beamistry in System Settings › Privacy & Security › Local Network.	Принтеры не найдены. Проверьте, что принтер включён и в той же сети, или введите его адрес. На Mac разрешите Beamistry в Системных настройках › Конфиденциальность и безопасность › Локальная сеть.
 Probe offset X / Y	Смещение датчика X / Y
 Reading the installed setup…	Чтение установленной настройки…
 Reading the printer's configuration…	Чтение конфигурации принтера…
@@ -1422,7 +1422,7 @@ The config files are fine: nothing to repair.	Файлы конфигураци�
 Repaired {} (backed up first) and restarted Klipper.	Исправлено: {} (сначала сделана копия), Klipper перезапущен.
 Could not repair: {}	Не удалось исправить: {}
 Repaired {} (backed up first): an older version had hidden its SAVE_CONFIG values. Klipper was restarted.	Исправлено: {} (сначала сделана копия): старая версия скрыла значения SAVE_CONFIG. Klipper перезапущен.
-If Klipper stopped with "Option 'z_offset' in section 'probe' must be specified" (or lost other saved values) in laser mode: files switched by an older OpenLaser hid the whole SAVE_CONFIG block. This fixes them without changing the mode, backs them up, and restarts Klipper.	Если Klipper остановился с ошибкой "Option 'z_offset' in section 'probe' must be specified" (или потерял другие сохранённые значения) в режиме лазера: файлы, переключённые старой версией OpenLaser, скрыли весь блок SAVE_CONFIG. Эта кнопка исправит их, не меняя режим, сделает копии и перезапустит Klipper.
+If Klipper stopped with "Option 'z_offset' in section 'probe' must be specified" (or lost other saved values) in laser mode: files switched by an older Beamistry hid the whole SAVE_CONFIG block. This fixes them without changing the mode, backs them up, and restarts Klipper.	Если Klipper остановился с ошибкой "Option 'z_offset' in section 'probe' must be specified" (или потерял другие сохранённые значения) в режиме лазера: файлы, переключённые старой версией Beamistry, скрыли весь блок SAVE_CONFIG. Эта кнопка исправит их, не меняя режим, сделает копии и перезапустит Klipper.
 Folding boxes (cardboard)	Складные коробки (картон)
 Boxes cut from one piece of card or cardboard and folded: cut lines and fold lines on their own layers. Sizes are inside sizes. Use the Score settings for folds, or perforated folds for thick corrugated board.	Коробки из одного листа картона, которые потом складываются: линии реза и сгиба на отдельных слоях. Размеры внутренние. Для сгибов используйте настройки «Биговка» или перфорацию для толстого гофрокартона.
 Length (inside)	Длина (внутри)
@@ -1463,17 +1463,43 @@ A tube open at both ends, glued with the side flap: a band around another box, a
 Endstop switch on the frame	Концевик на раме
 Inductive sensor / endstop on the laser head	Индуктивный датчик / концевик на лазерной голове
 BLTouch on the laser head	BLTouch на лазерной голове
-Try this first if OpenLaser set the printer up: it fixes what older versions got wrong and keeps everything else.	Попробуйте сначала это, если принтер настраивал OpenLaser: исправляет ошибки старых версий и сохраняет всё остальное.
+Try this first if Beamistry set the printer up: it fixes what older versions got wrong and keeps everything else.	Попробуйте сначала это, если принтер настраивал Beamistry: исправляет ошибки старых версий и сохраняет всё остальное.
 Sensor pin	Пин датчика
 The pin the sensor's signal wire goes to. ^ turns on the pull-up (needed for most NPN sensors); add ! if Klipper shows it triggered with nothing under it.	Пин, к которому подключён сигнальный провод датчика. ^ включает подтяжку (нужна большинству NPN-датчиков); добавьте !, если Klipper показывает срабатывание, когда под датчиком ничего нет.
 Sensor offset X / Y	Смещение датчика X / Y
 Where the sensor is from the laser spot, as in Klipper: + X is to the right, + Y to the back.	Где датчик относительно лазерного пятна, как в Klipper: + X вправо, + Y назад.
 Klipper's z_offset: the height above Z 0 at which the sensor triggers. Run PROBE_CALIBRATE in laser mode to measure it.	z_offset в Klipper: высота над Z 0, на которой срабатывает датчик. Чтобы измерить, выполните PROBE_CALIBRATE в режиме лазера.
 The sensor becomes Klipper's probe in laser mode: it homes Z, and gantry levelling (QUAD_GANTRY_LEVEL) and bed meshes can use it. The printer's own probe is turned off until printer mode.	В режиме лазера датчик становится пробником Klipper: по нему паркуется Z, его могут использовать выравнивание портала (QUAD_GANTRY_LEVEL) и карта стола. Собственный пробник принтера выключается до режима принтера.
-Fixes config files written by older OpenLaser versions, which can stop Klipper with "Option 'z_offset' in section 'probe' must be specified" (laser mode hid the SAVE_CONFIG block) or "Option 'maximum_mcu_duration' … must have maximum of 3.0". Keeps the mode and everything else, backs the files up first and restarts Klipper.	Исправляет файлы конфигурации, записанные старыми версиями OpenLaser, из-за которых Klipper может остановиться с "Option 'z_offset' in section 'probe' must be specified" (режим лазера скрыл блок SAVE_CONFIG) или "Option 'maximum_mcu_duration' … must have maximum of 3.0". Режим и всё остальное сохраняются, сначала делаются копии, затем Klipper перезапускается.
+Fixes config files written by older Beamistry versions, which can stop Klipper with "Option 'z_offset' in section 'probe' must be specified" (laser mode hid the SAVE_CONFIG block) or "Option 'maximum_mcu_duration' … must have maximum of 3.0". Keeps the mode and everything else, backs the files up first and restarts Klipper.	Исправляет файлы конфигурации, записанные старыми версиями Beamistry, из-за которых Klipper может остановиться с "Option 'z_offset' in section 'probe' must be specified" (режим лазера скрыл блок SAVE_CONFIG) или "Option 'maximum_mcu_duration' … must have maximum of 3.0". Режим и всё остальное сохраняются, сначала делаются копии, затем Klipper перезапускается.
 e.g. ^PG15	например, ^PG15
 Some saved settings couldn't be read and were reset: {}. The original file was copied to {}.	Некоторые сохранённые настройки не удалось прочитать, они сброшены: {}. Исходный файл скопирован в {}.
 Head: {}	Голова: {}
-Remove this machine from OpenLaser	Удалить этот станок из OpenLaser
+Remove this machine from Beamistry	Удалить этот станок из Beamistry
 Delete "{}"?	Удалить «{}»?
-Its settings, devices, macros and saved points are removed from OpenLaser. Nothing on the machine itself changes: a Klipper printer keeps its config.	Его настройки, устройства, макросы и сохранённые точки будут удалены из OpenLaser. На самом станке ничего не меняется: принтер с Klipper сохраняет свою конфигурацию.
+Its settings, devices, macros and saved points are removed from Beamistry. Nothing on the machine itself changes: a Klipper printer keeps its config.	Его настройки, устройства, макросы и сохранённые точки будут удалены из Beamistry. На самом станке ничего не меняется: принтер с Klipper сохраняет свою конфигурацию.
+How Beamistry works	Как работает Beamistry
+Error	Ошибка
+Starting	Запуск
+Homing	Парковка
+{} selected	Выбрано: {}
+Nothing changes for Z	Для Z ничего не меняется
+A switch the head presses	Концевик, который нажимает голова
+Inductive sensor or switch that moves with the head	Индуктивный датчик или концевик, который движется вместе с головой
+A probe pin that touches the bed	Щуп, который касается стола
+Add your Klipper printer or GRBL laser once. Beamistry sets the laser up in Klipper for you.	Добавьте принтер с Klipper или лазер с GRBL один раз. Beamistry сам настроит лазер в Klipper.
+2  Material	2  Материал
+Pick what you're cutting: power, speed and passes for each kind of line come with it.	Выберите, что режете: мощность, скорость и проходы для каждого вида линий подставятся сами.
+3  Design	3  Макет
+Import SVG, DXF or images, draw, write text, or make boxes and gears from the Make menu.	Импортируйте SVG, DXF или изображения, рисуйте, пишите текст или создавайте коробки и шестерни в меню «Создать».
+4  Prepare and run	4  Подготовка и запуск
+Place the job on the bed, frame it, go through the checklist, and start.	Разместите работу на столе, обведите рамку, пройдите чек-лист и запускайте.
+Hide	Скрыть
+Homed	Парковка
+Fits the bed	На столе
+Laser output	Выход лазера
+Framed	Рамка
+Checklist	Чек-лист
+Printer	Принтер
+Laser wiring	Подключение лазера
+Review	Проверка
+Install	Установка

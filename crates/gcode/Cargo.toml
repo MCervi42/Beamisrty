@@ -1,6 +1,6 @@
 [package]
-name = "openlaser-gcode"
-description = "Writes OpenLaser toolpaths as G-code for GRBL and Klipper"
+name = "beamistry-gcode"
+description = "Writes Beamistry toolpaths as G-code for GRBL and Klipper"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-openlaser-core.workspace = true
-openlaser-plan.workspace = true
+beamistry-core.workspace = true
+beamistry-plan.workspace = true
 kurbo.workspace = true

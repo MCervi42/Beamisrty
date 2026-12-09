@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Project files (`.openlaser`): everything needed to pick a job up again,
+//! Project files (`.beamistry`; `.openlaser` from before the rename): everything needed to pick a job up again,
 //! on this computer or another: the design (shapes, text, images, layers,
 //! guides), the material with its settings, the machine it was made for,
 //! where the job goes on the bed, the view and the user's notes.
@@ -14,11 +14,15 @@ use crate::placement::Placement;
 use crate::Document;
 
 /// The file extension for projects.
-pub const EXTENSION: &str = "openlaser";
+pub const EXTENSION: &str = "beamistry";
+/// Projects saved before the rename to Beamistry (still opened).
+pub const LEGACY_EXTENSION: &str = "openlaser";
 /// The older, design-only extension (still opened).
 pub const OLD_EXTENSION: &str = crate::PROJECT_EXTENSION;
 
-const FORMAT: &str = "openlaser-project";
+const FORMAT: &str = "beamistry-project";
+/// The format name before the rename.
+const LEGACY_FORMAT: &str = "openlaser-project";
 const VERSION: u32 = 2;
 
 /// Canvas view: pan (screen points) and zoom (points per mm).
@@ -33,7 +37,7 @@ pub struct ViewState {
 pub struct Project {
     pub format: String,
     pub version: u32,
-    /// OpenLaser version that saved it.
+    /// Beamistry version that saved it.
     pub app_version: String,
     /// Seconds since 1970 (UTC).
     pub saved: u64,
@@ -82,12 +86,13 @@ impl Project {
     pub fn from_json(text: &str) -> Result<Project, String> {
         let v: serde_json::Value =
             serde_json::from_str(text).map_err(|e| format!("not a project file ({e})"))?;
-        if v.get("format").and_then(|f| f.as_str()) == Some(FORMAT) {
+        let format = v.get("format").and_then(|f| f.as_str());
+        if format == Some(FORMAT) || format == Some(LEGACY_FORMAT) {
             let p: Project =
                 serde_json::from_value(v).map_err(|e| format!("damaged project file ({e})"))?;
             if p.version > VERSION {
                 return Err(format!(
-                    "this project was saved by a newer OpenLaser ({}); update to open it",
+                    "this project was saved by a newer Beamistry ({}); update to open it",
                     if p.app_version.is_empty() {
                         "unknown version"
                     } else {
@@ -159,6 +164,12 @@ mod tests {
         assert_eq!(p.doc.to_json().unwrap(), doc.to_json().unwrap());
         assert!(p.materials.is_empty() && p.machine.is_none());
         assert!(Project::from_json("{\"format\":\"openlaser-project\",\"version\":99}").is_err());
+        // Saved before the rename.
+        let old = Project::default()
+            .to_json()
+            .unwrap()
+            .replace("beamistry-project", "openlaser-project");
+        assert!(Project::from_json(&old).is_ok());
         assert!(Project::from_json("nonsense").is_err());
     }
 }

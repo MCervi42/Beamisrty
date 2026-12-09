@@ -3,9 +3,9 @@
 //! the selection, zoom in and out, and put the selection (or the whole
 //! design) at the middle or a corner of the bed without typing numbers.
 
+use beamistry_core::placement::Anchor;
 use egui::{pos2, vec2, Rect, RichText, Stroke, Ui};
 use kurbo::{Affine, Point};
-use openlaser_core::placement::Anchor;
 
 use crate::app::{App, Phase, Tool};
 use crate::i18n::tr;

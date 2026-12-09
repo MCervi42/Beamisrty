@@ -1,3 +1,5 @@
+# One Rust version for everyone (and CI), so a new release's new lints
+# can't break the build overnight. Raise it on purpose.
 [toolchain]
-channel = "stable"
+channel = "1.97.0"
 components = ["rustfmt", "clippy"]

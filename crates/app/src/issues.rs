@@ -3,8 +3,8 @@
 //! shown as a chip on the canvas, as badges on shapes, and in a list that
 //! selects and zooms to what's wrong.
 
+use beamistry_core::{LayerMode, ShapeId};
 use kurbo::{PathEl, Rect, Shape as _};
-use openlaser_core::{LayerMode, ShapeId};
 
 use crate::app::{App, Phase};
 use crate::i18n::{tf, tr};
@@ -69,7 +69,7 @@ pub fn collect(app: &App, families: Option<&[String]>) -> Vec<Issue> {
     let mut outside = Vec::new();
     let mut open_fill = Vec::new();
     let mut tiny = Vec::new();
-    let mut seen: std::collections::HashMap<(openlaser_core::LayerId, [i64; 4], usize), ShapeId> =
+    let mut seen: std::collections::HashMap<(beamistry_core::LayerId, [i64; 4], usize), ShapeId> =
         std::collections::HashMap::new();
     let mut dupes = Vec::new();
     let mut missing_font = Vec::new();
@@ -117,7 +117,7 @@ pub fn collect(app: &App, families: Option<&[String]>) -> Vec<Issue> {
             }
         }
         if let Some(t) = &s.text {
-            if !t.family.is_empty() && t.family != openlaser_core::text::SINGLE_LINE {
+            if !t.family.is_empty() && t.family != beamistry_core::text::SINGLE_LINE {
                 missing_font.push((id, t.family.clone()));
             }
         }
@@ -277,14 +277,14 @@ mod tests {
         assert!(!closed(&p));
         p.line_to((0.0, 0.0));
         assert!(closed(&p), "ends meet");
-        let r = openlaser_core::primitives::rect(Rect::new(0.0, 0.0, 1.0, 1.0));
+        let r = beamistry_core::primitives::rect(Rect::new(0.0, 0.0, 1.0, 1.0));
         assert!(closed(&r));
     }
 
     fn app() -> App {
         App::with_parts(
             crate::app::Settings::default(),
-            openlaser_drivers::MachineHandle::spawn(|| {}),
+            beamistry_drivers::MachineHandle::spawn(|| {}),
         )
     }
 
@@ -299,11 +299,11 @@ mod tests {
             let p = app.settings.profile();
             (p.bed_width_mm, p.bed_height_mm)
         };
-        app.add_shape(openlaser_core::primitives::rect(Rect::new(
+        app.add_shape(beamistry_core::primitives::rect(Rect::new(
             10.0, 10.0, 20.0, 20.0,
         )));
         assert!(collect(&app, None).iter().all(|i| i.level != Level::Error));
-        app.add_shape(openlaser_core::primitives::rect(Rect::new(
+        app.add_shape(beamistry_core::primitives::rect(Rect::new(
             w - 5.0,
             10.0,
             w + 5.0,
@@ -312,7 +312,7 @@ mod tests {
         let list = collect(&app, None);
         assert_eq!(list[0].level, Level::Error, "worst first");
         assert_eq!(list[0].shapes.len(), 1);
-        app.add_shape(openlaser_core::primitives::rect(Rect::new(
+        app.add_shape(beamistry_core::primitives::rect(Rect::new(
             10.0, 10.0, 20.0, 20.0,
         )));
         let list = collect(&app, None);

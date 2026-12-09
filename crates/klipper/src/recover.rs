@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Getting the setup back from a printer OpenLaser already installed on,
+//! Getting the setup back from a printer Beamistry already installed on,
 //! when the app has no machine for it (an install that was never finished
 //! in the app, another computer, a reinstalled app).
 //!
@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use openlaser_core::{KlipperSetup, LaserOutput, ZAxis};
+use beamistry_core::{KlipperSetup, LaserOutput, ZAxis};
 use serde::{Deserialize, Serialize};
 
 use crate::shared::{OFF_MARK, OPTION_SEP};
@@ -44,7 +44,7 @@ pub struct Recovered {
 }
 
 /// The setup from `openlaser.cfg` (and, for a swappable head, the other
-/// config files). `None` if this isn't OpenLaser's file.
+/// config files). `None` if this isn't Beamistry's file.
 pub fn recover(openlaser_cfg: &str, files: &BTreeMap<String, String>) -> Option<Recovered> {
     let mut found = None;
     for line in openlaser_cfg.lines() {
@@ -72,7 +72,7 @@ pub fn recover(openlaser_cfg: &str, files: &BTreeMap<String, String>) -> Option<
     Some(r)
 }
 
-/// Reads an older `openlaser.cfg`: pins from OpenLaser's own sections.
+/// Reads an older `openlaser.cfg`: pins from Beamistry's own sections.
 fn from_sections(cfg: &str) -> Option<Recovered> {
     let sections = parse(cfg);
     let (output, laser) = if let Some(s) = sections.get("pwm_tool openlaser_laser") {
@@ -205,19 +205,19 @@ mod tests {
             shared_pins: true,
             ..Default::default()
         };
-        setup.laser_z.kind = openlaser_core::ZHomingKind::Switch;
+        setup.laser_z.kind = beamistry_core::ZHomingKind::Switch;
         let z = ZAxis {
             focus_height_mm: 31.5,
             ..Default::default()
         };
         let cfg = format!(
-            "# OpenLaser\n{}\n[pwm_tool openlaser_laser]\npin: x\n",
+            "# Beamistry\n{}\n[pwm_tool openlaser_laser]\npin: x\n",
             setup_line(&setup, &z)
         );
         let r = recover(&cfg, &BTreeMap::new()).unwrap();
         assert!(!r.partial);
         assert_eq!(r.setup.laser_pin, "toolhead:PA2");
-        assert_eq!(r.setup.laser_z.kind, openlaser_core::ZHomingKind::Switch);
+        assert_eq!(r.setup.laser_z.kind, beamistry_core::ZHomingKind::Switch);
         assert_eq!(r.z.unwrap().focus_height_mm, 31.5);
     }
 
@@ -269,7 +269,7 @@ press_gcode:
             s.head_sections,
             ["extruder", "fan", "stepper_z>position_endstop"]
         );
-        // Not OpenLaser's file.
+        // Not Beamistry's file.
         assert!(recover("[printer]\nkinematics: corexy\n", &BTreeMap::new()).is_none());
     }
 }

@@ -2,18 +2,18 @@
 //! Renders the app headlessly and saves screenshots to `target/screenshots/`.
 //!
 //! Needs a GPU or a software Vulkan driver, so it is ignored by default:
-//! `cargo test -p openlaser -- --ignored --test-threads=1`
+//! `cargo test -p beamistry -- --ignored --test-threads=1`
 //! (one at a time: the interface language is global).
 
 use crate::app::{App, Link, Phase, Tool};
 use crate::setup_wizard::{Step, Wizard};
-use egui_kittest::Harness;
-use kurbo::{Affine, Rect};
-use openlaser_core::{
+use beamistry_core::{
     materials, primitives, Connection, Device, DeviceControl, DeviceKind, Firmware, KlipperSetup,
     LayerMode, MachineProfile, MacroTrigger, UserMacro, ZAxis, PALETTE,
 };
-use openlaser_drivers::setup::PrinterConfig;
+use beamistry_drivers::setup::PrinterConfig;
+use egui_kittest::Harness;
+use kurbo::{Affine, Rect};
 use serde_json::json;
 
 pub(crate) fn machines(app: &mut App) {
@@ -86,7 +86,7 @@ pub(crate) fn machines(app: &mut App) {
 pub(crate) fn sample(app: &mut App) {
     machines(app);
     let svg = include_bytes!("../../../examples/test-card.svg");
-    let doc = openlaser_import::import_svg(svg).expect("example imports");
+    let doc = beamistry_import::import_svg(svg).expect("example imports");
     app.merge_doc(doc, false);
     let ids = app.selection.clone();
     app.doc
@@ -104,12 +104,12 @@ pub(crate) fn sample(app: &mut App) {
         notes: "Air assist on. Tested 08.12.".into(),
         ..Default::default()
     };
-    let mut polish = openlaser_core::MaterialOp::presets()[0].clone();
-    polish.outputs.push(openlaser_core::OutputLevel {
+    let mut polish = beamistry_core::MaterialOp::presets()[0].clone();
+    polish.outputs.push(beamistry_core::OutputLevel {
         device: "Exhaust".into(),
         level_pct: 60.0,
     });
-    polish.air = openlaser_core::AirMode::Off;
+    polish.air = beamistry_core::AirMode::Off;
     ply.ops.push(polish);
     let mut slate = materials::UserMaterial {
         name: "Slate coaster".into(),
@@ -207,12 +207,62 @@ fn shoot_at(folder: &str, size: egui::Vec2, name: &str, setup: impl FnOnce(&mut 
             }
         }
     }
+    if folder == "stress" {
+        for line in cut_texts(harness.output()) {
+            println!("{line} [{name}]");
+        }
+    }
     let img = harness.render().expect("render");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target")
         .join(folder);
     std::fs::create_dir_all(&dir).unwrap();
     img.save(dir.join(format!("{name}.png"))).unwrap();
+}
+
+/// Text cut off at the side by its clip rectangle (CLIPPED), or shortened
+/// with "…" (ELIDED), in what was painted.
+fn cut_texts(out: &egui::FullOutput) -> Vec<String> {
+    fn walk(shape: &egui::Shape, clip: egui::Rect, found: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, clip, found)),
+            egui::Shape::Text(t) => {
+                let text = t.galley.job.text.replace('\n', " ");
+                if text.trim().is_empty() {
+                    return;
+                }
+                let r = t.galley.rect.translate(t.pos.to_vec2());
+                // Only partly visible across the sides (scrolling cuts
+                // top and bottom on purpose).
+                let over = (r.right() - clip.right()).max(clip.left() - r.left());
+                let visible = r.intersects(clip)
+                    && r.bottom() > clip.top() + 2.0
+                    && r.top() < clip.bottom() - 2.0;
+                let line = if visible && over > 2.0 {
+                    format!("CLIPPED {over:.0}px: {text:.70}")
+                } else if visible
+                    && (t.galley.elided
+                        || t.galley.rows.iter().any(|r| {
+                            r.glyphs.last().is_some_and(|g| g.chr == '…')
+                                && !text.trim_end().ends_with('…')
+                        }))
+                {
+                    format!("ELIDED: {text:.70}")
+                } else {
+                    return;
+                };
+                if !found.contains(&line) {
+                    found.push(line);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    for c in &out.shapes {
+        walk(&c.shape, c.clip_rect, &mut found);
+    }
+    found
 }
 
 /// Long names everywhere, to catch text that doesn't fit.
@@ -224,7 +274,7 @@ fn long_names(app: &mut App) {
     };
     p.devices[0].name = "Enclosure exhaust fan behind the printer, left side".into();
     p.macros[0].name = "Park the head at the back right and cool everything down".into();
-    p.saved_points.push(openlaser_core::placement::NamedPoint {
+    p.saved_points.push(beamistry_core::placement::NamedPoint {
         name: "Corner of the aluminium jig for coasters, second version".into(),
         x: 12.5,
         y: 40.0,
@@ -286,7 +336,7 @@ fn stress() {
             app.status.position = Some([120.0, 90.0, 22.5]);
         }),
         ("prepare-at-point", |app| {
-            use openlaser_core::placement::PlaceMode;
+            use beamistry_core::placement::PlaceMode;
             app.phase = Phase::Prepare;
             app.selection.clear();
             app.settings.placement.mode = PlaceMode::AtPoint;
@@ -351,9 +401,9 @@ fn stress() {
         }),
         ("make-carton", |app| {
             let mut d = crate::make_ui::MakeDialog::new(crate::make_ui::Kind::Carton, 0.5);
-            d.carton.style = openlaser_core::carton::CartonStyle::TuckEnd;
+            d.carton.style = beamistry_core::carton::CartonStyle::TuckEnd;
             d.carton.window = true;
-            d.carton.fold = openlaser_core::carton::FoldStyle::Perforated;
+            d.carton.fold = beamistry_core::carton::FoldStyle::Perforated;
             app.make = Some(d);
         }),
         ("make-foam", |app| {
@@ -402,10 +452,91 @@ fn stress() {
             let ctx = egui::Context::default();
             let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
             let cfg = voron_config();
-            w.facts = Some(openlaser_klipper::analyse(&cfg.settings, None));
+            w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
             w.printer = Some(cfg);
             w.step = Step::Review;
             app.wizard = Some(w);
+        }),
+        ("wizard-connection", |app| {
+            app.phase = Phase::Machine;
+            let ctx = egui::Context::default();
+            let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
+            let cfg = voron_config();
+            w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
+            w.printer = Some(cfg);
+            if let Some(k) = w.draft.klipper.as_mut() {
+                k.shared_pins = true;
+                k.laser_z.kind = beamistry_core::ZHomingKind::Sensor;
+            }
+            w.step = Step::Connection;
+            app.wizard = Some(w);
+        }),
+        ("wizard-analyse", |app| {
+            app.phase = Phase::Machine;
+            let ctx = egui::Context::default();
+            let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
+            let cfg = voron_config();
+            w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
+            w.printer = Some(cfg);
+            if let Some(k) = w.draft.klipper.as_mut() {
+                k.shared_pins = true;
+                k.laser_z.kind = beamistry_core::ZHomingKind::Sensor;
+            }
+            w.step = Step::Analyse;
+            app.wizard = Some(w);
+        }),
+        ("wizard-laser", |app| {
+            app.phase = Phase::Machine;
+            let ctx = egui::Context::default();
+            let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
+            let cfg = voron_config();
+            w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
+            w.printer = Some(cfg);
+            if let Some(k) = w.draft.klipper.as_mut() {
+                k.shared_pins = true;
+                k.laser_z.kind = beamistry_core::ZHomingKind::Sensor;
+            }
+            w.step = Step::Laser;
+            app.wizard = Some(w);
+        }),
+        ("wizard-install", |app| {
+            app.phase = Phase::Machine;
+            let ctx = egui::Context::default();
+            let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
+            let cfg = voron_config();
+            w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
+            w.printer = Some(cfg);
+            if let Some(k) = w.draft.klipper.as_mut() {
+                k.shared_pins = true;
+                k.laser_z.kind = beamistry_core::ZHomingKind::Sensor;
+            }
+            w.step = Step::Install;
+            app.wizard = Some(w);
+        }),
+        ("wizard-done", |app| {
+            app.phase = Phase::Machine;
+            let ctx = egui::Context::default();
+            let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
+            let cfg = voron_config();
+            w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
+            w.printer = Some(cfg);
+            if let Some(k) = w.draft.klipper.as_mut() {
+                k.shared_pins = true;
+                k.laser_z.kind = beamistry_core::ZHomingKind::Sensor;
+            }
+            w.step = Step::Done;
+            app.wizard = Some(w);
+        }),
+        ("device-connected", |app| {
+            app.phase = Phase::Device;
+            app.link = Link::Connected("Klipper ready".into());
+            app.head_mode = Some(true);
+            app.printer_macros = vec!["PRINT_START".into(), "QUAD_GANTRY_LEVEL".into()];
+        }),
+        ("prepare-connected", |app| {
+            app.phase = Phase::Prepare;
+            app.link = Link::Connected("Klipper ready".into());
+            app.head_mode = Some(false);
         }),
     ];
     let small = egui::vec2(960.0, 600.0);
@@ -451,7 +582,7 @@ fn screenshots() {
         let ctx = egui::Context::default();
         let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
         let cfg = voron_config();
-        w.facts = Some(openlaser_klipper::analyse(&cfg.settings, None));
+        w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
         w.printer = Some(cfg);
         w.draft.klipper.as_mut().unwrap().exhaust_fan = "exhaust".into();
         w.step = Step::Review;
@@ -465,7 +596,7 @@ fn screenshots() {
             egui::Context::default(),
         );
         let cfg = voron_config();
-        w.facts = Some(openlaser_klipper::analyse(&cfg.settings, None));
+        w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
         w.printer = Some(cfg);
         w.draft.klipper.as_mut().unwrap().laser_pin = "toolhead:PA1".into();
         w.step = Step::Laser;
@@ -531,7 +662,7 @@ fn screenshots() {
     shoot("17c-make-qr", |app| {
         app.phase = Phase::Design;
         let mut d = crate::make_ui::MakeDialog::new(crate::make_ui::Kind::Qr, 3.0);
-        d.qr_text = "https://github.com/MCervi42/OpenLaser".into();
+        d.qr_text = "https://github.com/MCervi42/Beamistry".into();
         app.make = Some(d);
     });
     shoot("18-node-edit", |app| {
@@ -547,8 +678,8 @@ fn screenshots() {
         app.canvas.nodes.shape = Some(id);
         app.canvas.nodes.selected = vec![2, 3];
         app.doc.guides = vec![
-            openlaser_core::Guide::X(200.0),
-            openlaser_core::Guide::Y(60.0),
+            beamistry_core::Guide::X(200.0),
+            beamistry_core::Guide::Y(60.0),
         ];
     });
     shoot("19-make-added-box", |app| {
@@ -603,7 +734,7 @@ fn screenshots() {
     shoot("23-storage-tray", |app| {
         app.phase = Phase::Design;
         let mut d = crate::make_ui::MakeDialog::new(crate::make_ui::Kind::Box, 3.0);
-        d.store.style = openlaser_core::make::BoxStyle::Tray;
+        d.store.style = beamistry_core::make::BoxStyle::Tray;
         d.store.rows = 2;
         d.store.cols = 3;
         app.make = Some(d);
@@ -611,7 +742,7 @@ fn screenshots() {
     shoot("23b-storage-cubby", |app| {
         app.phase = Phase::Design;
         let mut d = crate::make_ui::MakeDialog::new(crate::make_ui::Kind::Box, 3.0);
-        d.store.style = openlaser_core::make::BoxStyle::Cubby;
+        d.store.style = beamistry_core::make::BoxStyle::Cubby;
         d.store.width = 240.0;
         d.store.height = 160.0;
         d.store.rows = 2;
@@ -638,7 +769,7 @@ fn screenshots() {
     });
     shoot("26-macro-builder", |app| {
         app.phase = Phase::Device;
-        use openlaser_core::cards::{Axes, Card, Spot};
+        use beamistry_core::cards::{Axes, Card, Spot};
         let mut e = crate::macro_builder::MacroEditor::new();
         e.name = "Cool down and park".into();
         e.cards = vec![
@@ -719,7 +850,7 @@ fn screenshots() {
         app.settings_tab = crate::settings::Tab::About;
     });
     shoot("34-follow-up-passes", |app| {
-        use openlaser_core::{FollowUp, LayerMode};
+        use beamistry_core::{FollowUp, LayerMode};
         app.phase = Phase::Design;
         app.selection.clear();
         let id = app
@@ -736,7 +867,7 @@ fn screenshots() {
         app.touched();
     });
     shoot("34b-follow-ups-in-material", |app| {
-        use openlaser_core::{FollowUp, LayerMode};
+        use beamistry_core::{FollowUp, LayerMode};
         app.phase = Phase::Material;
         let mut m = app.settings.materials[0].clone();
         m.ops.retain(|o| o.mode == LayerMode::Fill);
@@ -745,7 +876,7 @@ fn screenshots() {
         app.material_edit = Some((m, false));
     });
     shoot("36-find-printers", |app| {
-        use openlaser_drivers::discover::Found;
+        use beamistry_drivers::discover::Found;
         use std::net::Ipv4Addr;
         app.phase = Phase::Machine;
         let mut w = Wizard::new_machine(Firmware::Klipper, egui::Context::default());
@@ -785,11 +916,11 @@ fn screenshots() {
         let ctx = egui::Context::default();
         let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
         let cfg = voron_config();
-        w.facts = Some(openlaser_klipper::analyse(&cfg.settings, None));
+        w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
         w.printer = Some(cfg);
         if let Some(k) = w.draft.klipper.as_mut() {
             k.shared_pins = true;
-            k.laser_z.kind = openlaser_core::ZHomingKind::Probe;
+            k.laser_z.kind = beamistry_core::ZHomingKind::Probe;
             k.laser_z.probe_sensor_pin = "PG15".into();
             k.laser_z.probe_control_pin = "PB6".into();
             k.laser_z.probe_x_offset = -24.0;
@@ -803,11 +934,11 @@ fn screenshots() {
         let ctx = egui::Context::default();
         let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
         let cfg = voron_config();
-        w.facts = Some(openlaser_klipper::analyse(&cfg.settings, None));
+        w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
         w.printer = Some(cfg);
         if let Some(k) = w.draft.klipper.as_mut() {
             k.shared_pins = true;
-            k.laser_z.kind = openlaser_core::ZHomingKind::Sensor;
+            k.laser_z.kind = beamistry_core::ZHomingKind::Sensor;
             k.laser_z.sensor_pin = "^PG15".into();
             k.laser_z.probe_y_offset = 25.0;
             k.laser_z.sensor_z_offset = 1.2;
@@ -815,7 +946,7 @@ fn screenshots() {
         w.step = Step::Laser;
         app.wizard = Some(w);
     });
-    for (i, style) in openlaser_core::carton::CartonStyle::ALL
+    for (i, style) in beamistry_core::carton::CartonStyle::ALL
         .into_iter()
         .enumerate()
     {
@@ -825,7 +956,7 @@ fn screenshots() {
                 app.phase = Phase::Design;
                 let mut d = crate::make_ui::MakeDialog::new(crate::make_ui::Kind::Carton, 0.5);
                 d.carton.style = style;
-                d.carton.window = style == openlaser_core::carton::CartonStyle::TuckEnd;
+                d.carton.window = style == beamistry_core::carton::CartonStyle::TuckEnd;
                 d.carton.lid = true;
                 app.make = Some(d);
             },
@@ -838,7 +969,7 @@ fn screenshots() {
         app.checklist[1] = true;
     });
     shoot("4b-position", |app| {
-        use openlaser_core::placement::{Anchor, NamedPoint, PlaceMode};
+        use beamistry_core::placement::{Anchor, NamedPoint, PlaceMode};
         app.selection.clear();
         app.phase = Phase::Prepare;
         app.link = Link::Connected("GRBL 1.1h".into());
@@ -870,23 +1001,23 @@ fn screenshots() {
     shoot("6-device", |app| {
         app.phase = Phase::Device;
         app.link = Link::Connected("Klipper ready on voron".into());
-        app.status = openlaser_drivers::MachineStatus {
+        app.status = beamistry_drivers::MachineStatus {
             state: "standby".into(),
             position: Some([175.0, 175.0, 25.5]),
             progress: None,
             homed: Some("xyz".into()),
             temps: vec![
-                openlaser_drivers::Temperature {
+                beamistry_drivers::Temperature {
                     name: "extruder".into(),
                     actual: 31.2,
                     target: Some(0.0),
                 },
-                openlaser_drivers::Temperature {
+                beamistry_drivers::Temperature {
                     name: "heater_bed".into(),
                     actual: 24.8,
                     target: Some(0.0),
                 },
-                openlaser_drivers::Temperature {
+                beamistry_drivers::Temperature {
                     name: "temperature_sensor chamber".into(),
                     actual: 23.1,
                     target: None,
@@ -919,7 +1050,7 @@ fn screenshots() {
     shoot("8-pcb", |app| {
         app.phase = Phase::Design;
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/pcb");
-        let files = openlaser_pcb::PcbFiles {
+        let files = beamistry_pcb::PcbFiles {
             copper: std::fs::read_to_string(dir.join("demo-F_Cu.gbr")).unwrap(),
             outline: Some(std::fs::read_to_string(dir.join("demo-Edge_Cuts.gbr")).unwrap()),
             drills: Some(std::fs::read_to_string(dir.join("demo.drl")).unwrap()),
@@ -930,7 +1061,7 @@ fn screenshots() {
         d.outline = Some(dir.join("demo-Edge_Cuts.gbr"));
         d.drills = Some(dir.join("demo.drl"));
         d.silkscreen = Some(dir.join("demo-F_Silkscreen.gbr"));
-        d.result = Some(openlaser_pcb::build(&files, &d.settings).unwrap());
+        d.result = Some(beamistry_pcb::build(&files, &d.settings).unwrap());
         app.pcb = Some(d);
     });
     shoot("9-image", |app| {
@@ -951,7 +1082,7 @@ fn screenshots() {
         image::DynamicImage::ImageLuma8(img)
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
-        let path = std::env::temp_dir().join("openlaser-gradient.png");
+        let path = std::env::temp_dir().join("beamistry-gradient.png");
         std::fs::write(&path, png).unwrap();
         app.import_path(&path);
         let ids = app.selection.clone();
@@ -968,7 +1099,7 @@ fn screenshots() {
         app.add_text_at(kurbo::Point::new(60.0, 60.0));
         let id = app.selection[0];
         let mut t = app.doc.shape(id).unwrap().text.clone().unwrap();
-        t.content = "OpenLaser".into();
+        t.content = "Beamistry".into();
         t.height_mm = 24.0;
         app.edit_text(id, t);
         app.focus_text = false;
@@ -991,7 +1122,7 @@ fn screenshots() {
         image::DynamicImage::ImageLuma8(img)
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
-        let path = std::env::temp_dir().join("openlaser-gradient2.png");
+        let path = std::env::temp_dir().join("beamistry-gradient2.png");
         std::fs::write(&path, png).unwrap();
         app.import_path(&path);
         let ids = app.selection.clone();
@@ -1000,7 +1131,7 @@ fn screenshots() {
         let layer = app.doc.shape(ids[0]).unwrap().layer;
         if let Some(l) = app.doc.layer_mut(layer) {
             l.settings.interval_mm = 0.4;
-            l.image.dither = openlaser_core::DitherKind::Atkinson;
+            l.image.dither = beamistry_core::DitherKind::Atkinson;
             l.image.contrast = 20.0;
         }
         app.show_image_result = true;
@@ -1081,14 +1212,14 @@ fn pcb_adds_layers() {
         });
     harness.run_steps(2);
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/pcb");
-    let files = openlaser_pcb::PcbFiles {
+    let files = beamistry_pcb::PcbFiles {
         copper: std::fs::read_to_string(dir.join("demo-F_Cu.gbr")).unwrap(),
         outline: Some(std::fs::read_to_string(dir.join("demo-Edge_Cuts.gbr")).unwrap()),
         drills: None,
         silkscreen: Some(std::fs::read_to_string(dir.join("demo-F_Silkscreen.gbr")).unwrap()),
     };
     let mut d = crate::pcb_dialog::PcbDialog::default();
-    d.result = Some(openlaser_pcb::build(&files, &d.settings).unwrap());
+    d.result = Some(beamistry_pcb::build(&files, &d.settings).unwrap());
     harness.state_mut().pcb = Some(d);
     harness.run_steps(2);
     use egui_kittest::kittest::Queryable;
@@ -1111,9 +1242,9 @@ fn pcb_adds_layers() {
     assert!(ids.len() >= 3);
     let g = app.doc.shape(ids[0]).unwrap().group;
     assert!(g.is_some() && ids.iter().all(|id| app.doc.shape(*id).unwrap().group == g));
-    let stats = openlaser_plan::stats(
-        &openlaser_plan::plan(&app.doc, &openlaser_plan::PlanOptions::default()),
-        &openlaser_plan::PlanOptions::default(),
+    let stats = beamistry_plan::stats(
+        &beamistry_plan::plan(&app.doc, &beamistry_plan::PlanOptions::default()),
+        &beamistry_plan::PlanOptions::default(),
     );
     assert!(
         stats.cut_mm > 100.0,

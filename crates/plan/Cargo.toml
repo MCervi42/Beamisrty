@@ -1,6 +1,6 @@
 [package]
-name = "openlaser-plan"
-description = "Turns a OpenLaser document into a firmware-neutral toolpath"
+name = "beamistry-plan"
+description = "Turns a Beamistry document into a firmware-neutral toolpath"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-openlaser-core.workspace = true
+beamistry-core.workspace = true
 kurbo.workspace = true
 serde.workspace = true

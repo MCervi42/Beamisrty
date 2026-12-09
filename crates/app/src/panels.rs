@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Everything around the canvas: menus, toolbar, side panels, dialogs.
 
+use beamistry_core::{LayerMode, PALETTE};
 use egui::{
     vec2, Align, CornerRadius, DragValue, Key, KeyboardShortcut, Layout, Margin, Modifiers,
     RichText, Sense, Stroke, StrokeKind, Ui, Vec2,
 };
 use kurbo::Affine;
-use openlaser_core::{LayerMode, PALETTE};
 use std::time::{Duration, Instant};
 
 use crate::app::{App, Link, Tool};
@@ -42,7 +42,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                 let logo = theme::logo(ui.ctx());
                 let r = ui
                     .add(egui::Image::new((logo.id(), vec2(22.0, 22.0))).sense(Sense::click()))
-                    .on_hover_text(tr("About OpenLaser"));
+                    .on_hover_text(tr("About Beamistry"));
                 if theme::glow_on() {
                     theme::glow(
                         ui.painter(),
@@ -193,10 +193,10 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     .on_hover_text(tr("One shape lines up with the bed; several line up with each other."));
                     let two = app.selection.len() >= 2;
                     for (op, key) in [
-                        (openlaser_core::geom::BoolOp::Union, None),
-                        (openlaser_core::geom::BoolOp::Subtract, None),
-                        (openlaser_core::geom::BoolOp::Intersect, None),
-                        (openlaser_core::geom::BoolOp::Exclude, None),
+                        (beamistry_core::geom::BoolOp::Union, None),
+                        (beamistry_core::geom::BoolOp::Subtract, None),
+                        (beamistry_core::geom::BoolOp::Intersect, None),
+                        (beamistry_core::geom::BoolOp::Exclude, None),
                     ] {
                         if menu_item(ui, tr(op.label()), key, two) {
                             crate::edit::boolean(app, op);
@@ -302,7 +302,11 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     app.settings_open = true;
                 }
                 ui.menu_button(tr("Help"), |ui| {
-                    if menu_item(ui, tr("About OpenLaser"), None, true) {
+                    if menu_item(ui, tr("How Beamistry works"), None, true) {
+                        app.settings.intro_hidden = false;
+                        crate::workflow::go(app, crate::app::Phase::Machine);
+                    }
+                    if menu_item(ui, tr("About Beamistry"), None, true) {
                         app.about_open = true;
                     }
                 });
@@ -317,7 +321,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                                 "Update {}",
                                 &[&version],
                             )))
-                            .on_hover_text(tr("A new version of OpenLaser is available"))
+                            .on_hover_text(tr("A new version of Beamistry is available"))
                             .clicked()
                         {
                             app.settings_open = true;
@@ -329,16 +333,27 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
         });
 }
 
+/// Klipper's and GRBL's state words, in the interface language.
+fn machine_state_label(state: &str) -> &str {
+    match state.to_ascii_lowercase().as_str() {
+        "" | "ready" | "standby" | "idle" => tr("Connected"),
+        "printing" | "run" => tr("Running"),
+        "paused" | "hold" => tr("Paused"),
+        "complete" => tr("Done"),
+        "cancelled" => tr("Stopped"),
+        "error" | "shutdown" | "alarm" => tr("Error"),
+        "startup" => tr("Starting"),
+        "home" => tr("Homing"),
+        _ => state,
+    }
+}
+
 fn connection_pill(app: &App, ui: &mut Ui) {
     let (dot, text) = match &app.link {
-        Link::Disconnected => (theme::muted(), "Not connected".to_string()),
-        Link::Connecting => (theme::warn(), "Connecting…".to_string()),
+        Link::Disconnected => (theme::muted(), tr("Not connected").to_string()),
+        Link::Connecting => (theme::warn(), tr("Connecting…").to_string()),
         Link::Connected(_) => {
-            let state = if app.status.state.is_empty() {
-                "Connected".to_string()
-            } else {
-                app.status.state.clone()
-            };
+            let state = machine_state_label(&app.status.state).to_string();
             match app.head_mode_label() {
                 Some(mode) => (theme::ok(), format!("{state} · {mode}")),
                 None => (theme::ok(), state),
@@ -461,7 +476,7 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
                         ui.label(muted(format!("X {:>7.2}  Y {:>7.2} mm", c.x, c.y)));
                     }
                     if !app.selection.is_empty() {
-                        ui.label(muted(format!("{} selected", app.selection.len())));
+                        ui.label(muted(tf("{} selected", &[&app.selection.len()])));
                     }
                 });
             });
@@ -645,6 +660,18 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
             let mut show_result = app.show_image_result;
             theme::card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                // What the beam does, as two pictures.
+                let line = |p: &egui::Painter, r: egui::Rect| crate::illustrate::line_mode(p, r);
+                let fill = |p: &egui::Painter, r: egui::Rect| crate::illustrate::fill_mode(p, r);
+                let modes: [(bool, crate::illustrate::Draw, &str, &str); 2] = [
+                    (l.mode == LayerMode::Line, &line, tr("Line"), tr("Follows outlines: cutting, scoring, marking")),
+                    (l.mode == LayerMode::Fill, &fill, tr("Fill"), tr("Fills areas line by line: engraving, polishing")),
+                ];
+                match crate::illustrate::tiles(ui, 120.0, &modes) {
+                    Some(0) => l.mode = LayerMode::Line,
+                    Some(1) => l.mode = LayerMode::Fill,
+                    _ => {}
+                }
                 egui::Grid::new("cut-settings")
                     .num_columns(2)
                     .spacing(vec2(12.0, 8.0))
@@ -654,12 +681,6 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             .labelled_by(lbl.id);
                         ui.end_row();
 
-                        ui.label(tr("Mode"));
-                        ui.horizontal_wrapped(|ui| {
-                            ui.selectable_value(&mut l.mode, LayerMode::Line, tr("Line"));
-                            ui.selectable_value(&mut l.mode, LayerMode::Fill, tr("Fill"));
-                        });
-                        ui.end_row();
 
                         if let Some(m) = app.material() {
                             ui.label(tr("Material"));
@@ -755,7 +776,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         }
                         let has_vectors = app.doc.shapes_on(id).any(|s| s.image.is_none());
                         if l.mode == LayerMode::Fill && has_vectors {
-                            use openlaser_core::FillGrouping;
+                            use beamistry_core::FillGrouping;
                             let lbl = ui.label(tr("Angle"));
                             ui.horizontal_wrapped(|ui| {
                                 ui.add(
@@ -837,7 +858,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             ui.end_row();
                         }
                         {
-                            use openlaser_core::AirMode;
+                            use beamistry_core::AirMode;
                             ui.label(tr("Air assist"));
                             ui.horizontal_wrapped(|ui| {
                                 ui.selectable_value(&mut l.cut.air, AirMode::Machine, tr("As set"))
@@ -884,14 +905,14 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                     .on_hover_text(tr("e.g. a cooling fan at 60 % while this layer runs; it goes back afterwards"))
                                     .clicked()
                                 {
-                                    l.outputs.push(openlaser_core::OutputLevel { device: device_names[0].clone(), level_pct: 100.0 });
+                                    l.outputs.push(beamistry_core::OutputLevel { device: device_names[0].clone(), level_pct: 100.0 });
                                 }
                             });
                             ui.end_row();
                         }
 
                         if has_images {
-                            use openlaser_core::ImageMode;
+                            use beamistry_core::ImageMode;
                             ui.label(tr("Image"));
                             ui.horizontal_wrapped(|ui| {
                                 ui.selectable_value(&mut l.image.mode, ImageMode::Dither, tr("Dither"))
@@ -922,7 +943,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                     ui.end_row();
                                 }
                                 ImageMode::Dither => {
-                                    use openlaser_core::DitherKind;
+                                    use beamistry_core::DitherKind;
                                     let lbl = ui.label(tr("Pattern"));
                                     egui::ComboBox::from_id_salt("dither-kind")
                                         .selected_text(tr(l.image.dither.label()))
@@ -1290,7 +1311,7 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
     if app.about_open {
         let modal = egui::Modal::new(egui::Id::unique("about")).show(ctx, |ui| {
             ui.set_width(340.0);
-            ui.heading(tr("OpenLaser"));
+            ui.heading(tr("Beamistry"));
             ui.label(tf("Version {}", &[&crate::update::current_version()]));
             ui.add_space(6.0);
             ui.label(tr(
@@ -1319,7 +1340,7 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
 
 /// Editing for a single selected text shape.
 fn text_card(app: &mut App, ui: &mut Ui) {
-    use openlaser_core::text::{TextAlign, SINGLE_LINE};
+    use beamistry_core::text::{TextAlign, SINGLE_LINE};
     let [id] = app.selection[..] else { return };
     let Some(orig) = app.doc.shape(id).and_then(|s| s.text.clone()) else {
         return;

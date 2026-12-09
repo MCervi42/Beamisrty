@@ -6,11 +6,11 @@
 //! removes points. The bar at the top of the canvas closes, breaks and
 //! straightens paths.
 
+use beamistry_core::ShapeId;
 use egui::{
     pos2, vec2, Color32, CursorIcon, Painter, PointerButton, Pos2, Rect, Stroke, StrokeKind, Ui,
 };
 use kurbo::{BezPath, CubicBez, Line, ParamCurve, ParamCurveNearest, PathEl, Point, QuadBez};
-use openlaser_core::ShapeId;
 
 use crate::app::App;
 use crate::i18n::tr;

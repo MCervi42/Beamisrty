@@ -275,7 +275,7 @@ pub struct Appearance {
     pub glow: bool,
     /// Moving things: the boot screen, the laser pulse, transitions.
     pub animations: bool,
-    /// The boot screen when OpenLaser starts.
+    /// The boot screen when Beamistry starts.
     pub splash: bool,
     pub canvas: CanvasLook,
 }
@@ -867,18 +867,6 @@ pub fn gradient_v(p: &egui::Painter, rect: Rect, top: Color32, bottom: Color32) 
     p.add(m);
 }
 
-/// Fills `rect` with a horizontal gradient.
-pub fn gradient_h(p: &egui::Painter, rect: Rect, left: Color32, right: Color32) {
-    let mut m = Mesh::default();
-    m.colored_vertex(rect.left_top(), left);
-    m.colored_vertex(rect.right_top(), right);
-    m.colored_vertex(rect.left_bottom(), left);
-    m.colored_vertex(rect.right_bottom(), right);
-    m.add_triangle(0, 1, 2);
-    m.add_triangle(1, 3, 2);
-    p.add(m);
-}
-
 /// A soft radial glow: bright in the middle, fading to nothing at `radius`.
 pub fn glow(p: &egui::Painter, center: Pos2, radius: f32, color: Color32) {
     const N: usize = 32;
@@ -894,9 +882,9 @@ pub fn glow(p: &egui::Painter, center: Pos2, radius: f32, color: Color32) {
     p.add(m);
 }
 
-/// The OpenLaser logo, loaded once.
+/// The Beamistry logo, loaded once.
 pub fn logo(ctx: &egui::Context) -> egui::TextureHandle {
-    let id = egui::Id::unique("openlaser-logo");
+    let id = egui::Id::unique("beamistry-logo");
     if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return t;
     }
@@ -906,32 +894,31 @@ pub fn logo(ctx: &egui::Context) -> egui::TextureHandle {
         .unwrap_or_else(|_| image::RgbaImage::new(1, 1));
     let (w, h) = img.dimensions();
     let ci = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], img.as_raw());
-    let t = ctx.load_texture("openlaser-logo", ci, egui::TextureOptions::LINEAR);
+    let t = ctx.load_texture("beamistry-logo", ci, egui::TextureOptions::LINEAR);
     ctx.data_mut(|d| d.insert_temp(id, t.clone()));
     t
 }
 
-/// The wordmark: "Open" in text colour, "Laser" in the accent.
+/// The wordmark: "Beam" in the accent, "istry" in the text colour.
 pub fn wordmark(size: f32) -> egui::text::LayoutJob {
+    wordmark_in(size, accent(), text(), 0.0)
+}
+
+/// The wordmark in given colours, with extra space between letters.
+pub fn wordmark_in(size: f32, beam: Color32, rest: Color32, spacing: f32) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     let font = FontId::proportional(size);
-    job.append(
-        "Open",
-        0.0,
-        egui::TextFormat {
-            font_id: font.clone(),
-            color: text(),
-            ..Default::default()
-        },
-    );
-    job.append(
-        "Laser",
-        0.0,
-        egui::TextFormat {
-            font_id: font,
-            color: accent(),
-            ..Default::default()
-        },
-    );
+    for (part, color) in [("Beam", beam), ("istry", rest)] {
+        job.append(
+            part,
+            0.0,
+            egui::TextFormat {
+                font_id: font.clone(),
+                color,
+                extra_letter_spacing: spacing,
+                ..Default::default()
+            },
+        );
+    }
     job
 }

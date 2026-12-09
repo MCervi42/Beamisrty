@@ -9,10 +9,10 @@
 //! rises along its length, burn one long line with a scale, and find where
 //! the line is thinnest: that point's height is where the laser focuses.
 
+use beamistry_drivers::Command;
+use beamistry_plan::{Op, Toolpath};
 use egui::{pos2, vec2, Color32, DragValue, RichText, Stroke, Ui};
 use kurbo::{PathEl, Point};
-use openlaser_drivers::Command;
-use openlaser_plan::{Op, Toolpath};
 
 use crate::app::{App, Phase};
 use crate::i18n::{tf, tr};
@@ -109,7 +109,7 @@ fn slope_gcode(app: &App, c: &FocusCal) -> String {
             if long { -4.0 } else { -2.0 },
         )));
         if long {
-            let label = openlaser_core::font::text_path(
+            let label = beamistry_core::font::text_path(
                 &format!("{x:.0}"),
                 p + kurbo::Vec2::new(-1.5, -9.0),
                 2.5,
@@ -130,14 +130,14 @@ fn slope_gcode(app: &App, c: &FocusCal) -> String {
     };
     let mut opts = app.gcode_options();
     opts.focus_height_mm = None; // leave Z where it is
-    openlaser_gcode::write(&tp, &opts)
+    beamistry_gcode::write(&tp, &opts)
 }
 
 fn ladder_gcode(app: &App, c: &FocusCal) -> String {
     let prof = app.settings.profile();
     let opts = app.gcode_options();
     let focus = prof.z.focus_z(app.thickness());
-    openlaser_gcode::focus_test(&opts, focus, &c.offsets(), c.power, c.speed)
+    beamistry_gcode::focus_test(&opts, focus, &c.offsets(), c.power, c.speed)
 }
 
 /// A side view of the slope set-up: bed, block, propped strip, laser.
@@ -265,7 +265,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
             match c.method {
                 Method::Ladder => {
                     if !prof.z.present {
-                        ui.label(RichText::new(tr("This needs a Z axis OpenLaser can move (Settings › Machine). Use the slope test instead.")).color(theme::warn()));
+                        ui.label(RichText::new(tr("This needs a Z axis Beamistry can move (Settings › Machine). Use the slope test instead.")).color(theme::warn()));
                         return;
                     }
                     ui.label(tf(
@@ -359,7 +359,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                                 }
                             }
                             None => {
-                                ui.label(RichText::new(tr("Connect so OpenLaser knows the Z height of the test.")).color(theme::warn()));
+                                ui.label(RichText::new(tr("Connect so Beamistry knows the Z height of the test.")).color(theme::warn()));
                             }
                         }
                     } else {

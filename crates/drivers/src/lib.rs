@@ -5,7 +5,7 @@
 //! background thread: the UI sends [`Command`]s and receives [`Event`]s, so a
 //! slow serial port or network never freezes the interface.
 
-use openlaser_core::Connection;
+use beamistry_core::Connection;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -86,7 +86,7 @@ pub enum Event {
     Macros(Vec<String>),
     /// A swappable head's mode from the printer's files: `Some(true)` in
     /// laser mode, `Some(false)` in printer mode, `None` if the printer
-    /// has no OpenLaser mode file. Read even while Klipper is stopped.
+    /// has no Beamistry mode file. Read even while Klipper is stopped.
     HeadMode(Option<bool>),
     /// A line for the console.
     Log(String),
@@ -185,7 +185,7 @@ impl MachineHandle {
         let (tx, cmd_rx) = mpsc::channel::<Command>();
         let (ev_tx, rx) = mpsc::channel::<Event>();
         thread::Builder::new()
-            .name("openlaser-machine".into())
+            .name("beamistry-machine".into())
             .spawn(move || machine_thread(cmd_rx, ev_tx, wake))
             .expect("could not start machine thread");
         Self { tx, rx }

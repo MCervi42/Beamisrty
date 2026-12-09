@@ -2,12 +2,12 @@
 //! Settings: a page with sections on the left, a search box, and a reset
 //! button for each section.
 
-use egui::{vec2, Color32, DragValue, RichText, Sense, Stroke, Ui};
-use openlaser_core::devices::MACRO_VARIABLES;
-use openlaser_core::placement::{Anchor, PlaceMode};
-use openlaser_core::{
+use beamistry_core::devices::MACRO_VARIABLES;
+use beamistry_core::placement::{Anchor, PlaceMode};
+use beamistry_core::{
     Connection, Device, DeviceControl, DeviceKind, Firmware, MacroTrigger, UserMacro,
 };
+use egui::{vec2, Color32, DragValue, RichText, Sense, Stroke, Ui};
 
 use crate::app::{App, Phase};
 use crate::i18n::tr;
@@ -310,7 +310,7 @@ fn general(app: &mut App, ui: &mut Ui) {
         );
         row(
             ui,
-            t("When OpenLaser opens"),
+            t("When Beamistry opens"),
             |ui| {
                 ui.vertical(|ui| {
                     ui.radio_value(
@@ -549,7 +549,7 @@ fn appearance(app: &mut App, ui: &mut Ui) {
             |ui| {
                 ui.checkbox(
                     &mut a.splash,
-                    t("Show the boot screen when OpenLaser starts"),
+                    t("Show the boot screen when Beamistry starts"),
                 )
             },
             "",
@@ -901,7 +901,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
         let z = &mut p.z;
         ui.checkbox(
             &mut z.present,
-            t("This machine has a motorised Z axis OpenLaser may move"),
+            t("This machine has a motorised Z axis Beamistry may move"),
         );
         ui.add_enabled_ui(z.present, |ui| {
             grid(ui, "z", |ui| {
@@ -1016,7 +1016,7 @@ fn devices(app: &mut App, ui: &mut Ui) {
                     .selected_text(d.kind.label())
                     .show_ui(ui, |ui| {
                         for k in DeviceKind::ALL {
-                            ui.selectable_value(&mut d.kind, k, k.label());
+                            ui.selectable_value(&mut d.kind, k, tr(k.label()));
                         }
                     })
                     .response
@@ -1462,7 +1462,7 @@ fn jobs(app: &mut App, ui: &mut Ui) {
 fn about(app: &mut App, ui: &mut Ui) {
     use crate::update::State;
     ui.label(
-        RichText::new(format!("OpenLaser {}", crate::update::current_version()))
+        RichText::new(format!("Beamistry {}", crate::update::current_version()))
             .size(18.0)
             .strong(),
     );
@@ -1499,14 +1499,14 @@ fn about(app: &mut App, ui: &mut Ui) {
     let s = &mut app.settings;
     ui.checkbox(
         &mut s.check_updates,
-        t("Check for updates when OpenLaser starts"),
+        t("Check for updates when Beamistry starts"),
     );
     ui.checkbox(
         &mut s.update_prereleases,
         t("Include test versions (pre-releases)"),
     )
     .on_hover_text(t(
-        "Newer features sooner, but less tested. Recommended while OpenLaser is young.",
+        "Newer features sooner, but less tested. Recommended while Beamistry is young.",
     ));
     let pre = s.update_prereleases;
     ui.add_space(6.0);
@@ -1538,7 +1538,7 @@ fn about(app: &mut App, ui: &mut Ui) {
             page,
         } => {
             ui.label(
-                RichText::new(crate::i18n::tf("OpenLaser {} is available.", &[version]))
+                RichText::new(crate::i18n::tf("Beamistry {} is available.", &[version]))
                     .strong()
                     .color(theme::accent()),
             );
@@ -1585,7 +1585,7 @@ fn about(app: &mut App, ui: &mut Ui) {
             done,
             total,
         } => {
-            ui.label(crate::i18n::tf("Downloading OpenLaser {}…", &[version]));
+            ui.label(crate::i18n::tf("Downloading Beamistry {}…", &[version]));
             let frac = if *total > 0 {
                 *done as f32 / *total as f32
             } else {
@@ -1600,7 +1600,7 @@ fn about(app: &mut App, ui: &mut Ui) {
         State::Ready { version } => {
             ui.label(
                 RichText::new(crate::i18n::tf(
-                    "OpenLaser {} is installed. Restart to use it.",
+                    "Beamistry {} is installed. Restart to use it.",
                     &[version],
                 ))
                 .strong()
@@ -1615,7 +1615,7 @@ fn about(app: &mut App, ui: &mut Ui) {
                 match crate::update::relaunch() {
                     Ok(()) => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
                     Err(e) => app.error(format!(
-                        "Couldn't restart: {e}. Please start OpenLaser again."
+                        "Couldn't restart: {e}. Please start Beamistry again."
                     )),
                 }
             }

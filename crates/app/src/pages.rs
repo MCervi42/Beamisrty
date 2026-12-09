@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Full-page steps: choosing the machine and the material.
 
+use beamistry_core::{Connection, Firmware};
 use egui::{vec2, Align, CornerRadius, Layout, Margin, RichText, Sense, Stroke, Ui};
-use openlaser_core::{Connection, Firmware};
 
 use crate::app::{App, Phase};
 use crate::i18n::{tf, tr};
@@ -93,6 +93,8 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
         );
         ui.add_space(16.0);
 
+        intro(app, ui);
+
         // Three cards a row, two on a narrow window.
         let cols = if ui.available_width() < 820.0 { 2 } else { 3 };
         let gap = 12.0;
@@ -179,7 +181,7 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                                 }
                                 if ui
                                     .button(tr("Delete"))
-                                    .on_hover_text(tr("Remove this machine from OpenLaser"))
+                                    .on_hover_text(tr("Remove this machine from Beamistry"))
                                     .clicked()
                                 {
                                     delete_idx = Some(idx);
@@ -255,6 +257,67 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
     });
 }
 
+/// "How it works" for new users: the four steps, with pictures. Always
+/// there until a machine is added; closable after that.
+fn intro(app: &mut App, ui: &mut Ui) {
+    let first = !app.settings.has_machine();
+    if app.settings.intro_hidden && !first {
+        return;
+    }
+    use crate::illustrate as il;
+    let steps: [(il::Draw, &str, &str); 4] = [
+        (&il::step_machine, tr("1  Machine"), tr("Add your Klipper printer or GRBL laser once. Beamistry sets the laser up in Klipper for you.")),
+        (&il::step_material, tr("2  Material"), tr("Pick what you're cutting: power, speed and passes for each kind of line come with it.")),
+        (&il::step_design, tr("3  Design"), tr("Import SVG, DXF or images, draw, write text, or make boxes and gears from the Make menu.")),
+        (&il::step_run, tr("4  Prepare and run"), tr("Place the job on the bed, frame it, go through the checklist, and start.")),
+    ];
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("How Beamistry works")).strong().size(15.0));
+            if !first {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button(tr("Hide")).clicked() {
+                        app.settings.intro_hidden = true;
+                    }
+                });
+            }
+        });
+        ui.add_space(6.0);
+        let gap = 10.0;
+        let cols = if ui.available_width() < 700.0 { 2 } else { 4 };
+        let w = (ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32;
+        for row in steps.chunks(cols) {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for (draw, title, text) in row {
+                    ui.allocate_ui_with_layout(
+                        vec2(w, 0.0),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.set_width(w);
+                            let (pic, _) = ui.allocate_exact_size(vec2(w, 64.0), Sense::hover());
+                            let p = ui.painter_at(pic);
+                            p.rect_filled(pic, 8.0, theme::bg().gamma_multiply(0.6));
+                            draw(&p, pic.shrink2(vec2(w * 0.25, 10.0)));
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(*title).strong());
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(*text).size(12.0).color(theme::muted()),
+                                )
+                                .wrap(),
+                            );
+                        },
+                    );
+                }
+            });
+            ui.add_space(gap);
+        }
+    });
+    ui.add_space(14.0);
+}
+
 /// Asks before removing a saved machine.
 fn delete_machine_dialog(app: &mut App, ctx: &egui::Context) {
     let Some(idx) = app.machine_delete else {
@@ -271,7 +334,7 @@ fn delete_machine_dialog(app: &mut App, ctx: &egui::Context) {
         ui.add(
             egui::Label::new(
                 RichText::new(tr(
-                    "Its settings, devices, macros and saved points are removed from OpenLaser. \
+                    "Its settings, devices, macros and saved points are removed from Beamistry. \
                      Nothing on the machine itself changes: a Klipper printer keeps its config.",
                 ))
                 .color(theme::muted()),

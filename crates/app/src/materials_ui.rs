@@ -2,9 +2,9 @@
 //! The user's materials: the Material step, the editor window, and the
 //! slicer-style material bar in Design.
 
+use beamistry_core::materials::{self, UserMaterial};
+use beamistry_core::{AirMode, LayerMode, MaterialOp, OutputLevel};
 use egui::{vec2, DragValue, RichText, Ui};
-use openlaser_core::materials::{self, UserMaterial};
-use openlaser_core::{AirMode, LayerMode, MaterialOp, OutputLevel};
 
 use crate::app::{App, Phase};
 use crate::i18n::{tf, tr};
@@ -353,7 +353,7 @@ pub fn editor_window(app: &mut App, ctx: &egui::Context) {
 
 fn import(app: &mut App) {
     let Some(path) = rfd::FileDialog::new()
-        .add_filter(tr("OpenLaser materials"), &["olmat", "json"])
+        .add_filter(tr("Beamistry materials"), &["beammat", "olmat", "json"])
         .pick_file()
     else {
         return;
@@ -376,8 +376,8 @@ fn export(app: &mut App) {
         return;
     }
     let Some(path) = rfd::FileDialog::new()
-        .add_filter(tr("OpenLaser materials"), &["olmat"])
-        .set_file_name("materials.olmat")
+        .add_filter(tr("Beamistry materials"), &["beammat"])
+        .set_file_name("materials.beammat")
         .save_file()
     else {
         return;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Materials: the user's own, with their own settings for cutting,
-//! scoring and engraving. OpenLaser ships none: every laser, lens and batch
+//! scoring and engraving. Beamistry ships none: every laser, lens and batch
 //! of material differs, so settings come from the user's own tests.
 
 use serde::{Deserialize, Serialize};
@@ -364,7 +364,9 @@ pub struct MaterialFile {
     pub materials: Vec<UserMaterial>,
 }
 
-const FORMAT: &str = "openlaser-materials";
+const FORMAT: &str = "beamistry-materials";
+/// The format name before the rename.
+const LEGACY_FORMAT: &str = "openlaser-materials";
 
 /// Materials as a file to save or share.
 pub fn export(materials: &[UserMaterial]) -> String {
@@ -380,9 +382,9 @@ pub fn export(materials: &[UserMaterial]) -> String {
 /// new id, so importing never overwrites.
 pub fn import(text: &str, existing: &[UserMaterial]) -> Result<Vec<UserMaterial>, String> {
     let f: MaterialFile =
-        serde_json::from_str(text).map_err(|e| format!("not an OpenLaser materials file ({e})"))?;
-    if f.format != FORMAT {
-        return Err("not an OpenLaser materials file".into());
+        serde_json::from_str(text).map_err(|e| format!("not a Beamistry materials file ({e})"))?;
+    if f.format != FORMAT && f.format != LEGACY_FORMAT {
+        return Err("not a Beamistry materials file".into());
     }
     Ok(f.materials
         .into_iter()

@@ -5,10 +5,10 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
 
+use beamistry_core::{LayerMode, PALETTE};
+use beamistry_pcb::{PcbFiles, PcbResult, PcbSettings, Process};
 use egui::{pos2, vec2, Color32, DragValue, RichText, Sense, Shape, Stroke, Ui};
 use kurbo::{Affine, BezPath, PathEl};
-use openlaser_core::{LayerMode, PALETTE};
-use openlaser_pcb::{PcbFiles, PcbResult, PcbSettings, Process};
 
 use crate::app::App;
 use crate::i18n::{tf, tr};
@@ -292,7 +292,7 @@ fn start(d: &mut PcbDialog, ctx: egui::Context) {
     };
     let (tx, rx) = channel();
     std::thread::spawn(move || {
-        let _ = tx.send(openlaser_pcb::build(&files, &settings).map_err(|e| e.to_string()));
+        let _ = tx.send(beamistry_pcb::build(&files, &settings).map_err(|e| e.to_string()));
         ctx.request_repaint();
     });
     d.task = Some(rx);
@@ -386,7 +386,7 @@ fn add_to_design(app: &mut App) {
                          color: [u8; 3],
                          name: &str,
                          mode: LayerMode,
-                         op: openlaser_core::Operation,
+                         op: beamistry_core::Operation,
                          enabled: bool,
                          paths: &[BezPath]| {
         let layer = app.doc.layer_for_color(color);
@@ -414,7 +414,7 @@ fn add_to_design(app: &mut App) {
         PALETTE[10],
         "PCB clear",
         LayerMode::Fill,
-        openlaser_core::Operation::Engrave,
+        beamistry_core::Operation::Engrave,
         true,
         &ablate,
     );
@@ -424,7 +424,7 @@ fn add_to_design(app: &mut App) {
             PALETTE[11],
             "PCB edges",
             LayerMode::Line,
-            openlaser_core::Operation::Score,
+            beamistry_core::Operation::Score,
             true,
             &ablate,
         );
@@ -435,7 +435,7 @@ fn add_to_design(app: &mut App) {
             PALETTE[13],
             "PCB copper (reference)",
             LayerMode::Line,
-            openlaser_core::Operation::Score,
+            beamistry_core::Operation::Score,
             false,
             &copper,
         );
@@ -446,7 +446,7 @@ fn add_to_design(app: &mut App) {
             PALETTE[6],
             "PCB silkscreen",
             LayerMode::Fill,
-            openlaser_core::Operation::Engrave,
+            beamistry_core::Operation::Engrave,
             true,
             &silk,
         );

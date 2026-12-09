@@ -5,9 +5,9 @@
 //! lights show what is ready at a glance, and a checklist gates the one
 //! irreversible action, firing the laser. Every step stays reachable.
 
+use beamistry_core::{Connection, Firmware};
+use beamistry_drivers::Command;
 use egui::{pos2, vec2, Align2, Color32, FontId, Margin, RichText, Sense, Stroke, Ui};
-use openlaser_core::{Connection, Firmware};
-use openlaser_drivers::Command;
 
 use crate::app::{App, Link, Phase};
 use crate::i18n::{tf, tr};
@@ -102,8 +102,42 @@ pub fn phase_bar(app: &mut App, ui: &mut Ui) {
                     let n = Phase::ALL.len() as f32;
                     let avail = ui.available_width();
                     let gap = if avail > 900.0 { 28.0 } else { 10.0 };
-                    let width = ((avail - gap * (n - 1.0) - 48.0) / n).clamp(30.0, 168.0);
+                    let even = ((avail - gap * (n - 1.0) - 48.0) / n).clamp(30.0, 168.0);
+                    // The current step gets the room its words need (up to a
+                    // point); the others share what's left.
+                    let text_w = |t: &str, size: f32| {
+                        ui.fonts_mut(|f| {
+                            f.layout_no_wrap(t.to_string(), egui::FontId::proportional(size), Color32::WHITE)
+                                .size()
+                                .x
+                        })
+                    };
+                    // Every step keeps room for its name; the current one also
+                    // for its subtitle; what's left is shared out.
+                    let total = avail - gap * (n - 1.0) - 48.0;
+                    let mins: Vec<f32> = Phase::ALL
+                        .iter()
+                        .map(|p| (text_w(p.label(), 13.5) + 46.0).max(64.0))
+                        .collect();
+                    let (_, cur_sub) = &states[current_i];
+                    let cur_want = (text_w(cur_sub, 11.0) + 46.0).max(mins[current_i]).min(280.0);
+                    let mut widths: Vec<f32> = vec![even; Phase::ALL.len()];
+                    let need: f32 = mins.iter().sum();
+                    if need <= total {
+                        widths.clone_from(&mins);
+                        let mut extra = total - need;
+                        let give = (cur_want - mins[current_i]).clamp(0.0, extra);
+                        widths[current_i] += give;
+                        extra -= give;
+                        let others = n - 1.0;
+                        for (i, w) in widths.iter_mut().enumerate() {
+                            if i != current_i {
+                                *w = (*w + extra / others).min(168.0f32.max(*w));
+                            }
+                        }
+                    }
                     for (i, p) in Phase::ALL.into_iter().enumerate() {
+                        let width = widths[i];
                         if i > 0 {
                             let (r, _) = ui.allocate_exact_size(vec2(gap, 36.0), Sense::hover());
                             let color = if i <= current_i {
@@ -121,6 +155,7 @@ pub fn phase_bar(app: &mut App, ui: &mut Ui) {
                         }
                         let (done, sub) = &states[i];
                         if phase_button(ui, width, i + 1, p.label(), sub, p == current, *done)
+                            .on_hover_text(format!("{}\n{sub}", p.label()))
                             .clicked()
                         {
                             to = Some(p);
@@ -366,12 +401,12 @@ fn lamps(app: &App) -> Vec<Lamp> {
         )
     };
     [
-        ("LINK", link),
-        ("HOMED", homed),
-        ("BOUNDS", bounds),
-        ("OUTPUT", output),
-        ("FRAMED", framed),
-        ("CHECK", check),
+        ("Connection", link),
+        ("Homed", homed),
+        ("Fits the bed", bounds),
+        ("Laser output", output),
+        ("Framed", framed),
+        ("Checklist", check),
     ]
     .into_iter()
     .map(|(label, (light, tip))| Lamp { label, light, tip })
@@ -411,12 +446,20 @@ fn status_lights(app: &App, ui: &mut Ui) {
                     Stroke::new(1.0, fg.gamma_multiply(0.6)),
                     egui::StrokeKind::Inside,
                 );
-                p.text(
-                    rect.center(),
-                    Align2::CENTER_CENTER,
-                    lamp.label,
-                    FontId::monospace(11.5),
+                // A status dot, then the name in the interface language.
+                let dot = pos2(rect.left() + 12.0, rect.center().y);
+                if lamp.light != Light::Off && theme::glow_on() {
+                    theme::glow(p, dot, 9.0, fg.gamma_multiply(0.5));
+                }
+                p.circle_filled(dot, 3.5, fg);
+                theme::text_elided(
+                    p,
+                    pos2(rect.left() + 22.0, rect.center().y),
+                    Align2::LEFT_CENTER,
+                    tr(lamp.label),
+                    FontId::proportional(12.0),
                     fg,
+                    rect.width() - 28.0,
                 );
                 if (i + 1) % cols == 0 {
                     ui.end_row();

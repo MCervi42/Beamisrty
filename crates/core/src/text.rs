@@ -15,7 +15,7 @@ use skrifa::string::StringId;
 use skrifa::{FontRef, MetadataProvider};
 
 /// Name of the built-in single-stroke font: fast to score, no fill.
-pub const SINGLE_LINE: &str = "OpenLaser Single Line";
+pub const SINGLE_LINE: &str = "Beamistry Single Line";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum TextAlign {

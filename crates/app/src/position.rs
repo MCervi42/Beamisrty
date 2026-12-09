@@ -2,10 +2,10 @@
 //! Positioning: where the job runs, moving the laser to useful points,
 //! framing, and marking the material on the bed.
 
+use beamistry_core::placement::{Anchor, NamedPoint, PlaceMode};
+use beamistry_core::Firmware;
 use egui::{pos2, vec2, Color32, DragValue, Rect, RichText, Sense, Stroke, StrokeKind, Ui};
 use kurbo::Point;
-use openlaser_core::placement::{Anchor, NamedPoint, PlaceMode};
-use openlaser_core::Firmware;
 
 use crate::app::App;
 use crate::i18n::{tf, tr};
@@ -177,7 +177,7 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
                         if ui
                             .add_enabled(laser.is_some(), egui::Button::new(tr("Laser position")))
                             .on_hover_text(tr("Use where the laser is now. Jog it to the spot first."))
-                            .on_disabled_hover_text(tr("Connect so OpenLaser knows where the laser is"))
+                            .on_disabled_hover_text(tr("Connect so Beamistry knows where the laser is"))
                             .clicked()
                         {
                             pl.point = laser.map(|p| [p.x, p.y]);
@@ -380,7 +380,7 @@ pub fn frame_card(app: &mut App, ui: &mut Ui) {
             };
             if ui
                 .add_enabled(laser.is_some(), egui::Button::new(tr("Corner 1 = laser")))
-                .on_disabled_hover_text(tr("Connect so OpenLaser knows where the laser is"))
+                .on_disabled_hover_text(tr("Connect so Beamistry knows where the laser is"))
                 .clicked()
             {
                 app.settings.material_area = Some(corner(area, true, laser.unwrap_or_default()));
@@ -484,7 +484,7 @@ pub fn draw_overlays(app: &mut App, p: &egui::Painter, r: Rect) {
     }
     // Where the laser first fires.
     if let Some(off) = app.job_offset() {
-        if let Some(start) = openlaser_plan::first_burn(&app.planned().toolpath) {
+        if let Some(start) = beamistry_plan::first_burn(&app.planned().toolpath) {
             let c = v.to_screen(r, start + off);
             p.circle_filled(c, 5.0, theme::ok());
             p.circle_stroke(c, 9.0, Stroke::new(1.2, theme::ok()));

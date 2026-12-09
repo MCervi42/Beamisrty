@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Restoring Klipper config files from the backups OpenLaser makes before
+//! Restoring Klipper config files from the backups Beamistry makes before
 //! every change (install, mode switch).
 
 use std::sync::mpsc::{channel, Receiver};
 
+use beamistry_drivers::setup::{BackupSet, KlipperState, Setup};
 use egui::{RichText, Ui};
-use openlaser_drivers::setup::{BackupSet, KlipperState, Setup};
 
 use crate::app::App;
 use crate::i18n::{tf, tr};
@@ -65,7 +65,7 @@ pub fn panel(app: &mut App, ui: &mut Ui, url: &str) {
         .show(ui, |ui| {
             ui.label(
                 RichText::new(tr(
-                    "OpenLaser copies every config file before changing it. Restoring puts all files \
+                    "Beamistry copies every config file before changing it. Restoring puts all files \
                      of that moment back and restarts Klipper.",
                 ))
                 .color(theme::muted())
@@ -113,11 +113,11 @@ pub fn panel(app: &mut App, ui: &mut Ui, url: &str) {
                 return;
             };
             if sets.is_empty() {
-                ui.label(tr("No OpenLaser backups on this printer."));
+                ui.label(tr("No Beamistry backups on this printer."));
             } else {
                 ui.label(
                     RichText::new(tr(
-                        "Newest first. The oldest one is your config from before OpenLaser changed anything.",
+                        "Newest first. The oldest one is your config from before Beamistry changed anything.",
                     ))
                     .color(theme::muted())
                     .size(12.0),

@@ -62,7 +62,7 @@ impl Moonraker {
     }
 
     /// Reads the printer's sensors and macros again (after a restart they
-    /// can change: e.g. a swappable head's laser mode adds OpenLaser's).
+    /// can change: e.g. a swappable head's laser mode adds Beamistry's).
     fn refresh_objects(&mut self) {
         if let Ok(list) = self.get("/printer/objects/list") {
             let objects: Vec<String> = list["result"]["objects"]
@@ -79,13 +79,13 @@ impl Moonraker {
         }
     }
 
-    /// Laser or printer mode, from OpenLaser's mode file (Moonraker serves
+    /// Laser or printer mode, from Beamistry's mode file (Moonraker serves
     /// it even when Klipper can't start).
     fn head_mode(&mut self) -> Option<bool> {
         let url = format!(
             "{}/server/files/config/{}",
             self.base,
-            openlaser_klipper::shared::MODE_FILE
+            beamistry_klipper::shared::MODE_FILE
         );
         let text = self
             .agent
@@ -95,7 +95,7 @@ impl Moonraker {
             .body_mut()
             .read_to_string()
             .ok()?;
-        Some(openlaser_klipper::shared::is_laser_mode(&text))
+        Some(beamistry_klipper::shared::is_laser_mode(&text))
     }
 
     fn get(&mut self, path: &str) -> Result<Value> {
@@ -253,7 +253,7 @@ impl Machine for Moonraker {
     }
 
     fn pause(&mut self) -> Result<()> {
-        // OPENLASER_PAUSE turns the laser off first. Without the OpenLaser
+        // OPENLASER_PAUSE turns the laser off first. Without the Beamistry
         // config, fall back to M5 and Moonraker's own pause.
         if self.script("OPENLASER_PAUSE").is_err() {
             let _ = self.script("M5");
@@ -320,7 +320,7 @@ pub(crate) fn upload(
     name: &str,
     data: &[u8],
 ) -> Result<()> {
-    let boundary = format!("----openlaser{}", fastrand_u64());
+    let boundary = format!("----beamistry{}", fastrand_u64());
     let mut body = Vec::new();
     // A file in a subfolder goes up as folder ("path") plus file name.
     let (folder, file) = match name.rsplit_once('/') {

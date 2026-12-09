@@ -2,9 +2,9 @@
 //! Snapping (to the grid, other shapes, guides and the bed) and guide lines
 //! dragged out of the rulers.
 
+use beamistry_core::{Guide, ShapeId};
 use egui::{pos2, Align2, Color32, FontId, Painter, Pos2, Rect, Stroke};
 use kurbo::{Point, Shape as _};
-use openlaser_core::{Guide, ShapeId};
 use serde::{Deserialize, Serialize};
 
 use crate::app::App;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! OpenLaser desktop app.
+//! Beamistry desktop app.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // no console window on Windows
 
@@ -18,6 +18,7 @@ mod history;
 mod hud;
 mod i18n;
 mod icons;
+mod illustrate;
 mod issues;
 mod macro_builder;
 mod make_ui;
@@ -65,16 +66,20 @@ fn icon() -> egui::IconData {
 fn main() -> eframe::Result {
     env_logger::init();
     update::clean_up_after_update();
+    // Settings from before the rename to Beamistry.
+    if let Some(dir) = store::migrate_old_folder() {
+        log::info!("copied the OpenLaser settings to {}", dir.display());
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("OpenLaser")
+            .with_title("Beamistry")
             .with_inner_size([1440.0, 900.0])
             .with_min_inner_size([960.0, 600.0])
             .with_icon(icon()),
         ..Default::default()
     };
     eframe::run_native(
-        "OpenLaser",
+        "Beamistry",
         options,
         Box::new(|cc| Ok(Box::new(app::App::new(cc)))),
     )

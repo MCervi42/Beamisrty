@@ -430,7 +430,7 @@ pub fn klipper_macro(name: &str, gcode: &str) -> String {
     } else {
         id
     };
-    let mut s = format!("[gcode_macro {id}]\ndescription: {name} (made with OpenLaser)\ngcode:\n");
+    let mut s = format!("[gcode_macro {id}]\ndescription: {name} (made with Beamistry)\ngcode:\n");
     for l in gcode.lines() {
         let _ = writeln!(s, "  {l}");
     }

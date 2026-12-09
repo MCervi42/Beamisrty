@@ -1,6 +1,6 @@
 [package]
-name = "openlaser-klipper"
-description = "Klipper setup assistant for OpenLaser: analyse a printer config and generate openlaser.cfg"
+name = "beamistry-klipper"
+description = "Klipper setup assistant for Beamistry: analyse a printer config and generate openlaser.cfg"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-openlaser-core.workspace = true
+beamistry-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true

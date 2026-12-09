@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Raster engraving of bitmap images.
 
+use beamistry_core::{CutSettings, DitherKind, ImageData, ImageMode, ImageSettings};
 use kurbo::{Point, Rect};
-use openlaser_core::{CutSettings, DitherKind, ImageData, ImageMode, ImageSettings};
 
 use crate::Op;
 

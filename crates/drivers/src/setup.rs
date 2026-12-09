@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Installing OpenLaser's Klipper config through Moonraker, with a backup
+//! Installing Beamistry's Klipper config through Moonraker, with a backup
 //! and automatic rollback if Klipper doesn't come back up.
 //!
 //! These calls block; run them on a background thread.
@@ -43,7 +43,7 @@ pub struct SharedInstall {
     pub head_sections: Vec<String>,
 }
 
-/// Files OpenLaser backed up at one moment, restorable together.
+/// Files Beamistry backed up at one moment, restorable together.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BackupSet {
     /// Seconds since 1970.
@@ -81,7 +81,7 @@ fn encode_path(p: &str) -> String {
         .join("/")
 }
 
-/// Backups and other files OpenLaser shouldn't treat as part of the config.
+/// Backups and other files Beamistry shouldn't treat as part of the config.
 fn is_backup(path: &str) -> bool {
     path.contains("openlaser-backup") || path.contains(".backup-") || path.ends_with(".bkp")
 }
@@ -133,7 +133,7 @@ impl Setup {
         if info.state == "error" {
             return Err(DriverError::Other(format!(
                 "Klipper can't load its configuration, so it can't be read:\n{}\n\nFix printer.cfg \
-                 first. If OpenLaser changed it, restore one of its backups (below).",
+                 first. If Beamistry changed it, restore one of its backups (below).",
                 info.message
             )));
         }
@@ -196,7 +196,7 @@ impl Setup {
             // Swappable head: printer.cfg includes the mode file (at its end)
             // and the print head's sections are switched to match the head
             // that's fitted now, all before one restart.
-            use openlaser_klipper::shared as sh;
+            use beamistry_klipper::shared as sh;
             let laser = sh_opts.laser_now;
             let files = self.config_files()?;
             if files.contains_key(sh::MODE_FILE) {
@@ -232,10 +232,10 @@ impl Setup {
                 }
             }
             self.upload_config(sh::MODE_FILE, &sh::mode_file(laser))?;
-        } else if add_include && !openlaser_klipper::has_include(&current.printer_cfg) {
+        } else if add_include && !beamistry_klipper::has_include(&current.printer_cfg) {
             self.upload_config(
                 "printer.cfg",
-                &openlaser_klipper::add_include(&current.printer_cfg),
+                &beamistry_klipper::add_include(&current.printer_cfg),
             )?;
             include_added = true;
         }
@@ -270,7 +270,7 @@ impl Setup {
     /// the files that need it; returns their names. Restarts Klipper if
     /// anything changed.
     pub fn repair(&self) -> Result<Vec<String>> {
-        use openlaser_klipper::shared;
+        use beamistry_klipper::shared;
         let files = self.config_files()?;
         let stamp = timestamp();
         let mut fixed = Vec::new();
@@ -288,9 +288,9 @@ impl Setup {
         Ok(fixed)
     }
 
-    /// Takes over a printer OpenLaser is already installed on: the answers
+    /// Takes over a printer Beamistry is already installed on: the answers
     /// from its `openlaser.cfg`, and the bed size from Klipper.
-    pub fn adopt(&self) -> Result<(openlaser_klipper::recover::Recovered, Option<(f64, f64)>)> {
+    pub fn adopt(&self) -> Result<(beamistry_klipper::recover::Recovered, Option<(f64, f64)>)> {
         let cfg = self
             .get_text(&format!(
                 "/server/files/config/{}",
@@ -298,12 +298,12 @@ impl Setup {
             ))
             .map_err(|_| {
                 DriverError::Other(
-                    "OpenLaser isn't installed on this printer (no openlaser.cfg).".into(),
+                    "Beamistry isn't installed on this printer (no openlaser.cfg).".into(),
                 )
             })?;
         let files = self.config_files()?;
-        let r = openlaser_klipper::recover::recover(&cfg, &files).ok_or_else(|| {
-            DriverError::Other("openlaser.cfg doesn't look like OpenLaser's own file.".into())
+        let r = beamistry_klipper::recover::recover(&cfg, &files).ok_or_else(|| {
+            DriverError::Other("openlaser.cfg doesn't look like Beamistry's own file.".into())
         })?;
         let bed = self
             .get_json("/printer/objects/query?toolhead=axis_minimum,axis_maximum")
@@ -325,10 +325,10 @@ impl Setup {
         let t = self
             .get_text(&format!(
                 "/server/files/config/{}",
-                openlaser_klipper::shared::MODE_FILE
+                beamistry_klipper::shared::MODE_FILE
             ))
             .ok()?;
-        Some(openlaser_klipper::shared::is_laser_mode(&t))
+        Some(beamistry_klipper::shared::is_laser_mode(&t))
     }
 
     /// Switches a swappable head between printer mode and laser mode:
@@ -336,7 +336,7 @@ impl Setup {
     /// file, switches the mode file, restarts Klipper, and puts everything
     /// back if Klipper doesn't come up.
     pub fn switch_mode(&self, laser: bool, head_sections: &[String]) -> Result<ModeSwitch> {
-        use openlaser_klipper::shared;
+        use beamistry_klipper::shared;
         let files = self.config_files()?;
         let stamp = timestamp();
         let mut backups: Vec<(String, String)> = Vec::new();
@@ -423,7 +423,7 @@ impl Setup {
         })
     }
 
-    /// Backups OpenLaser made, newest first, grouped by when they were made.
+    /// Backups Beamistry made, newest first, grouped by when they were made.
     pub fn backup_sets(&self) -> Result<Vec<BackupSet>> {
         let v = self.get_json("/server/files/list?root=config")?;
         let mut sets: std::collections::BTreeMap<u64, Vec<(String, String)>> = Default::default();
@@ -531,7 +531,7 @@ impl Setup {
 }
 
 fn openlaser_klipper_name() -> &'static str {
-    openlaser_klipper::CONFIG_FILE
+    beamistry_klipper::CONFIG_FILE
 }
 
 fn timestamp() -> u64 {
@@ -733,7 +733,7 @@ mod tests {
                 p.contains("#*# #OL# [probe]\n#*# #OL# z_offset = 1.2"),
                 "{p}"
             );
-            assert!(openlaser_klipper::shared::autosave_ok(p));
+            assert!(beamistry_klipper::shared::autosave_ok(p));
             let backup = f
                 .files
                 .iter()

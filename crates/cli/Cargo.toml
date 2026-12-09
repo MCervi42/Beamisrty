@@ -1,6 +1,6 @@
 [package]
-name = "openlaser-cli"
-description = "Command-line front end for OpenLaser"
+name = "beamistry-cli"
+description = "Command-line front end for Beamistry"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,15 +8,15 @@ rust-version.workspace = true
 publish = false
 
 [[bin]]
-name = "openlaser-cli"
+name = "beamistry-cli"
 path = "src/main.rs"
 
 [dependencies]
 kurbo.workspace = true
-openlaser-core.workspace = true
-openlaser-import.workspace = true
-openlaser-plan.workspace = true
-openlaser-gcode.workspace = true
+beamistry-core.workspace = true
+beamistry-import.workspace = true
+beamistry-plan.workspace = true
+beamistry-gcode.workspace = true
 clap.workspace = true
 anyhow.workspace = true
 serde_json.workspace = true

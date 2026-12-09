@@ -7,10 +7,10 @@
 //!    masking tape). 2. Fit the laser and burn a target with millimetre
 //!    scales at the same point. 3. Read where the mark sits on the scales.
 
+use beamistry_core::{Document, LayerMode, PALETTE};
+use beamistry_drivers::Command;
 use egui::{DragValue, RichText, Ui};
 use kurbo::Affine;
-use openlaser_core::{Document, LayerMode, PALETTE};
-use openlaser_drivers::Command;
 
 use crate::app::{App, Phase};
 use crate::i18n::{tf, tr};
@@ -56,13 +56,13 @@ fn target_gcode(app: &App, c: &OffsetCal) -> String {
         layer.settings.speed_mm_min = c.speed;
         layer.settings.passes = 1;
     }
-    let mut p = openlaser_core::make::offset_target();
+    let mut p = beamistry_core::make::offset_target();
     p.apply_affine(Affine::translate((c.x, c.y)));
     let _ = doc.add_shape(l, p);
-    let tp = openlaser_plan::plan(&doc, &openlaser_plan::PlanOptions::default());
+    let tp = beamistry_plan::plan(&doc, &beamistry_plan::PlanOptions::default());
     let mut opts = app.gcode_options();
     opts.laser_offset = [0.0, 0.0];
-    openlaser_gcode::write(&tp, &opts)
+    beamistry_gcode::write(&tp, &opts)
 }
 
 fn step(ui: &mut Ui, n: u32, title: &str, body: &str) {

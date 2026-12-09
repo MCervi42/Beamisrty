@@ -19,14 +19,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use openlaser_core::{KlipperSetup, ZHomingKind};
+use beamistry_core::{KlipperSetup, ZHomingKind};
 
 use crate::{normalize_pin, PrinterFacts};
 
 /// Included from `printer.cfg`; switches `openlaser.cfg` on and off.
 pub const MODE_FILE: &str = "openlaser-mode.cfg";
 pub const MODE_INCLUDE_LINE: &str = "[include openlaser-mode.cfg]";
-/// Prefix for lines OpenLaser turned off for laser mode.
+/// Prefix for lines Beamistry turned off for laser mode.
 pub const OFF_MARK: &str = "#OL# ";
 /// Marker for the autosave block Klipper's SAVE_CONFIG writes.
 const AUTOSAVE_MARK: &str = "#*# <---------------------- SAVE_CONFIG ---------------------->";
@@ -35,11 +35,11 @@ const AUTOSAVE_MARK: &str = "#*# <---------------------- SAVE_CONFIG -----------
 pub fn mode_file(laser: bool) -> String {
     if laser {
         format!(
-            "# Written by OpenLaser: LASER MODE.\n# The print head's sections are turned off (lines starting with {}).\n# Switch back to printer mode from OpenLaser; don't edit this file.\n[include openlaser.cfg]\n",
+            "# Written by Beamistry: LASER MODE.\n# The print head's sections are turned off (lines starting with {}).\n# Switch back to printer mode from Beamistry; don't edit this file.\n[include openlaser.cfg]\n",
             OFF_MARK.trim()
         )
     } else {
-        "# Written by OpenLaser: PRINTER MODE.\n# Switch to laser mode from OpenLaser; don't edit this file.\n".to_string()
+        "# Written by Beamistry: PRINTER MODE.\n# Switch to laser mode from Beamistry; don't edit this file.\n".to_string()
     }
 }
 
@@ -194,7 +194,7 @@ pub fn describe_off(entry: &str) -> String {
     }
 }
 
-/// The printer's probe section, if it has one OpenLaser can use.
+/// The printer's probe section, if it has one Beamistry can use.
 pub fn probe_section(facts: &PrinterFacts) -> Option<&'static str> {
     ["bltouch", "probe"]
         .into_iter()
@@ -214,7 +214,7 @@ fn uses_probe_endstop(facts: &PrinterFacts) -> bool {
     printer_z_endstop(facts).is_some_and(|p| p.to_lowercase().contains("z_virtual_endstop"))
 }
 
-/// What laser mode turns off so OpenLaser's Z homing can take over: the
+/// What laser mode turns off so Beamistry's Z homing can take over: the
 /// endstop lines of `[stepper_z]`, the printer's own homing sections and,
 /// for a probe with its own pins, the printer's probe.
 fn z_homing_off(setup: &KlipperSetup, facts: &PrinterFacts) -> Vec<String> {
@@ -451,7 +451,7 @@ fn insert_at_end(cfg: &str, line: &str) -> String {
     if !out.is_empty() {
         out.push_str("\n\n");
     }
-    out.push_str("# Added by OpenLaser: printer mode / laser mode. Keep it last.\n");
+    out.push_str("# Added by Beamistry: printer mode / laser mode. Keep it last.\n");
     out.push_str(line);
     out.push('\n');
     if !autosave.is_empty() {
@@ -592,7 +592,7 @@ pub fn repair(text: &str) -> String {
     repair_values(&repair_autosave(text))
 }
 
-/// `maximum_mcu_duration` above Klipper's limit in OpenLaser's laser
+/// `maximum_mcu_duration` above Klipper's limit in Beamistry's laser
 /// section, set back to [`MCU_DURATION`].
 pub fn repair_values(text: &str) -> String {
     let mut section = String::new();
@@ -709,7 +709,10 @@ pub fn use_mode_include(printer_cfg: &str) -> String {
     let mut skip_comment = false;
     for line in printer_cfg.split_inclusive('\n') {
         let code = line.split('#').next().unwrap_or("").trim();
-        if line.starts_with("# Added by OpenLaser: printer mode / laser mode") {
+        // Written as OpenLaser before the rename.
+        if line.starts_with("# Added by Beamistry: printer mode / laser mode")
+            || line.starts_with("# Added by OpenLaser: printer mode / laser mode")
+        {
             skip_comment = true;
             continue;
         }

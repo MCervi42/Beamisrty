@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Updating OpenLaser from inside the app.
+//! Updating Beamistry from inside the app.
 //!
 //! Looks at the GitHub releases, downloads the file for this system, checks
 //! it against the release's `SHA256SUMS.txt`, and swaps it in:
 //!
-//! - **macOS:** mounts the `.dmg` and replaces `OpenLaser.app`.
+//! - **macOS:** mounts the `.dmg` and replaces `Beamistry.app`.
 //! - **Windows:** renames the running `.exe` aside and writes the new one
 //!   in its place (Windows allows renaming a running program).
 //! - **Linux:** unpacks the `.tar.gz` and replaces the binary.
@@ -20,14 +20,14 @@ use std::sync::{Arc, Mutex};
 use serde::Deserialize;
 
 /// Where releases are published.
-pub const REPO: &str = "MCervi42/OpenLaser";
+pub const REPO: &str = "MCervi42/Beamistry";
 /// The project page on GitHub.
-pub const REPO_URL: &str = "https://github.com/MCervi42/OpenLaser";
+pub const REPO_URL: &str = "https://github.com/MCervi42/Beamistry";
 
 /// This build's version: the release tag when built by the release
 /// workflow, otherwise the version in Cargo.toml.
 pub fn current_version() -> &'static str {
-    option_env!("OPENLASER_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
+    option_env!("BEAMISTRY_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
 }
 
 // ---- versions -------------------------------------------------------------
@@ -179,9 +179,9 @@ pub fn sha256_hex(data: &[u8]) -> String {
     }
     msg.extend_from_slice(&bits.to_be_bytes());
     let mut w = [0u32; 64];
-    for chunk in msg.chunks_exact(64) {
-        for (i, word) in chunk.chunks_exact(4).enumerate() {
-            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+    for chunk in msg.as_chunks::<64>().0 {
+        for (i, word) in chunk.as_chunks::<4>().0.iter().enumerate() {
+            w[i] = u32::from_be_bytes(*word);
         }
         for i in 16..64 {
             let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
@@ -271,7 +271,7 @@ impl Default for Updater {
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(600)))
-        .user_agent(format!("OpenLaser/{}", current_version()))
+        .user_agent(format!("Beamistry/{}", current_version()))
         .build()
         .into()
 }
@@ -291,7 +291,7 @@ pub fn self_update_blocker() -> Option<String> {
     }
     if cfg!(target_os = "macos") && app_bundle(&exe).is_none() {
         return Some(
-            "OpenLaser isn't running from OpenLaser.app, so it can't replace itself.".into(),
+            "Beamistry isn't running from Beamistry.app, so it can't replace itself.".into(),
         );
     }
     None
@@ -402,7 +402,7 @@ impl Updater {
                     .into(),
             );
         }
-        let dir = std::env::temp_dir().join(format!("openlaser-update-{version}"));
+        let dir = std::env::temp_dir().join(format!("beamistry-update-{version}"));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let file = dir.join(&asset.name);
@@ -460,13 +460,16 @@ fn install_file(file: &Path, work: &Path) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let denied = |e: std::io::Error| {
         if e.kind() == std::io::ErrorKind::PermissionDenied {
-            "no permission to replace OpenLaser where it's installed. Move it to a folder you own (or Applications), or update by hand.".to_string()
+            "no permission to replace Beamistry where it's installed. Move it to a folder you own (or Applications), or update by hand.".to_string()
         } else {
             e.to_string()
         }
     };
     if cfg!(target_os = "macos") {
-        let bundle = app_bundle(&exe).ok_or("not running from OpenLaser.app")?;
+        let bundle = app_bundle(&exe).ok_or("not running from Beamistry.app")?;
+        // An update from before the rename installed Beamistry.app next to it.
+        let renamed = bundle.with_file_name("Beamistry.app");
+        let bundle = if bundle.exists() { bundle } else { renamed };
         let mount = work.join("mnt");
         std::fs::create_dir_all(&mount).map_err(|e| e.to_string())?;
         run(std::process::Command::new("hdiutil")
@@ -487,14 +490,19 @@ fn install_file(file: &Path, work: &Path) -> Result<(), String> {
                 .map(|e| e.path())
                 .find(|p| p.extension().is_some_and(|x| x == "app"))
                 .ok_or("the .dmg has no app in it")?;
-            let new = bundle.with_extension("app.new");
+            // The app's own name from the download: OpenLaser.app becomes
+            // Beamistry.app.
+            let target = src
+                .file_name()
+                .map_or_else(|| bundle.clone(), |n| bundle.with_file_name(n));
+            let new = target.with_extension("app.new");
             let old = bundle.with_extension("app.old");
             let _ = std::fs::remove_dir_all(&new);
             let _ = std::fs::remove_dir_all(&old);
             run(std::process::Command::new("ditto").arg(&src).arg(&new))
                 .map_err(|e| format!("couldn't copy the new app: {e}"))?;
             std::fs::rename(&bundle, &old).map_err(denied)?;
-            if let Err(e) = std::fs::rename(&new, &bundle) {
+            if let Err(e) = std::fs::rename(&new, &target) {
                 let _ = std::fs::rename(&old, &bundle); // put the old one back
                 return Err(denied(e));
             }
@@ -522,7 +530,12 @@ fn install_file(file: &Path, work: &Path) -> Result<(), String> {
             .arg("-C")
             .arg(work))
         .map_err(|e| format!("couldn't unpack: {e}"))?;
-        let new_bin = work.join("OpenLaser").join("openlaser");
+        // Releases before the rename were packed as OpenLaser/openlaser.
+        let new_bin = [("Beamistry", "beamistry"), ("OpenLaser", "openlaser")]
+            .iter()
+            .map(|(d, b)| work.join(d).join(b))
+            .find(|p| p.is_file())
+            .ok_or("the download has no Beamistry program in it")?;
         let staged = exe.with_extension("new");
         std::fs::copy(&new_bin, &staged).map_err(denied)?;
         #[cfg(unix)]
@@ -538,7 +551,7 @@ fn install_file(file: &Path, work: &Path) -> Result<(), String> {
 pub fn relaunch() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     if cfg!(target_os = "macos") {
-        let bundle = app_bundle(&exe).ok_or("not running from OpenLaser.app")?;
+        let bundle = app_bundle(&exe).ok_or("not running from Beamistry.app")?;
         std::process::Command::new("open")
             .arg("-n")
             .arg(bundle)
@@ -590,9 +603,9 @@ mod tests {
             sha256_hex(&long),
             "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3"
         );
-        let sums = "aaa  OpenLaser-1-macOS.dmg\nBBB *OpenLaser-1-windows-x64.exe\n";
+        let sums = "aaa  Beamistry-1-macOS.dmg\nBBB *Beamistry-1-windows-x64.exe\n";
         assert_eq!(
-            expected_hash(sums, "OpenLaser-1-windows-x64.exe").as_deref(),
+            expected_hash(sums, "Beamistry-1-windows-x64.exe").as_deref(),
             Some("bbb")
         );
         assert_eq!(expected_hash(sums, "nope"), None);
@@ -602,7 +615,7 @@ mod tests {
     fn picks_the_newest_allowed_release_for_this_system() {
         let asset = |v: &str| Asset {
             name: format!(
-                "OpenLaser-{v}{}",
+                "Beamistry-{v}{}",
                 if cfg!(target_os = "macos") {
                     "-macOS.dmg"
                 } else if cfg!(windows) {

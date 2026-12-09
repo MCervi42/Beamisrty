@@ -5,15 +5,15 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use egui::{Key, KeyboardShortcut, Modifiers};
-use kurbo::{Affine, Point, Rect};
-use openlaser_core::materials::UserMaterial;
-use openlaser_core::{
+use beamistry_core::materials::UserMaterial;
+use beamistry_core::{
     Document, History, LayerId, LayerMode, MachineProfile, MaterialChoice, Operation, ShapeId,
     PALETTE,
 };
-use openlaser_drivers::{Command, Event, MachineHandle, MachineStatus};
-use openlaser_plan::{PlanOptions, Stats, Toolpath};
+use beamistry_drivers::{Command, Event, MachineHandle, MachineStatus};
+use beamistry_plan::{PlanOptions, Stats, Toolpath};
+use egui::{Key, KeyboardShortcut, Modifiers};
+use kurbo::{Affine, Point, Rect};
 use serde::{Deserialize, Serialize};
 
 use crate::canvas::{CanvasState, View};
@@ -108,13 +108,13 @@ pub struct Settings {
     /// Z jog step, mm.
     pub z_step_mm: f64,
     /// Where jobs run on the machine.
-    pub placement: openlaser_core::placement::Placement,
+    pub placement: beamistry_core::placement::Placement,
     /// The piece of material on the bed (x0, y0, x1, y1), mm, if marked.
     pub material_area: Option<[f64; 4]>,
     /// The user's materials.
     pub materials: Vec<UserMaterial>,
     pub language: crate::i18n::Lang,
-    /// Look for a new version when OpenLaser starts.
+    /// Look for a new version when Beamistry starts.
     pub check_updates: bool,
     /// Offer test versions (pre-releases) too.
     pub update_prereleases: bool,
@@ -122,6 +122,8 @@ pub struct Settings {
     pub snap: crate::snap::SnapSettings,
     /// Jobs run, newest first.
     pub history: Vec<crate::history::JobRecord>,
+    /// The "how it works" strip on the Machine page was closed.
+    pub intro_hidden: bool,
 }
 
 impl Default for Settings {
@@ -144,6 +146,7 @@ impl Default for Settings {
             update_prereleases: true,
             snap: Default::default(),
             history: Vec::new(),
+            intro_hidden: false,
         }
     }
 }
@@ -187,8 +190,8 @@ pub enum NoticeKind {
 
 /// The cached toolpath for the current document.
 fn build_plan(doc: &Document, opts: &PlanOptions, rev: u64) -> Planned {
-    let toolpath = openlaser_plan::plan(doc, opts);
-    let stats = openlaser_plan::stats(&toolpath, opts);
+    let toolpath = beamistry_plan::plan(doc, opts);
+    let stats = beamistry_plan::stats(&toolpath, opts);
     Planned {
         rev,
         toolpath,
@@ -311,6 +314,8 @@ pub struct App {
     /// A swappable head's mode as the printer's files say (see
     /// [`Event::HeadMode`]); `None` when unknown or not set up for one.
     pub head_mode: Option<bool>,
+    /// The page shown and since when, for its fade-in.
+    page_since: (Phase, Instant),
     /// A saved machine to delete, once confirmed.
     pub machine_delete: Option<usize>,
     /// The settings file (none in tests).
@@ -319,7 +324,7 @@ pub struct App {
     /// Repairing the config files of a swappable head.
     pub repair_task: Option<std::sync::mpsc::Receiver<Result<Vec<String>, String>>>,
     pub head_task:
-        Option<std::sync::mpsc::Receiver<Result<openlaser_drivers::setup::ModeSwitch, String>>>,
+        Option<std::sync::mpsc::Receiver<Result<beamistry_drivers::setup::ModeSwitch, String>>>,
     /// Asking to confirm a switch: Some(true) = to laser mode.
     pub head_confirm: Option<bool>,
     pub updater: crate::update::Updater,
@@ -469,6 +474,7 @@ impl App {
             printer_macros: Vec::new(),
             head_mode: None,
             machine_delete: None,
+            page_since: (Phase::Machine, Instant::now()),
             store: None,
             head_task: None,
             repair_task: None,
@@ -489,7 +495,7 @@ impl App {
             paused: false,
             console: VecDeque::new(),
             console_input: String::new(),
-            serial_ports: openlaser_drivers::list_serial_ports(),
+            serial_ports: beamistry_drivers::list_serial_ports(),
             notice: None,
             confirm_job_open: false,
             about_open: false,
@@ -658,7 +664,7 @@ impl App {
     /// The job's toolpath where it will actually run.
     pub fn placed_toolpath(&mut self) -> Option<Toolpath> {
         let off = self.job_offset()?;
-        Some(openlaser_plan::translate(
+        Some(beamistry_plan::translate(
             &self.fresh_planned().toolpath,
             off,
         ))
@@ -727,8 +733,8 @@ impl App {
         }
     }
 
-    pub fn gcode_options(&self) -> openlaser_gcode::GcodeOptions {
-        openlaser_gcode::GcodeOptions::for_job(self.settings.profile(), self.thickness())
+    pub fn gcode_options(&self) -> beamistry_gcode::GcodeOptions {
+        beamistry_gcode::GcodeOptions::for_job(self.settings.profile(), self.thickness())
     }
 
     /// Material thickness for this job, mm (0 when not set).
@@ -786,8 +792,8 @@ impl App {
     pub fn jog_z(&mut self, dz: f64) {
         let z = &self.settings.profile().z;
         let g = match self.settings.profile().firmware {
-            openlaser_core::Firmware::Grbl => format!("$J=G91 G21 Z{dz:.3} F{:.0}", z.feed_mm_min),
-            openlaser_core::Firmware::Klipper => {
+            beamistry_core::Firmware::Grbl => format!("$J=G91 G21 Z{dz:.3} F{:.0}", z.feed_mm_min),
+            beamistry_core::Firmware::Klipper => {
                 format!("G91\nG0 Z{dz:.3} F{:.0}\nG90", z.feed_mm_min)
             }
         };
@@ -862,7 +868,7 @@ impl App {
         let tp = self
             .placed_toolpath()
             .unwrap_or_else(|| self.fresh_planned().toolpath.clone());
-        openlaser_gcode::write(&tp, &opts)
+        beamistry_gcode::write(&tp, &opts)
     }
 
     // ---- notices ------------------------------------------------------
@@ -897,9 +903,12 @@ impl App {
     }
 
     pub fn open_project(&mut self) {
-        use openlaser_core::project::{EXTENSION, OLD_EXTENSION};
+        use beamistry_core::project::{EXTENSION, LEGACY_EXTENSION, OLD_EXTENSION};
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("OpenLaser project", &[EXTENSION, OLD_EXTENSION])
+            .add_filter(
+                "Beamistry project",
+                &[EXTENSION, LEGACY_EXTENSION, OLD_EXTENSION],
+            )
             .pick_file()
         else {
             return;
@@ -910,7 +919,7 @@ impl App {
     pub fn open_project_path(&mut self, path: &std::path::Path) {
         match std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
-            .and_then(|t| openlaser_core::project::Project::from_json(&t))
+            .and_then(|t| beamistry_core::project::Project::from_json(&t))
         {
             Ok(p) => crate::project_ui::apply(self, p, path.to_path_buf()),
             Err(e) => self.error(tf("Could not open the project: {}", &[&e])),
@@ -918,12 +927,12 @@ impl App {
     }
 
     pub fn save_project(&mut self, save_as: bool) {
-        use openlaser_core::project::EXTENSION;
+        use beamistry_core::project::EXTENSION;
         let path = match (&self.project_path, save_as) {
             (Some(p), false) => p.clone(),
             _ => {
                 let Some(p) = rfd::FileDialog::new()
-                    .add_filter("OpenLaser project", &[EXTENSION])
+                    .add_filter("Beamistry project", &[EXTENSION])
                     .set_file_name(format!("{}.{EXTENSION}", self.job_name()))
                     .save_file()
                 else {
@@ -971,9 +980,9 @@ impl App {
             .map(|e| e.to_string_lossy().to_lowercase())
             .unwrap_or_default();
         let result = match ext.as_str() {
-            "dxf" => openlaser_import::import_dxf(&String::from_utf8_lossy(&data)),
+            "dxf" => beamistry_import::import_dxf(&String::from_utf8_lossy(&data)),
             "png" | "jpg" | "jpeg" | "bmp" | "gif" => {
-                match openlaser_import::import_image(&data) {
+                match beamistry_import::import_image(&data) {
                     Ok((img, w, h)) => {
                         // Fit large images into the bed, keeping the aspect ratio.
                         let prof = self.settings.profile();
@@ -982,11 +991,11 @@ impl App {
                             .min(1.0);
                         let (w, h) = (w * k, h * k);
                         let mut doc = Document::new();
-                        let layer = doc.add_layer(openlaser_core::Layer {
+                        let layer = doc.add_layer(beamistry_core::Layer {
                             name: "Image".into(),
                             color: [90, 90, 90],
-                            mode: openlaser_core::LayerMode::Fill,
-                            settings: openlaser_core::CutSettings {
+                            mode: beamistry_core::LayerMode::Fill,
+                            settings: beamistry_core::CutSettings {
                                 speed_mm_min: 3000.0,
                                 power_pct: 40.0,
                                 passes: 1,
@@ -1007,7 +1016,7 @@ impl App {
                     Err(e) => Err(e),
                 }
             }
-            _ => openlaser_import::import_svg(&data),
+            _ => beamistry_import::import_svg(&data),
         };
         match result {
             Ok(imported) => {
@@ -1183,7 +1192,7 @@ impl App {
         let Some(b) = self.placed_bounds() else {
             return;
         };
-        let tp = openlaser_plan::frame_box(b, self.pointer());
+        let tp = beamistry_plan::frame_box(b, self.pointer());
         self.run_frame(tp);
     }
 
@@ -1195,11 +1204,11 @@ impl App {
         let Some(tp) = self.placed_toolpath() else {
             return;
         };
-        let pts = openlaser_plan::outline_points(&tp);
+        let pts = beamistry_plan::outline_points(&tp);
         if pts.len() < 3 {
             return self.frame();
         }
-        let path = openlaser_plan::trace(&pts, self.pointer());
+        let path = beamistry_plan::trace(&pts, self.pointer());
         self.run_frame(path);
     }
 
@@ -1208,7 +1217,7 @@ impl App {
         let Some(m) = self.material_rect() else {
             return self.error(tr("Mark the material first."));
         };
-        let tp = openlaser_plan::frame_box(m, self.pointer());
+        let tp = beamistry_plan::frame_box(m, self.pointer());
         self.run_frame(tp);
     }
 
@@ -1217,7 +1226,7 @@ impl App {
             return self.error(tr("Connect to the machine first."));
         }
         let opts = self.gcode_options();
-        let g = openlaser_gcode::write(&tp, &opts);
+        let g = beamistry_gcode::write(&tp, &opts);
         self.machine.send(Command::RunLines(g));
         self.framed_rev = Some(self.rev);
         self.framed_offset = self.job_offset();
@@ -1254,7 +1263,7 @@ impl App {
                 Event::Macros(m) => self.printer_macros = m,
                 Event::HeadMode(m) => self.head_mode = m,
                 Event::Log(l) => {
-                    if let Some(z) = openlaser_drivers::moonraker::probe_z(&l) {
+                    if let Some(z) = beamistry_drivers::moonraker::probe_z(&l) {
                         self.probe_result(z);
                     }
                     self.log(l)
@@ -1386,7 +1395,7 @@ impl App {
         let Some(mut d) = self.material_draft.clone() else {
             return;
         };
-        d.id = openlaser_core::materials::new_id();
+        d.id = beamistry_core::materials::new_id();
         d.name = name;
         self.settings.materials.push(d.clone());
         // The original keeps its saved settings; the project uses the new one.
@@ -1426,7 +1435,7 @@ impl App {
                 None => return,
             },
             (None, Some(name)) => {
-                let mut o = openlaser_core::MaterialOp {
+                let mut o = beamistry_core::MaterialOp {
                     name,
                     ..Default::default()
                 };
@@ -1587,7 +1596,7 @@ impl App {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| tr("Untitled").into());
         let title = format!(
-            "{}{} — OpenLaser",
+            "{}{} — Beamistry",
             name,
             if self.is_dirty() { " •" } else { "" }
         );
@@ -1622,7 +1631,7 @@ impl App {
     /// New text at `at` (the left end of its baseline), selected for editing.
     pub fn add_text_at(&mut self, at: Point) {
         let family = self.fonts.default_family();
-        let t = openlaser_core::text::TextData {
+        let t = beamistry_core::text::TextData {
             family,
             transform: Affine::translate(at.to_vec2()).as_coeffs(),
             ..Default::default()
@@ -1641,7 +1650,7 @@ impl App {
 
     /// Applies an edited text to a shape, with one undo step per pause in
     /// typing.
-    pub fn edit_text(&mut self, id: ShapeId, t: openlaser_core::text::TextData) {
+    pub fn edit_text(&mut self, id: ShapeId, t: beamistry_core::text::TextData) {
         let now = Instant::now();
         let coalesce = self
             .last_text_edit
@@ -1656,6 +1665,22 @@ impl App {
     }
 
     /// The machine has a swappable head that shares pins with the print head.
+    /// How far the page has faded in, 0..1 (pages ease in when the step
+    /// changes). Always 1 in tests, so screenshots show whole pages.
+    pub fn page_fade(&mut self, ctx: &egui::Context) -> f32 {
+        if self.page_since.0 != self.phase {
+            self.page_since = (self.phase, Instant::now());
+        }
+        if cfg!(test) || !theme::animations_on() {
+            return 1.0;
+        }
+        let k = (self.page_since.1.elapsed().as_secs_f32() / 0.22).min(1.0);
+        if k < 1.0 {
+            ctx.request_repaint();
+        }
+        1.0 - (1.0 - k) * (1.0 - k)
+    }
+
     /// Writes the settings file now if anything changed.
     pub fn save_settings_now(&mut self) {
         if let Some(store) = &mut self.store {
@@ -1696,7 +1721,7 @@ impl App {
     }
 
     /// The printer is in laser mode: from its mode file, or (single-head
-    /// setups and tests) OpenLaser's macros being loaded.
+    /// setups and tests) Beamistry's macros being loaded.
     pub fn laser_config_loaded(&self) -> bool {
         match self.head_mode {
             Some(laser) => laser,
@@ -1721,7 +1746,7 @@ impl App {
     /// Switches a swappable head between printer and laser mode, in the
     /// background. Klipper restarts.
     pub fn switch_head(&mut self, laser: bool) {
-        let openlaser_core::Connection::Moonraker { url } =
+        let beamistry_core::Connection::Moonraker { url } =
             self.settings.profile().connection.clone()
         else {
             return;
@@ -1738,7 +1763,7 @@ impl App {
             .unwrap_or_default();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let r = openlaser_drivers::setup::Setup::new(&url)
+            let r = beamistry_drivers::setup::Setup::new(&url)
                 .and_then(|s| s.switch_mode(laser, &sections))
                 .map_err(|e| e.to_string());
             let _ = tx.send(r);
@@ -1754,7 +1779,7 @@ impl App {
     /// (Klipper: "Option 'z_offset' in section 'probe' must be specified",
     /// or "'maximum_mcu_duration' … must have maximum of 3.0").
     pub fn repair_head(&mut self) {
-        let openlaser_core::Connection::Moonraker { url } =
+        let beamistry_core::Connection::Moonraker { url } =
             self.settings.profile().connection.clone()
         else {
             return;
@@ -1763,14 +1788,14 @@ impl App {
     }
 
     /// Repairs the config files of the printer at `url` (see
-    /// [`openlaser_drivers::setup::Setup::repair`]).
+    /// [`beamistry_drivers::setup::Setup::repair`]).
     pub fn repair_at(&mut self, url: String) {
         if self.repair_task.is_some() || self.head_task.is_some() {
             return;
         }
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let r = openlaser_drivers::setup::Setup::new(&url)
+            let r = beamistry_drivers::setup::Setup::new(&url)
                 .and_then(|s| s.repair())
                 .map_err(|e| e.to_string());
             let _ = tx.send(r);
@@ -1852,12 +1877,24 @@ impl eframe::App for App {
 
         panels::menu_bar(self, ui);
         workflow::phase_bar(self, ui);
+        let fade = self.page_fade(&ctx);
+        // Pages without a canvas ease in: fade up and settle a few points.
+        let ease_in = |ui: &mut egui::Ui| {
+            ui.set_opacity(fade);
+            ui.add_space((1.0 - fade) * 10.0);
+        };
         match self.phase {
             Phase::Machine => {
-                egui::CentralPanel::no_frame().show(ui, |ui| pages::machine_page(self, ui));
+                egui::CentralPanel::no_frame().show(ui, |ui| {
+                    ease_in(ui);
+                    pages::machine_page(self, ui)
+                });
             }
             Phase::Material => {
-                egui::CentralPanel::no_frame().show(ui, |ui| pages::material_page(self, ui));
+                egui::CentralPanel::no_frame().show(ui, |ui| {
+                    ease_in(ui);
+                    pages::material_page(self, ui)
+                });
             }
             Phase::Design => {
                 panels::status_bar(self, ui);
@@ -1866,7 +1903,10 @@ impl eframe::App for App {
                 egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
             }
             Phase::Device => {
-                egui::CentralPanel::no_frame().show(ui, |ui| crate::device_page::show(self, ui));
+                egui::CentralPanel::no_frame().show(ui, |ui| {
+                    ease_in(ui);
+                    crate::device_page::show(self, ui)
+                });
             }
             Phase::Prepare | Phase::Run => {
                 self.preview = true;
@@ -1909,8 +1949,9 @@ impl eframe::App for App {
                 .extension()
                 .map(|e| e.to_string_lossy().to_lowercase())
                 .unwrap_or_default();
-            if ext == openlaser_core::project::EXTENSION
-                || ext == openlaser_core::project::OLD_EXTENSION
+            if ext == beamistry_core::project::EXTENSION
+                || ext == beamistry_core::project::LEGACY_EXTENSION
+                || ext == beamistry_core::project::OLD_EXTENSION
             {
                 self.open_project_path(&path);
                 continue;
