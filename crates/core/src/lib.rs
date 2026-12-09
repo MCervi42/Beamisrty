@@ -25,7 +25,8 @@ pub mod text;
 pub use devices::{Device, DeviceControl, DeviceKind, MacroTrigger, UserMacro, ZAxis};
 pub use image::{DitherKind, ImageData, ImageMode, ImageSettings};
 pub use machine::{
-    Connection, Firmware, KlipperSetup, LaserOutput, LaserZHoming, MachineProfile, ZHomingKind,
+    direction_factor, Connection, DirectionPower, Firmware, KlipperSetup, LaserOutput,
+    LaserZHoming, MachineProfile, ZHomingKind,
 };
 pub use materials::{MaterialChoice, MaterialOp, Operation};
 

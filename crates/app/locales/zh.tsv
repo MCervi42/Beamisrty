@@ -1638,3 +1638,29 @@ Also runs: {} of your macros set to run at job start or end (Macros).	另外还�
 Stays on at a tiny power while you jog: for finding points	在你移动时以极低功率保持开启：用于寻找点位
 Turns off after	自动关闭时间
 Pointer on at {}	以 {} 打开指示光
+Power by direction…	按方向调整功率…
+deeper	更深
+shallower	更浅
+Power by direction	按方向调整功率
+Most diode lasers make a rectangular spot, not a round one. Lines along its long side get more energy per point and cut deeper; lines across it cut less. Beamistry can even this out: it lowers the power on the stronger direction, and smoothly in between for curves and diagonals.	大多数二极管激光器的光斑是矩形而不是圆形。沿长边方向的线每点获得更多能量，切得更深；沿短边方向则较浅。Beamistry 可以平衡这一点：降低较强方向的功率，曲线和斜线则在两者之间平滑过渡。
+1  Run the test	1  运行测试
+A square at each power, on a scrap of the material you care about. The top and bottom of each square are lines along X, the sides lines along Y.	每个功率一个方块，在你关心的材料边角料上测试。方块的上下边是沿 X 的线，左右边是沿 Y 的线。
+Power from	功率从
+Powers: {}	功率：{}
+Add the test to the design	将测试添加到设计
+Power by direction is off while you test; saving the result turns it back on.	测试期间按方向调整功率已关闭；保存结果后会重新开启。
+2  Enter what you see	2  输入观察结果
+For each direction, the lowest power that cut through (or, for marking, the square whose lines look right).	每个方向能切透的最低功率（或者对于标记，线条看起来合适的那个方块）。
+Along X (top and bottom)	沿 X（上下边）
+Along Y (sides)	沿 Y（左右边）
+Lines along X will get {} of the power, lines along Y all of it.	沿 X 的线将获得 {} 的功率，沿 Y 的线获得全部功率。
+Lines along Y will get {} of the power, lines along X all of it.	沿 Y 的线将获得 {} 的功率，沿 X 的线获得全部功率。
+Both directions are the same: nothing to correct.	两个方向相同：无需校正。
+Set each material's power for the weaker direction (the higher number): the stronger one is turned down for you.	按较弱方向（较大的数值）设置每种材料的功率：较强方向会自动调低。
+Save and turn on	保存并开启
+Power by direction saved for this machine.	已为此机器保存按方向调整的功率。
+For lasers that cut deeper along one axis than the other (a rectangular spot): the stronger direction gets less power, curves and diagonals in between.	适用于沿某一轴切得更深的激光器（矩形光斑）：较强方向获得较少功率，曲线和斜线介于两者之间。
+Along X	沿 X
+Along Y	沿 Y
+X gets {}, Y gets {} of each layer's power.	X 获得每个图层功率的 {}，Y 获得 {}。
+Measure it with the direction test…	用方向测试来测量…

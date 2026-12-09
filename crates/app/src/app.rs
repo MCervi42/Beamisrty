@@ -291,6 +291,8 @@ pub struct App {
     pub tools: Option<crate::tools::ToolDialog>,
     /// The low-power pointer: when it turns itself off, and its power.
     pub pointer: Option<(Instant, f64)>,
+    /// The power-by-direction window, when open.
+    pub beam_dir: Option<crate::beam_dir::BeamDir>,
     /// The bed corner guide, when open.
     pub bed_cal: Option<crate::bed_cal::BedCal>,
     /// The laser test window, when open.
@@ -480,6 +482,7 @@ impl App {
             tools: None,
             laser_test: None,
             bed_cal: None,
+            beam_dir: None,
             pointer: None,
             printer_macros: Vec::new(),
             head_mode: None,
@@ -1987,6 +1990,7 @@ impl eframe::App for App {
         crate::tools::window(self, &ctx);
         crate::laser_test::window(self, &ctx);
         crate::bed_cal::window(self, &ctx);
+        crate::beam_dir::window(self, &ctx);
         self.check_pointer(&ctx);
         crate::controls::head_confirm_dialog(self, &ctx);
         crate::materials_ui::editor_window(self, &ctx);

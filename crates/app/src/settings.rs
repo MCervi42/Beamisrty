@@ -1020,6 +1020,39 @@ fn machine(app: &mut App, ui: &mut Ui) {
     if calibrate_probe {
         app.probe_calibrate();
     }
+    direction_power(app, ui);
+}
+
+/// Power by direction: on or off, the numbers, and the test.
+fn direction_power(app: &mut App, ui: &mut Ui) {
+    ui.add_space(10.0);
+    theme::section_label(ui, t("Power by direction"));
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_top(|ui| {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(80.0, 66.0), egui::Sense::hover());
+            let p = ui.painter_at(r);
+            p.rect_filled(r, 6.0, theme::bg().gamma_multiply(0.6));
+            crate::beam_dir::picture(&p, r);
+            ui.vertical(|ui| {
+                ui.add(egui::Label::new(RichText::new(t("For lasers that cut deeper along one axis than the other (a rectangular spot): the stronger direction gets less power, curves and diagonals in between.")).size(12.0).color(theme::muted())).wrap());
+                let d = &mut app.settings.profile_mut().direction_power;
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(&mut d.enabled, t("On"));
+                    ui.label(t("Along X"));
+                    ui.add(DragValue::new(&mut d.x_pct).range(0.1..=100.0).speed(0.1).max_decimals(1).suffix(" %"));
+                    ui.label(t("Along Y"));
+                    ui.add(DragValue::new(&mut d.y_pct).range(0.1..=100.0).speed(0.1).max_decimals(1).suffix(" %"));
+                });
+                if let Some([fx, fy]) = d.factors() {
+                    ui.label(RichText::new(crate::i18n::tf("X gets {}, Y gets {} of each layer's power.", &[&format!("{:.0} %", fx * 100.0), &format!("{:.0} %", fy * 100.0)])).size(12.0));
+                }
+            });
+        });
+        if ui.button(t("Measure it with the direction test…")).clicked() {
+            crate::beam_dir::open(app);
+        }
+    });
 }
 
 fn devices(app: &mut App, ui: &mut Ui) {
