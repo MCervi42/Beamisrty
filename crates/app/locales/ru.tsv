@@ -1780,3 +1780,11 @@ How far the laser's spot is from the nozzle, so jobs land where you place them.	
 If lines along X and Y cut differently (most diode lasers), evens them out.	Если линии по X и по Y режутся по-разному (у большинства диодных лазеров), выравнивает их.
 Speed and power for each material you use: one grid per material.	Скорость и мощность для каждого материала: одна сетка на материал.
 Wiring	Подключение
+Homing is needed first: everything is measured from it.	Сначала нужна парковка: всё измеряется от неё.
+Saved. Klipper restarted with the laser's coordinates: home the machine once more to finish.	Сохранено. Klipper перезапущен с координатами лазера: сделайте парковку ещё раз, чтобы закончить.
+Homed in the new coordinates.	Парковка в новых координатах выполнена.
+Pointer off	Выключить указку
+Wear laser glasses. The laser at a tiny power so you see where the head is; it stays on while you move and turns itself off 5 minutes after the last move.	Наденьте защитные очки. Лазер на крошечной мощности, чтобы видеть, где голова; горит, пока вы двигаете, и сам гаснет через 5 минут после последнего движения.
+Laser on at pointer power: wear laser glasses.	Лазер включён на мощности указки: наденьте защитные очки.
+Bed and axes…	Стол и оси…
+Step by step: find the bed's corners (and the axes' real travel) with the laser's dot	Пошагово: найти углы стола (и реальный ход осей) точкой лазера

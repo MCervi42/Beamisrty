@@ -73,17 +73,33 @@ pub const MAX_DOT_MS: f64 = 3000.0;
 /// things.
 pub const MAX_POINTER_POWER: f64 = 5.0;
 
+/// An S value with up to two decimals: low powers like 0.2 % of S255 must
+/// not round to the same whole number (Klipper and GRBL take decimals).
+pub fn s_value(power_pct: f64, s_max: f64) -> String {
+    let s = format!("{:.2}", power_pct / 100.0 * s_max);
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s.is_empty() || s == "-0" {
+        "0".into()
+    } else {
+        s.to_string()
+    }
+}
+
+/// A power for labels: "0.2 %", "5 %".
+pub fn pct_label(p: f64) -> String {
+    let s = format!("{p:.1}");
+    format!("{} %", s.trim_end_matches('0').trim_end_matches('.'))
+}
+
 /// The pointer's G-code: laser on at a low power (stays on).
 pub fn pointer_on_gcode(power: f64, firmware: Firmware, s_max: f64) -> String {
-    let s = (power.clamp(0.1, MAX_POINTER_POWER) / 100.0 * s_max)
-        .max(1.0)
-        .round();
+    let s = s_value(power.clamp(0.1, MAX_POINTER_POWER), s_max);
     if firmware == Firmware::Klipper {
-        format!("OPENLASER_POWER STATE=1\nM3 S{s:.0}")
+        format!("OPENLASER_POWER STATE=1\nM3 S{s}")
     } else {
         // GRBL: G1 mode; in laser mode ($32=1) some boards still only light
         // it while moving.
-        format!("G1 F1000\nM3 S{s:.0}")
+        format!("G1 F1000\nM3 S{s}")
     }
 }
 
@@ -110,7 +126,7 @@ pub fn gcode(
     air_on: &[String],
     air_off: &[String],
 ) -> String {
-    let s = (t.power.clamp(0.0, 100.0) / 100.0 * s_max).round();
+    let s = s_value(t.power.clamp(0.0, 100.0), s_max);
     let mut g = Vec::<String>::new();
     let klipper = firmware == Firmware::Klipper;
     if klipper {
@@ -123,12 +139,12 @@ pub fn gcode(
         Kind::Dot => {
             let ms = t.dot_ms.clamp(10.0, MAX_DOT_MS);
             if klipper {
-                g.push(format!("M3 S{s:.0}"));
+                g.push(format!("M3 S{s}"));
                 g.push(format!("G4 P{ms:.0}"));
             } else {
                 // GRBL: G1 mode so laser mode keeps the beam on; G4 in seconds.
                 g.push("G1 F1000".into());
-                g.push(format!("M3 S{s:.0}"));
+                g.push(format!("M3 S{s}"));
                 g.push(format!("G4 P{:.3}", ms / 1000.0));
             }
             g.push("M5".into());
@@ -145,7 +161,7 @@ pub fn gcode(
                 Dir::MinusY => (0.0, -d),
             };
             g.push("G91".into());
-            g.push(format!("M3 S{s:.0}"));
+            g.push(format!("M3 S{s}"));
             g.push(format!(
                 "G1 X{dx:.3} Y{dy:.3} F{:.0}",
                 t.line_speed.max(10.0)
@@ -309,7 +325,7 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
                 };
                 for &p in presets {
                     if ui
-                        .selectable_label((t.power - p).abs() < 0.01, format!("{p:.0} %"))
+                        .selectable_label((t.power - p).abs() < 0.01, pct_label(p))
                         .clicked()
                     {
                         t.power = p;
@@ -321,10 +337,7 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
             ui.label(
                 RichText::new(tf(
                     "S{} of {}",
-                    &[
-                        &format!("{:.0}", t.power / 100.0 * prof.s_max),
-                        &format!("{:.0}", prof.s_max),
-                    ],
+                    &[&s_value(t.power, prof.s_max), &format!("{:.0}", prof.s_max)],
                 ))
                 .size(12.0)
                 .color(theme::muted()),
@@ -495,5 +508,25 @@ mod tests {
             ..Default::default()
         };
         assert!(gcode(&t, Firmware::Grbl, 1000.0, &[], &[]).contains("G4 P3.000"));
+    }
+}
+
+#[cfg(test)]
+mod low_power_tests {
+    use super::*;
+
+    #[test]
+    fn low_powers_stay_apart() {
+        assert_eq!(pct_label(0.2), "0.2 %");
+        assert_eq!(pct_label(0.5), "0.5 %");
+        assert_eq!(pct_label(5.0), "5 %");
+        assert_eq!(s_value(0.2, 255.0), "0.51");
+        assert_eq!(s_value(0.5, 255.0), "1.28");
+        assert_eq!(s_value(100.0, 255.0), "255");
+        assert!(pointer_on_gcode(0.2, Firmware::Klipper, 255.0).ends_with("M3 S0.51"));
+        assert_ne!(
+            pointer_on_gcode(0.2, Firmware::Klipper, 255.0),
+            pointer_on_gcode(0.5, Firmware::Klipper, 255.0)
+        );
     }
 }

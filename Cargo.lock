@@ -496,7 +496,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "beamistry"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "beamistry-core",
  "beamistry-drivers",
@@ -521,7 +521,7 @@ dependencies = [
 
 [[package]]
 name = "beamistry-cli"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "anyhow",
  "beamistry-core",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "beamistry-core"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "i_overlay",
  "kurbo",
@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "beamistry-drivers"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "beamistry-core",
  "beamistry-klipper",
@@ -561,7 +561,7 @@ dependencies = [
 
 [[package]]
 name = "beamistry-gcode"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "beamistry-core",
  "beamistry-plan",
@@ -570,7 +570,7 @@ dependencies = [
 
 [[package]]
 name = "beamistry-import"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "beamistry-core",
  "image",
@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "beamistry-klipper"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "beamistry-core",
  "serde",
@@ -590,7 +590,7 @@ dependencies = [
 
 [[package]]
 name = "beamistry-pcb"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "kurbo",
  "thiserror 2.0.21",
@@ -598,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "beamistry-plan"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "beamistry-core",
  "kurbo",

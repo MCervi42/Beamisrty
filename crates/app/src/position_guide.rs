@@ -519,6 +519,7 @@ fn step_place(
         &[&mm(at.width()), &mm(at.height())],
     ));
     big(ui, format!("X {} · Y {}", mm(at.x0), mm(at.y0)));
+    crate::controls::pointer_row(app, ui);
     if ui
         .add_enabled(
             connected,
@@ -549,6 +550,8 @@ fn step_corners(app: &mut App, ui: &mut Ui, g: &mut Guide, at: Rect, connected: 
     ui.label(tr(
         "Send the laser to each corner and check it sits just inside the piece.",
     ));
+    ui.add_space(4.0);
+    crate::controls::pointer_row(app, ui);
     ui.add_space(4.0);
     egui::Grid::new("guide-corners")
         .num_columns(3)

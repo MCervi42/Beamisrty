@@ -1757,6 +1757,25 @@ fn rollback_button(w: &mut Wizard, ui: &mut Ui) {
 }
 
 fn done_step(app: &mut App, ui: &mut Ui) {
+    // The machine is saved as soon as it's ready, and from then on this page
+    // follows the saved copy: the calibrations change it (bed, offsets...),
+    // and the list shows what's done.
+    let saved_at = app.wizard.as_ref().and_then(|w| w.index);
+    match saved_at {
+        Some(i) if i < app.settings.profiles.len() => {
+            let p = app.settings.profiles[i].clone();
+            if let Some(w) = app.wizard.as_mut() {
+                w.draft = p;
+            }
+        }
+        _ => {
+            save(app);
+            let i = app.settings.active_profile;
+            if let Some(w) = app.wizard.as_mut() {
+                w.index = Some(i);
+            }
+        }
+    }
     let Some(w) = app.wizard.as_ref() else { return };
     ui.label(
         RichText::new(tf("{} is ready.", &[&w.draft.name]))
@@ -1805,7 +1824,16 @@ fn done_step(app: &mut App, ui: &mut Ui) {
             .clicked();
     });
     if let Some(c) = start {
-        finish(app);
+        // The setup stays open on this page: do the next one when this
+        // one is done.
+        app.settings.active_profile = app
+            .wizard
+            .as_ref()
+            .and_then(|w| w.index)
+            .unwrap_or(app.settings.active_profile);
+        if !app.is_connected() {
+            app.connect();
+        }
         c.open(app);
     } else if go_on {
         finish(app);

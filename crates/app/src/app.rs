@@ -326,6 +326,8 @@ pub struct App {
     pub history_open: Option<crate::history::JobRecord>,
     /// Macros reported by the printer (Klipper).
     pub printer_macros: Vec<String>,
+    /// Beamistry's own macros on the printer (None: not known yet).
+    pub laser_macros: Option<Vec<String>>,
     /// A swappable head's mode as the printer's files say (see
     /// [`Event::HeadMode`]); `None` when unknown or not set up for one.
     pub head_mode: Option<bool>,
@@ -492,6 +494,7 @@ impl App {
             pointer: None,
             free_pos: None,
             printer_macros: Vec::new(),
+            laser_macros: None,
             head_mode: None,
             machine_delete: None,
             page_since: (Phase::Machine, Instant::now()),
@@ -716,8 +719,16 @@ impl App {
         let prof = self.settings.profile();
         let f = prof.travel_speed_mm_min;
         let [ox, oy] = prof.laser_offset_mm;
+        // GRBL turns the beam off on G0 in laser mode: with the pointer on,
+        // move with G1 so it stays visible.
+        let g = if self.pointer.is_some() && prof.firmware == beamistry_core::Firmware::Grbl {
+            "G1"
+        } else {
+            "G0"
+        };
+        self.keep_pointer();
         self.machine.send(Command::RunLines(format!(
-            "G90\nG0 X{:.3} Y{:.3} F{:.0}",
+            "G90\n{g} X{:.3} Y{:.3} F{:.0}",
             p.x - ox,
             p.y - oy,
             f
@@ -1177,6 +1188,8 @@ impl App {
     }
 
     pub fn start_job(&mut self) {
+        // The job sets the laser itself and turns it off at the end.
+        self.pointer = None;
         let gcode = self.gcode();
         self.machine.send(Command::RunJob {
             name: self.job_name(),
@@ -1249,7 +1262,16 @@ impl App {
             return self.error(tr("Connect to the machine first."));
         }
         let opts = self.gcode_options();
-        let g = beamistry_gcode::write(&tp, &opts);
+        let mut g = beamistry_gcode::write(&tp, &opts);
+        // Framing ends with the laser off: light the pointer again after it.
+        if let Some((_, power)) = self.pointer {
+            let p = self.settings.profile();
+            g.push('\n');
+            g.push_str(&crate::laser_test::pointer_on_gcode(
+                power, p.firmware, p.s_max,
+            ));
+            self.keep_pointer();
+        }
         self.machine.send(Command::RunLines(g));
         self.framed_rev = Some(self.rev);
         self.framed_offset = self.job_offset();
@@ -1288,6 +1310,7 @@ impl App {
                 }
                 Event::Status(s) => self.status = s,
                 Event::Macros(m) => self.printer_macros = m,
+                Event::LaserMacros(m) => self.laser_macros = Some(m),
                 Event::HeadMode(m) => self.head_mode = m,
                 Event::AxisLimits(l) => self.take_axis_limits(l),
                 Event::Log(l) => {
