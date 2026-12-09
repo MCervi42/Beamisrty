@@ -7,8 +7,8 @@ fn main() {
     {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/icon.ico");
-        res.set("ProductName", "OpenLaser");
-        res.set("FileDescription", "OpenLaser laser software");
+        res.set("ProductName", "Beamistry");
+        res.set("FileDescription", "Beamistry laser software");
         if let Err(e) = res.compile() {
             // A missing resource compiler only costs the icon, not the build.
             println!("cargo:warning=could not embed the Windows icon: {e}");

@@ -4,16 +4,16 @@
 
 use std::path::PathBuf;
 
+use beamistry_core::Document;
 use egui::RichText;
-use openlaser_core::Document;
 
 use crate::app::App;
 use crate::i18n::{tf, tr};
 use crate::theme;
 
-/// Where templates are kept: OpenLaser's data folder.
+/// Where templates are kept: Beamistry's data folder.
 pub fn dir() -> Option<PathBuf> {
-    let d = eframe::storage_dir("OpenLaser")?.join("templates");
+    let d = eframe::storage_dir("Beamistry")?.join("templates");
     std::fs::create_dir_all(&d).ok()?;
     Some(d)
 }
@@ -27,7 +27,7 @@ pub fn list() -> Vec<String> {
         .flatten()
         .filter_map(|e| {
             let p = e.path();
-            if p.extension()? != openlaser_core::PROJECT_EXTENSION {
+            if p.extension()? != beamistry_core::PROJECT_EXTENSION {
                 return None;
             }
             Some(p.file_stem()?.to_string_lossy().into_owned())
@@ -59,7 +59,7 @@ pub fn save(app: &mut App, name: &str) {
     let Some(d) = dir() else {
         return app.error(tr("Couldn't find a folder for templates."));
     };
-    let path = d.join(format!("{name}.{}", openlaser_core::PROJECT_EXTENSION));
+    let path = d.join(format!("{name}.{}", beamistry_core::PROJECT_EXTENSION));
     match app
         .doc
         .to_json()
@@ -74,7 +74,7 @@ pub fn save(app: &mut App, name: &str) {
 /// Starts a new, unsaved project from a template.
 pub fn open(app: &mut App, name: &str) {
     let Some(d) = dir() else { return };
-    let path = d.join(format!("{name}.{}", openlaser_core::PROJECT_EXTENSION));
+    let path = d.join(format!("{name}.{}", beamistry_core::PROJECT_EXTENSION));
     match std::fs::read_to_string(&path)
         .map_err(|e| e.to_string())
         .and_then(|t| Document::from_json(&t).map_err(|e| e.to_string()))
@@ -94,7 +94,7 @@ pub fn open(app: &mut App, name: &str) {
 pub fn delete(app: &mut App, name: &str) {
     if let Some(d) = dir() {
         let _ =
-            std::fs::remove_file(d.join(format!("{name}.{}", openlaser_core::PROJECT_EXTENSION)));
+            std::fs::remove_file(d.join(format!("{name}.{}", beamistry_core::PROJECT_EXTENSION)));
         app.info(tf("Template \"{}\" deleted.", &[&name]));
     }
 }
@@ -143,10 +143,10 @@ pub fn export(app: &mut App, dxf: bool) {
         return;
     };
     let (text, skipped) = if dxf {
-        openlaser_core::export::to_dxf(&app.doc)
+        beamistry_core::export::to_dxf(&app.doc)
     } else {
         let p = app.settings.profile();
-        openlaser_core::export::to_svg(&app.doc, Some((p.bed_width_mm, p.bed_height_mm)))
+        beamistry_core::export::to_svg(&app.doc, Some((p.bed_width_mm, p.bed_height_mm)))
     };
     match std::fs::write(&path, text) {
         Ok(()) if skipped.images > 0 => app.info(tf(

@@ -1,6 +1,6 @@
 [package]
-name = "openlaser-drivers"
-description = "Machine connections for OpenLaser: GRBL over USB serial, Klipper over Moonraker"
+name = "beamistry-drivers"
+description = "Machine connections for Beamistry: GRBL over USB serial, Klipper over Moonraker"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,9 +8,9 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-openlaser-core.workspace = true
+beamistry-core.workspace = true
 serialport.workspace = true
 ureq.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-openlaser-klipper.workspace = true
+beamistry-klipper.workspace = true

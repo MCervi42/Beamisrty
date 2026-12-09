@@ -1,4 +1,4 @@
-# OpenLaser: notes for AI assistants
+# Beamistry: notes for AI assistants
 
 Free, open-source laser software (GPL-3.0-or-later). Rust workspace, egui + wgpu UI.
 
@@ -16,7 +16,7 @@ Free, open-source laser software (GPL-3.0-or-later). Rust workspace, egui + wgpu
 ## Commands
 
 ```sh
-cargo run -p openlaser            # app
+cargo run -p beamistry            # app
 cargo test --workspace            # tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
@@ -29,6 +29,6 @@ Klipper setup assistant in place. Also built: devices, Z/focus,
 macros, Device page, appearance, PCB mode. Next: test on real printers, material
 and PCB test grids, DXF and bitmap import, text, Klipper raster speed test.
 
-UI tests (need a GPU or software Vulkan): `cargo test -p openlaser -- --ignored`.
+UI tests (need a GPU or software Vulkan): `cargo test -p beamistry -- --ignored`.
 They render every step to `target/screenshots/` and fail on missing glyphs or
 unlabelled inputs. The bundled font has no arrows: use › and ‹.

@@ -53,7 +53,7 @@ pub struct MachineProfile {
     /// Answers from the Klipper setup assistant, kept so the config can be
     /// regenerated after an update.
     pub klipper: Option<KlipperSetup>,
-    /// The Z axis, if the machine has one OpenLaser may move.
+    /// The Z axis, if the machine has one Beamistry may move.
     pub z: ZAxis,
     /// Fans, lights and other outputs the user wants buttons for.
     pub devices: Vec<Device>,
@@ -181,7 +181,7 @@ pub struct KlipperSetup {
     /// ready before the first move.
     pub power_delay_s: f64,
     /// The laser head replaces the print head and reuses its pins (Hermit
-    /// Crab and similar manual swaps). OpenLaser then switches the printer
+    /// Crab and similar manual swaps). Beamistry then switches the printer
     /// between a printer mode and a laser mode.
     pub shared_pins: bool,
     /// Print-head sections turned off in laser mode (worked out by the setup

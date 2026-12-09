@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! `openlaser-cli`: the OpenLaser command line.
+//! `beamistry-cli`: the Beamistry command line.
 
 use anyhow::{bail, Context, Result};
+use beamistry_core::{CutSettings, Document};
+use beamistry_gcode::{Dialect, GcodeOptions};
+use beamistry_plan::PlanOptions;
 use clap::{Parser, Subcommand, ValueEnum};
-use openlaser_core::{CutSettings, Document};
-use openlaser_gcode::{Dialect, GcodeOptions};
-use openlaser_plan::PlanOptions;
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "openlaser-cli", version, about = "OpenLaser command line")]
+#[command(name = "beamistry-cli", version, about = "Beamistry command line")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -139,7 +139,7 @@ fn load(path: &PathBuf) -> Result<Document> {
         "svg" => {
             let data =
                 std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-            Ok(openlaser_import::import_svg(&data)?)
+            Ok(beamistry_import::import_svg(&data)?)
         }
         "olp" => {
             let text = std::fs::read_to_string(path)?;
@@ -148,19 +148,19 @@ fn load(path: &PathBuf) -> Result<Document> {
         "dxf" => {
             let text =
                 std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-            Ok(openlaser_import::import_dxf(&String::from_utf8_lossy(
+            Ok(beamistry_import::import_dxf(&String::from_utf8_lossy(
                 &text,
             ))?)
         }
         "png" | "jpg" | "jpeg" | "bmp" | "gif" => {
             let data =
                 std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-            let (img, w, h) = openlaser_import::import_image(&data)?;
+            let (img, w, h) = beamistry_import::import_image(&data)?;
             let mut doc = Document::new();
-            let layer = doc.add_layer(openlaser_core::Layer {
+            let layer = doc.add_layer(beamistry_core::Layer {
                 name: "Image".into(),
                 color: [90, 90, 90],
-                mode: openlaser_core::LayerMode::Fill,
+                mode: beamistry_core::LayerMode::Fill,
                 settings: CutSettings {
                     speed_mm_min: 3000.0,
                     power_pct: 40.0,
@@ -220,7 +220,7 @@ fn main() -> Result<()> {
                     layer.name, n, s.speed_mm_min, s.power_pct, s.passes
                 );
             }
-            let st = openlaser_plan::stats(&openlaser_plan::plan(&doc, &plan_opts), &plan_opts);
+            let st = beamistry_plan::stats(&beamistry_plan::plan(&doc, &plan_opts), &plan_opts);
             println!(
                 "Cut {:.0} mm, travel {:.0} mm, about {:.0} s (no acceleration modelled)",
                 st.cut_mm, st.travel_mm, st.est_seconds
@@ -265,7 +265,7 @@ fn main() -> Result<()> {
                 }
                 .sanitized();
             }
-            let tp = openlaser_plan::plan(&doc, &plan_opts);
+            let tp = beamistry_plan::plan(&doc, &plan_opts);
             let gopts = GcodeOptions {
                 dialect: dialect(firmware),
                 s_max,
@@ -273,8 +273,8 @@ fn main() -> Result<()> {
                 thickness_mm,
                 ..Default::default()
             };
-            std::fs::write(&output, openlaser_gcode::write(&tp, &gopts))?;
-            let st = openlaser_plan::stats(&tp, &plan_opts);
+            std::fs::write(&output, beamistry_gcode::write(&tp, &gopts))?;
+            let st = beamistry_plan::stats(&tp, &plan_opts);
             println!(
                 "Wrote {} ({} moves, about {:.0} s)",
                 output.display(),
@@ -307,7 +307,7 @@ fn main() -> Result<()> {
             };
             std::fs::write(
                 &output,
-                openlaser_gcode::raster_speed_test(&opts, &speeds, dot_mm, power),
+                beamistry_gcode::raster_speed_test(&opts, &speeds, dot_mm, power),
             )?;
             println!("Wrote {}", output.display());
         }
@@ -331,7 +331,7 @@ fn main() -> Result<()> {
             };
             std::fs::write(
                 &output,
-                openlaser_gcode::focus_test(&opts, focus_z, &offsets, power, speed),
+                beamistry_gcode::focus_test(&opts, focus_z, &offsets, power, speed),
             )?;
             println!("Wrote {} ({} lines)", output.display(), offsets.len());
         }
@@ -343,19 +343,19 @@ fn main() -> Result<()> {
             power_max,
             outline,
         } => {
-            let p = openlaser_core::testgen::GridParams {
+            let p = beamistry_core::testgen::GridParams {
                 speed_min,
                 speed_max,
                 power_min,
                 power_max,
                 mode: if outline {
-                    openlaser_core::LayerMode::Line
+                    beamistry_core::LayerMode::Line
                 } else {
-                    openlaser_core::LayerMode::Fill
+                    beamistry_core::LayerMode::Fill
                 },
                 ..Default::default()
             };
-            let doc = openlaser_core::testgen::material_grid(&p);
+            let doc = beamistry_core::testgen::material_grid(&p);
             std::fs::write(&output, doc.to_json()?)?;
             println!(
                 "Saved {} ({} layers)",

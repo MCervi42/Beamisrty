@@ -8,11 +8,11 @@
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 
+use beamistry_core::{Connection, Firmware, KlipperSetup, MachineProfile};
+use beamistry_drivers::discover::Found;
+use beamistry_drivers::setup::{Installed, KlipperState, PrinterConfig, Setup};
+use beamistry_klipper::{self as kl, Level, PauseHooks, PrinterFacts};
 use egui::{vec2, Color32, DragValue, RichText, Ui};
-use openlaser_core::{Connection, Firmware, KlipperSetup, MachineProfile};
-use openlaser_drivers::discover::Found;
-use openlaser_drivers::setup::{Installed, KlipperState, PrinterConfig, Setup};
-use openlaser_klipper::{self as kl, Level, PauseHooks, PrinterFacts};
 
 use crate::app::{App, Phase};
 use crate::i18n::{tf, tr};
@@ -324,7 +324,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     theme::muted()
                 };
                 ui.label(
-                    RichText::new(format!("{}. {}", i + 1, s.label()))
+                    RichText::new(format!("{}. {}", i + 1, tr(s.label())))
                         .color(color)
                         .size(12.0),
                 );
@@ -378,7 +378,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     app.repair_at(url.clone());
                 }
                 ui.label(
-                    RichText::new(tr("Try this first if OpenLaser set the printer up: it fixes what older versions got wrong and keeps everything else."))
+                    RichText::new(tr("Try this first if Beamistry set the printer up: it fixes what older versions got wrong and keeps everything else."))
                         .color(theme::muted())
                         .size(12.0),
                 );
@@ -404,7 +404,7 @@ fn field(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> egui::Response) 
 }
 
 /// What "Repair config files" fixes (also its tooltip on the Device page).
-pub const REPAIR_HELP: &str = "Fixes config files written by older OpenLaser versions, which can stop Klipper with \
+pub const REPAIR_HELP: &str = "Fixes config files written by older Beamistry versions, which can stop Klipper with \
      \"Option 'z_offset' in section 'probe' must be specified\" (laser mode hid the SAVE_CONFIG block) or \
      \"Option 'maximum_mcu_duration' … must have maximum of 3.0\". Keeps the mode and everything else, \
      backs the files up first and restarts Klipper.";
@@ -482,7 +482,7 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
                             ui.label(
                                 RichText::new(tr(
                                     "No printers found. Check the printer is on and on the same network, \
-                                     or type its address. On a Mac, allow OpenLaser in System Settings › \
+                                     or type its address. On a Mac, allow Beamistry in System Settings › \
                                      Privacy & Security › Local Network.",
                                 ))
                                 .color(theme::warn())
@@ -523,7 +523,7 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
         w.searched = true;
         w.found = None;
         w.spawn(tr(SEARCH_LABEL), || {
-            TaskResult::Found(openlaser_drivers::discover::scan(Duration::from_secs(4)))
+            TaskResult::Found(beamistry_drivers::discover::scan(Duration::from_secs(4)))
         });
     }
     if let Some(f) = picked {
@@ -549,7 +549,7 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
         Firmware::Klipper => {
             ui.label(
                 RichText::new(
-                    tr("OpenLaser reads the printer's configuration to find free pins, tools, and how \
+                    tr("Beamistry reads the printer's configuration to find free pins, tools, and how \
                      pause and cancel work. Nothing is changed until you approve it."),
                 )
                 .color(theme::muted()),
@@ -585,12 +585,12 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
                     ui.set_width(ui.available_width());
                     ui.label(RichText::new(tr("This printer is in laser mode")).strong().color(theme::warn()));
                     ui.label(tr(
-                        "An earlier OpenLaser setup switched it to laser mode, so the print head's \
+                        "An earlier Beamistry setup switched it to laser mode, so the print head's \
                          sections are turned off and the assistant can't see the whole printer.",
                     ));
                     ui.label(
                         RichText::new(tr(
-                            "If that setup works, add it as it is. To change the setup, OpenLaser turns \
+                            "If that setup works, add it as it is. To change the setup, Beamistry turns \
                              the print head's sections back on (printer mode), reads the printer, and you \
                              finish the steps as usual; at the end, pick the head that's fitted and, with \
                              the laser head on, it goes straight back to laser mode. In between, Klipper may \
@@ -603,7 +603,7 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
                         adopt = ui
                             .add_enabled(w.task.is_none(), theme::primary_button(tr("Add it as it is")))
                             .on_hover_text(tr(
-                                "Keeps laser mode and the installed setup: OpenLaser reads its answers \
+                                "Keeps laser mode and the installed setup: Beamistry reads its answers \
                                  from openlaser.cfg. For an install that worked but was never added here.",
                             ))
                             .clicked();
@@ -639,7 +639,7 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
                                         // mode turned off: no section list needed.
                                         let ms = s.switch_mode(false, &[])?;
                                         if ms.rolled_back {
-                                            return Err(openlaser_drivers::DriverError::Other(
+                                            return Err(beamistry_drivers::DriverError::Other(
                                                 ms.note.unwrap_or_default(),
                                             ));
                                         }
@@ -664,7 +664,7 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
         app.wizard = None;
     }
     if refresh {
-        app.serial_ports = openlaser_drivers::list_serial_ports();
+        app.serial_ports = beamistry_drivers::list_serial_ports();
     }
 }
 
@@ -705,7 +705,7 @@ fn machine_step(app: &mut App, ui: &mut Ui) {
         });
     ui.checkbox(
         &mut w.draft.z.present,
-        tr("Has a motorised Z axis (OpenLaser moves it to focus)"),
+        tr("Has a motorised Z axis (Beamistry moves it to focus)"),
     );
     if w.draft.z.present {
         ui.horizontal_wrapped(|ui| {
@@ -719,7 +719,7 @@ fn machine_step(app: &mut App, ui: &mut Ui) {
             .labelled_by(l.id);
         });
     }
-    let air = openlaser_core::DeviceControl::GrblCoolant { mist: false };
+    let air = beamistry_core::DeviceControl::GrblCoolant { mist: false };
     let mut has_air = w.draft.devices.iter().any(|d| d.control == air);
     if ui
         .checkbox(
@@ -729,9 +729,9 @@ fn machine_step(app: &mut App, ui: &mut Ui) {
         .changed()
     {
         if has_air {
-            w.draft.devices.push(openlaser_core::Device {
+            w.draft.devices.push(beamistry_core::Device {
                 name: "Air assist".into(),
-                kind: openlaser_core::DeviceKind::AirAssist,
+                kind: beamistry_core::DeviceKind::AirAssist,
                 control: air,
                 during_job: true,
                 job_level: 1.0,
@@ -764,7 +764,7 @@ fn analyse_step(app: &mut App, ui: &mut Ui) {
         w.step = Step::Connection;
         return;
     };
-    ui.label(RichText::new(tr("Here's what OpenLaser found:")).strong());
+    ui.label(RichText::new(tr("Here's what Beamistry found:")).strong());
     ui.add_space(4.0);
     let yes_no = |b: bool| if b { "yes" } else { "no" };
     egui::Grid::new("facts")
@@ -818,11 +818,11 @@ fn analyse_step(app: &mut App, ui: &mut Ui) {
                 ui,
                 tr("Pause and cancel"),
                 match &f.pause_hooks {
-                    PauseHooks::Wrappers => "standard: OpenLaser adds safe versions".into(),
+                    PauseHooks::Wrappers => "standard: Beamistry adds safe versions".into(),
                     PauseHooks::ClientMacros {
                         user_defined: false,
                         ..
-                    } => "Mainsail/Fluidd macros: OpenLaser hooks in automatically".into(),
+                    } => "Mainsail/Fluidd macros: Beamistry hooks in automatically".into(),
                     PauseHooks::ClientMacros {
                         configured: true, ..
                     } => "Mainsail/Fluidd macros: already hooked in".into(),
@@ -834,7 +834,7 @@ fn analyse_step(app: &mut App, ui: &mut Ui) {
             );
             row(
                 ui,
-                tr("OpenLaser already installed"),
+                tr("Beamistry already installed"),
                 yes_no(f.already_installed).into(),
             );
         });
@@ -866,17 +866,31 @@ fn analyse_step(app: &mut App, ui: &mut Ui) {
 /// How Z homes while the laser head is fitted (swappable heads).
 fn z_homing_editor(
     ui: &mut Ui,
-    z: &mut openlaser_core::LaserZHoming,
+    z: &mut beamistry_core::LaserZHoming,
     printer_z: Option<&str>,
     has_probe: bool,
 ) -> egui::Response {
-    use openlaser_core::ZHomingKind;
+    use beamistry_core::ZHomingKind;
     ui.vertical(|ui| {
-        ui.horizontal_wrapped(|ui| {
-            for k in ZHomingKind::ALL {
-                ui.radio_value(&mut z.kind, k, tr(k.label()));
+        {
+            use crate::illustrate as il;
+            let draws: [il::Draw; 4] =
+                [&il::z_as_printer, &il::z_frame_switch, &il::z_sensor, &il::z_bltouch];
+            let help = |k: ZHomingKind| match k {
+                ZHomingKind::AsPrinter => tr("Nothing changes for Z"),
+                ZHomingKind::Switch => tr("A switch the head presses"),
+                ZHomingKind::Sensor => tr("Inductive sensor or switch that moves with the head"),
+                ZHomingKind::Probe => tr("A probe pin that touches the bed"),
+            };
+            let items: Vec<(bool, il::Draw, &str, &str)> = ZHomingKind::ALL
+                .iter()
+                .zip(draws)
+                .map(|(&k, d)| (z.kind == k, d, tr(k.label()), help(k)))
+                .collect();
+            if let Some(i) = il::tiles(ui, 150.0, &items) {
+                z.kind = ZHomingKind::ALL[i];
             }
-        });
+        }
         let note = |ui: &mut Ui, t: &str| {
             ui.label(RichText::new(t).color(theme::muted()).size(12.0));
         };
@@ -987,7 +1001,7 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
     let z = &mut w.draft.z;
     ui.label(
         RichText::new(tr(
-            "Tell OpenLaser how the laser is wired. Pins are named as in your printer.cfg.",
+            "Tell Beamistry how the laser is wired. Pins are named as in your printer.cfg.",
         ))
         .color(theme::muted()),
     );
@@ -1003,7 +1017,7 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
                 )
                 .on_hover_text(tr(
                     "For Hermit Crab and other manual head swaps on one connector. Pins the print \
-                     head also uses (heater, fans) are fine: OpenLaser switches the printer between \
+                     head also uses (heater, fans) are fine: Beamistry switches the printer between \
                      printer mode and laser mode, turning the print head's sections off while the \
                      laser is on.",
                 ))
@@ -1065,7 +1079,7 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
                 ui.checkbox(&mut k.hardware_pwm, tr("Pin supports hardware PWM"))
             });
             field(ui, tr("Klipper mode"), |ui| {
-                use openlaser_core::LaserOutput;
+                use beamistry_core::LaserOutput;
                 ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut k.output, LaserOutput::PwmTool, tr("Fast (pwm_tool)"))
                         .on_hover_text(
@@ -1179,7 +1193,7 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
                         .hint_text(tr("optional, e.g. ^!PG12"))
                         .desired_width(220.0),
                 )
-                .on_hover_text(tr("A flame (IR) sensor module. Klipper turns the laser off and pauses the job by itself, even if OpenLaser has lost the connection."))
+                .on_hover_text(tr("A flame (IR) sensor module. Klipper turns the laser off and pauses the job by itself, even if Beamistry has lost the connection."))
             });
             let sensors: Vec<String> = facts
                 .as_ref()
@@ -1226,7 +1240,7 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
             for o in &f.outputs {
                 let dev = o.to_device();
                 let mut have = w.draft.devices.iter().any(|d| d.control == dev.control);
-                let label = format!("{}  ({}, {})", dev.name, dev.kind.label(), o.section);
+                let label = format!("{}  ({}, {})", dev.name, tr(dev.kind.label()), o.section);
                 if ui.checkbox(&mut have, label).changed() {
                     if have {
                         w.draft.devices.push(dev);
@@ -1315,7 +1329,7 @@ fn review_step(app: &mut App, ui: &mut Ui) {
         });
         ui.label(
             RichText::new(tr(
-                "OpenLaser installs straight into the matching mode. With the wrong one, Klipper \
+                "Beamistry installs straight into the matching mode. With the wrong one, Klipper \
                  can't read the hotend temperature and stops (ADC out of range).",
             ))
             .color(theme::muted())
@@ -1358,7 +1372,7 @@ fn review_step(app: &mut App, ui: &mut Ui) {
             let add = w.add_include && !already;
             let current = w.printer.clone().expect("read before review");
             let shared_opts = w.draft.klipper.as_ref().filter(|k| k.shared_pins).map(|k| {
-                openlaser_drivers::setup::SharedInstall {
+                beamistry_drivers::setup::SharedInstall {
                     laser_now: w.laser_fitted,
                     head_sections: k.head_sections.clone(),
                 }
@@ -1372,7 +1386,7 @@ fn review_step(app: &mut App, ui: &mut Ui) {
             w.spawn(
                 "Backing up, installing and restarting Klipper…",
                 move || {
-                    let run = || -> Result<_, openlaser_drivers::DriverError> {
+                    let run = || -> Result<_, beamistry_drivers::DriverError> {
                         let s = Setup::new(&url)?;
                         let installed = s.install(&text, add, shared_opts.as_ref(), &current)?;
                         let state = s.restart_and_wait(Duration::from_secs(45))?;

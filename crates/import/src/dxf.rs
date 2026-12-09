@@ -6,8 +6,8 @@
 //! Blocks (INSERT) and text are not imported yet.
 
 use crate::{nearest_palette, ImportError};
+use beamistry_core::Document;
 use kurbo::{BezPath, Point};
-use openlaser_core::Document;
 use std::f64::consts::TAU;
 
 /// AutoCAD colour index → RGB for the basic colours; others count as black.

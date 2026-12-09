@@ -393,7 +393,7 @@ fn compatibility_mode_uses_output_pin_and_warns() {
     let f = analyse(&voron(), None);
     let s = KlipperSetup {
         laser_pin: "PD15".into(),
-        output: openlaser_core::LaserOutput::OutputPin,
+        output: beamistry_core::LaserOutput::OutputPin,
         ..Default::default()
     };
     let cfg = generate_(&s, &f, "x");

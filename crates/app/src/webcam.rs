@@ -8,8 +8,8 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
 
+use beamistry_core::Connection;
 use egui::{vec2, Color32, RichText, Ui};
-use openlaser_core::Connection;
 
 use crate::app::App;
 use crate::i18n::tr;
@@ -58,7 +58,7 @@ impl Camera {
                 Some(u) => u,
                 None => match printer
                     .as_deref()
-                    .map(openlaser_drivers::moonraker::webcams)
+                    .map(beamistry_drivers::moonraker::webcams)
                 {
                     Some(Ok(list)) => match list.into_iter().next() {
                         Some(c) => c.snapshot_url,
@@ -83,7 +83,7 @@ impl Camera {
                     std::thread::sleep(Duration::from_millis(250));
                     continue;
                 }
-                match openlaser_drivers::moonraker::snapshot(&url)
+                match beamistry_drivers::moonraker::snapshot(&url)
                     .map_err(|e| e.to_string())
                     .and_then(|b| image::load_from_memory(&b).map_err(|e| e.to_string()))
                 {

@@ -5,7 +5,7 @@
 //! like eframe's state), so machines, materials and history survive a
 //! crash, a forced quit, or an update that starts the new version while
 //! this one is still closing. The write is atomic (a temporary file, then a
-//! rename), and the file as it was when OpenLaser started is kept as
+//! rename), and the file as it was when Beamistry started is kept as
 //! `settings.json.bak`.
 //!
 //! Reading is forgiving: a value this version can't read (say, written by a
@@ -13,7 +13,7 @@
 //! material and machine. An unreadable file is copied aside before
 //! anything is written over it.
 //!
-//! When another copy of OpenLaser changes the file, this one takes those
+//! When another copy of Beamistry changes the file, this one takes those
 //! changes over rather than writing its own older state back.
 
 use std::path::{Path, PathBuf};
@@ -45,9 +45,9 @@ pub struct LoadNote {
 }
 
 impl Store {
-    /// The settings file in OpenLaser's data folder.
+    /// The settings file in Beamistry's data folder.
     pub fn default_path() -> Option<PathBuf> {
-        eframe::storage_dir("OpenLaser").map(|d| d.join(FILE))
+        eframe::storage_dir("Beamistry").map(|d| d.join(FILE))
     }
 
     /// Opens the store at `path`. Returns the settings found there, or
@@ -135,6 +135,40 @@ impl Store {
     }
 }
 
+/// The app's name before it became Beamistry: its data folder.
+pub const OLD_APP_ID: &str = "OpenLaser";
+
+/// Copies the data folder from before the rename (settings, window state,
+/// templates) the first time Beamistry starts. The old folder is left as it
+/// was, so going back to an older version still finds everything.
+pub fn migrate_old_folder() -> Option<PathBuf> {
+    let new = eframe::storage_dir("Beamistry")?;
+    let old = eframe::storage_dir(OLD_APP_ID)?;
+    migrate_folder(&old, &new).then_some(new)
+}
+
+fn migrate_folder(old: &Path, new: &Path) -> bool {
+    let has_data = |d: &Path| d.join(FILE).exists() || d.join("app.ron").exists();
+    if has_data(new) || !has_data(old) {
+        return false;
+    }
+    copy_dir(old, new).is_ok()
+}
+
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
 fn mtime(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
@@ -196,11 +230,11 @@ pub fn parse(text: &str) -> (Settings, Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use openlaser_core::materials::UserMaterial;
+    use beamistry_core::materials::UserMaterial;
 
     fn material(name: &str) -> UserMaterial {
         UserMaterial {
-            id: openlaser_core::materials::new_id(),
+            id: beamistry_core::materials::new_id(),
             name: name.into(),
             thickness_mm: 3.0,
             notes: String::new(),
@@ -211,7 +245,7 @@ mod tests {
     fn sample() -> Settings {
         Settings {
             materials: vec![material("Birch 3 mm"), material("Card")],
-            profiles: vec![openlaser_core::MachineProfile {
+            profiles: vec![beamistry_core::MachineProfile {
                 klipper: Some(Default::default()),
                 ..Default::default()
             }],
@@ -223,13 +257,33 @@ mod tests {
 
     fn temp() -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "openlaser-store-{}-{:?}",
+            "beamistry-store-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir.join(FILE)
+    }
+
+    #[test]
+    fn old_data_folder_is_copied_once() {
+        let base = temp().parent().unwrap().to_path_buf();
+        let (old, new) = (base.join("OpenLaser"), base.join("Beamistry"));
+        std::fs::create_dir_all(old.join("templates")).unwrap();
+        std::fs::write(old.join(FILE), "{}").unwrap();
+        std::fs::write(old.join("templates/a.olp"), "x").unwrap();
+        assert!(migrate_folder(&old, &new));
+        assert!(new.join(FILE).exists() && new.join("templates/a.olp").exists());
+        assert!(old.join(FILE).exists(), "the old folder is kept");
+        std::fs::write(new.join(FILE), "{\"jog_step_mm\": 3.0}").unwrap();
+        assert!(
+            !migrate_folder(&old, &new),
+            "never over Beamistry's own data"
+        );
+        assert!(std::fs::read_to_string(new.join(FILE))
+            .unwrap()
+            .contains("3.0"));
     }
 
     #[test]
@@ -259,7 +313,7 @@ mod tests {
     fn full_settings_survive_json() {
         let mut app = crate::app::App::with_parts(
             Settings::default(),
-            openlaser_drivers::MachineHandle::spawn(|| {}),
+            beamistry_drivers::MachineHandle::spawn(|| {}),
         );
         crate::screenshot_tests::machines(&mut app);
         crate::screenshot_tests::sample(&mut app);

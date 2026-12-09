@@ -196,7 +196,7 @@ pub fn status_pills(app: &App, ui: &Ui, r: Rect) {
 }
 
 /// Bounding boxes in world mm of `ids`, moved by `off`.
-fn boxes(app: &App, ids: &[openlaser_core::ShapeId], off: kurbo::Vec2) -> Vec<kurbo::Rect> {
+fn boxes(app: &App, ids: &[beamistry_core::ShapeId], off: kurbo::Vec2) -> Vec<kurbo::Rect> {
     ids.iter()
         .filter_map(|id| app.doc.shape(*id))
         .map(|s| s.path.bounding_box() + off)

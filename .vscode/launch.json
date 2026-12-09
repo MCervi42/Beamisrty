@@ -4,8 +4,8 @@
     {
       "type": "lldb",
       "request": "launch",
-      "name": "Debug OpenLaser",
-      "cargo": { "args": ["build", "-p", "openlaser"] },
+      "name": "Debug Beamistry",
+      "cargo": { "args": ["build", "-p", "beamistry"] },
       "cwd": "${workspaceFolder}"
     }
   ]

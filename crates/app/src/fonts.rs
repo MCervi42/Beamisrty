@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 
-use openlaser_core::text::{self, FontBytes, FontFace, TextData, SINGLE_LINE};
+use beamistry_core::text::{self, FontBytes, FontFace, TextData, SINGLE_LINE};
 
 /// Fonts tried, in order, for new text.
 const PREFERRED: &[&str] = &[

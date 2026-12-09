@@ -1,4 +1,4 @@
-# OpenLaser: Simplified Chinese interface texts.
+# Beamistry: Simplified Chinese interface texts.
 # One text per line: English, a TAB, the translation. "\n" is a line break.
 # Missing lines fall back to English.
 + Add device	+ 添加设备
@@ -13,7 +13,7 @@
 A regular dot grid. Predictable; good on tiles and slate.	规则的点阵。效果可预期；适合瓷砖和石板。
 A second fill at right angles: darker, more even results.	再以直角方向填充一次：更深、更均匀。
 About	关于
-About OpenLaser	关于 OpenLaser
+About Beamistry	关于 Beamistry
 Above 1 opens up dark areas; below 1 deepens them.	大于 1 提亮暗部；小于 1 加深暗部。
 Accent colour	强调色
 Add a machine	添加机器
@@ -64,7 +64,7 @@ Close	关闭
 Compatible	兼容
 Complete the checklist	请完成检查清单
 Connect	连接
-Connect so OpenLaser knows where the laser is	连接后 OpenLaser 才知道激光在哪里
+Connect so Beamistry knows where the laser is	连接后 Beamistry 才知道激光在哪里
 Connect to the machine first	请先连接机器
 Connect to the machine first.	请先连接机器。
 Connected	已连接
@@ -167,7 +167,7 @@ Hardware PWM	硬件 PWM
 Height	高度
 Height of capital letters.	大写字母的高度。
 Help	帮助
-Here's what OpenLaser found:	OpenLaser 找到了以下内容：
+Here's what Beamistry found:	Beamistry 找到了以下内容：
 High contrast with clean highlights. Good on light woods.	高对比，亮部干净。适合浅色木材。
 Highest power	最高功率
 Home X and Y first	请先将 X 和 Y 回零
@@ -193,7 +193,7 @@ Job	任务
 Job complete	任务完成
 Job finished	任务已结束
 Jobs and safety	任务与安全
-Jog Z until the dot is sharpest on the material, then press this: OpenLaser works out the focus height for you.	点动 Z 直到光点在材料上最清晰，然后按此按钮：OpenLaser 会为你算出焦点高度。
+Jog Z until the dot is sharpest on the material, then press this: Beamistry works out the focus height for you.	点动 Z 直到光点在材料上最清晰，然后按此按钮：Beamistry 会为你算出焦点高度。
 Jog speed	点动速度
 Jog step	点动步长
 Jogging	点动
@@ -279,8 +279,8 @@ One manual step	一个手动步骤
 One sweep over everything: best for text and shapes side by side.	一次扫过全部：最适合文字和相邻的图形。
 One way	单向
 Open project…	打开项目……
-OpenLaser already installed	已安装 OpenLaser
-OpenLaser reads the printer's configuration to find free pins, tools, and how pause and cancel work. Nothing is changed until you approve it.	OpenLaser 会读取打印机配置，查找空闲引脚、工具以及暂停和取消的工作方式。未经你确认不会做任何修改。
+Beamistry already installed	已安装 Beamistry
+Beamistry reads the printer's configuration to find free pins, tools, and how pause and cancel work. Nothing is changed until you approve it.	Beamistry 会读取打印机配置，查找空闲引脚、工具以及暂停和取消的工作方式。未经你确认不会做任何修改。
 Opening the enclosure door turns the laser off and pauses the job.	打开机箱门会关闭激光并暂停任务。
 Optical output (not the electrical input). Material presets scale with it.	光学输出功率（不是电功率）。材料预设会按它缩放。
 Optical output, not electrical input. A '40 W' diode module is usually 5 to 10 W optical.	光学输出功率，不是输入电功率。标称“40 W”的二极管模块通常只有 5 到 10 W 光学功率。
@@ -393,7 +393,7 @@ Stops at once and turns the laser off. The Esc key does the same while a job run
 Stucki	Stucki
 Style	字形
 Switches on for every job	每个任务都会打开
-Tell OpenLaser how the laser is wired. Pins are named as in your printer.cfg.	告诉 OpenLaser 激光是如何接线的。引脚名称与 printer.cfg 中一致。
+Tell Beamistry how the laser is wired. Pins are named as in your printer.cfg.	告诉 Beamistry 激光是如何接线的。引脚名称与 printer.cfg 中一致。
 Temperatures	温度
 Text	文字
 The MCU pin wired to the laser's PWM or TTL input.	连接到激光 PWM 或 TTL 输入的 MCU 引脚。
@@ -412,7 +412,7 @@ These are starting points. Test on a scrap piece first: every laser, lens and ba
 Thickness	厚度
 This Klipper is too old for Fast mode (pwm_tool). Undo the install, then update Klipper, or choose Compatible mode in Laser wiring.	此 Klipper 版本太旧，不支持快速模式（pwm_tool）。请撤销安装，然后更新 Klipper，或在激光接线中选择兼容模式。
 This Klipper machine hasn't been through the setup assistant yet.	这台 Klipper 机器还没有运行过设置向导。
-This machine has a motorised Z axis OpenLaser may move	这台机器有 OpenLaser 可以控制的电动 Z 轴
+This machine has a motorised Z axis Beamistry may move	这台机器有 Beamistry 可以控制的电动 Z 轴
 Threshold	阈值
 Tick the ones you want buttons for. Ones marked Auto switch on during jobs.	勾选需要按钮的项目。标为“自动”的会在任务期间打开。
 Time for the laser driver to start after power-on.	通电后激光驱动启动所需的时间。
@@ -443,7 +443,7 @@ View	视图
 Waiting for the printer	正在等待打印机
 Wear laser safety glasses rated for your laser's wavelength. Never leave a running laser unattended.	请佩戴与激光波长匹配的防护眼镜。激光运行时切勿无人看管。
 What are you working with?	你在使用什么设备？
-When OpenLaser opens	OpenLaser 打开时
+When Beamistry opens	Beamistry 打开时
 When off, Start asks for a confirmation instead.	关闭后，开始任务时会改为弹出确认。
 Where does the job go?	任务放在哪里？
 Where jobs go	任务放置
@@ -494,22 +494,22 @@ Next: {} ›	下一步：{} ›
 Laser starts here	激光从这里开始
 Choose where the job goes (Position)	请选择任务放在哪里（位置）
 Material {} × {} mm	材料 {} × {} mm
-A new version of OpenLaser is available	有新版本的 OpenLaser 可用
+A new version of Beamistry is available	有新版本的 Beamistry 可用
 Check for updates	检查更新
-Check for updates when OpenLaser starts	OpenLaser 启动时检查更新
+Check for updates when Beamistry starts	Beamistry 启动时检查更新
 Checking…	正在检查……
-Downloading OpenLaser {}…	正在下载 OpenLaser {}……
+Downloading Beamistry {}…	正在下载 Beamistry {}……
 Downloads the new version, checks it, and installs it. Your settings and projects are kept.	下载新版本，校验并安装。你的设置和项目会保留。
 Every changed file is backed up first. If Klipper doesn't start, the previous config is put back.	每个被修改的文件都会先备份。如果 Klipper 无法启动，会恢复之前的配置。
 Finish the job first.	请先完成当前任务。
 Fit the laser head, then switch. The print head's sections are turned off until you switch back.	先装上激光头，再切换。切回之前，打印头的配置段会保持关闭。
-For Hermit Crab and other manual head swaps on one connector. Pins the print head also uses (heater, fans) are fine: OpenLaser switches the printer between printer mode and laser mode, turning the print head's sections off while the laser is on.	适用于 Hermit Crab 等在同一接口上手动换头的设备。可以使用打印头也在用的引脚（加热、风扇）：OpenLaser 会在打印模式和激光模式之间切换，装激光头时关闭打印头的配置段。
+For Hermit Crab and other manual head swaps on one connector. Pins the print head also uses (heater, fans) are fine: Beamistry switches the printer between printer mode and laser mode, turning the print head's sections off while the laser is on.	适用于 Hermit Crab 等在同一接口上手动换头的设备。可以使用打印头也在用的引脚（加热、风扇）：Beamistry 会在打印模式和激光模式之间切换，装激光头时关闭打印头的配置段。
 Head	打印头
 Include test versions (pre-releases)	包含测试版本（预发布）
 Laser mode	激光模式
-Newer features sooner, but less tested. Recommended while OpenLaser is young.	更早获得新功能，但测试较少。OpenLaser 尚处早期，推荐开启。
-OpenLaser {} is available.	OpenLaser {} 可用。
-OpenLaser {} is installed. Restart to use it.	OpenLaser {} 已安装。重启后生效。
+Newer features sooner, but less tested. Recommended while Beamistry is young.	更早获得新功能，但测试较少。Beamistry 尚处早期，推荐开启。
+Beamistry {} is available.	Beamistry {} 可用。
+Beamistry {} is installed. Restart to use it.	Beamistry {} 已安装。重启后生效。
 Printer mode	打印模式
 Printer mode: switch to laser mode (Machine, Head)	打印模式：请切换到激光模式（机器，打印头）
 Put the print head back on first, then switch.	请先装回打印头，再切换。
@@ -560,15 +560,15 @@ Material thickness for this job	本次任务的材料厚度
 Materials exported	材料已导出
 Modified	已修改
 New material	新材料
-No OpenLaser backups on this printer.	这台打印机上没有 OpenLaser 的备份。
+No Beamistry backups on this printer.	这台打印机上没有 Beamistry 的备份。
 No material	不使用材料
 No materials yet	还没有材料
 No materials yet. Create one to reuse your settings.	还没有材料。创建一个，以便重复使用你的设置。
 None (set layers by hand)	无（手动设置图层）
 Notes	备注
-OpenLaser copies every config file before changing it. Restoring puts all files of that moment back and restarts Klipper.	OpenLaser 在修改每个配置文件前都会先复制。恢复会把那一时刻的所有文件放回并重启 Klipper。
-OpenLaser installs straight into the matching mode. With the wrong one, Klipper can't read the hotend temperature and stops (ADC out of range).	OpenLaser 会直接安装到对应的模式。如果选错，Klipper 无法读取热端温度并会停止（ADC out of range）。
-OpenLaser materials	OpenLaser 材料
+Beamistry copies every config file before changing it. Restoring puts all files of that moment back and restarts Klipper.	Beamistry 在修改每个配置文件前都会先复制。恢复会把那一时刻的所有文件放回并重启 Klipper。
+Beamistry installs straight into the matching mode. With the wrong one, Klipper can't read the hotend temperature and stops (ADC out of range).	Beamistry 会直接安装到对应的模式。如果选错，Klipper 无法读取热端温度并会停止（ADC out of range）。
+Beamistry materials	Beamistry 材料
 Print head	打印头
 Restore	恢复
 Restored, but Klipper is {}: {}	已恢复，但 Klipper 处于 {}：{}
@@ -603,7 +603,7 @@ printer.cfg will include openlaser-mode.cfg (added at its end), which switches b
 {} h ago	{} 小时前
 {} has no {} settings	“{}”没有{}设置
 {} min ago	{} 分钟前
-Newest first. The oldest one is your config from before OpenLaser changed anything.	最新的在前。最早的一个是 OpenLaser 修改任何内容之前的配置。
+Newest first. The oldest one is your config from before Beamistry changed anything.	最新的在前。最早的一个是 Beamistry 修改任何内容之前的配置。
 
 # Look, boot screen, canvas hints and problems
 1 open shape on a Fill layer	填充图层上有 1 个未闭合图形
@@ -672,7 +672,7 @@ Rulers	标尺
 Save them in the material bar if you want to keep them for next time.	如需下次使用，请在材料栏中保存。
 Select and show	选中并显示
 Show moves with the laser off	显示激光关闭时的移动
-Show the boot screen when OpenLaser starts	OpenLaser 启动时显示启动画面
+Show the boot screen when Beamistry starts	Beamistry 启动时显示启动画面
 Soft glow on the laser, running jobs and main buttons	激光、运行中作业和主按钮的柔和光晕
 Spacious	宽松
 Teal	青色
@@ -697,7 +697,7 @@ click to skip	点击跳过
 # Design tools, cutting options, Make, Klipper safety, history, export
 A box with interlocking fingers, laid out flat. Set the kerf (from the kerf test) so the joints are snug.	带指接榫的盒子，平铺排列。设置切缝宽度（来自切缝测试），使接缝紧密。
 A camera picture address (JPEG snapshot). Leave empty to use the printer's camera (Moonraker).	摄像头图片地址（JPEG 快照）。留空则使用打印机的摄像头（Moonraker）。
-A flame (IR) sensor module. Klipper turns the laser off and pauses the job by itself, even if OpenLaser has lost the connection.	火焰（红外）传感器模块。即使 OpenLaser 断开连接，Klipper 也会自行关闭激光并暂停作业。
+A flame (IR) sensor module. Klipper turns the laser off and pauses the job by itself, even if Beamistry has lost the connection.	火焰（红外）传感器模块。即使 Beamistry 断开连接，Klipper 也会自行关闭激光并暂停作业。
 A temperature sensor in the enclosure. Above the limit, Klipper turns the laser off and pauses.	机箱内的温度传感器。超过上限时，Klipper 关闭激光并暂停。
 Add outlines	添加轮廓
 After the number	号码之后
@@ -745,7 +745,7 @@ Curve	曲线
 Cut it, then enter the width of all {} pieces pushed together	切割后，输入 {} 块并拢后的总宽度
 Cut length	切割长度
 Cut off	切角
-Cut the strip, push the pieces together and measure them. OpenLaser works out the kerf.	切割条带，将各块并拢后测量。OpenLaser 会算出切缝宽度。
+Cut the strip, push the pieces together and measure them. Beamistry works out the kerf.	切割条带，将各块并拢后测量。Beamistry 会算出切缝宽度。
 Cuts shapes that sit inside others first, so a part doesn't move once it's cut free.	先切割位于其他图形内部的图形，以免零件切下后移动。
 Delete this template	删除此模板
 Depth	深度
@@ -955,7 +955,7 @@ Edit points (N): drag points and handles, double-click a line to add a point	编
 3. Where is the line thinnest? Read it off the scale.	3. 线在哪里最细？从刻度上读出。
 A [gcode_macro] to paste into printer.cfg, so it also shows in Mainsail/Fluidd	可粘贴到 printer.cfg 的 [gcode_macro]，这样在 Mainsail/Fluidd 中也会显示
 A case insert cut from stacked foam sheets: each pocket goes as deep as you set, sheet by sheet. Add pockets by size, or from shapes you selected (traced tools, for example).	由多层泡棉板叠成的箱子内衬：每个凹槽按设定深度逐层切出。可按尺寸添加凹槽，或使用所选图形（例如描摹的工具轮廓）。
-A project file (.openlaser) keeps the design with its images and text, the layers, guides, the material and its settings, the machine, where the job goes on the bed, the view and these notes.	项目文件（.openlaser）保存设计（含图片和文字）、图层、参考线、材料及其参数、机器、作业在工作台上的位置、视图和这些备注。
+A project file (.beamistry) keeps the design with its images and text, the layers, guides, the material and its settings, the machine, where the job goes on the bed, the view and these notes.	项目文件（.openlaser）保存设计（含图片和文字）、图层、参考线、材料及其参数、机器、作业在工作台上的位置、视图和这些备注。
 A second, finer ladder: ±1 mm in 0.2 mm steps around your pick	第二轮更精细的阶梯：在你的选择附近 ±1 毫米，步长 0.2 毫米
 Add	添加
 Add devices in Settings › Devices	在 设置 › 设备 中添加设备
@@ -980,7 +980,7 @@ Clearance	间隙
 Click cards on the left to build your macro.	点击左侧卡片来搭建你的宏。
 Closed box	封闭盒
 Coarse	粗调
-Connect so OpenLaser knows the Z height of the test.	请连接机器，让 OpenLaser 知道测试时的 Z 高度。
+Connect so Beamistry knows the Z height of the test.	请连接机器，让 Beamistry 知道测试时的 Z 高度。
 Connect to a Klipper printer to list its macros, or type one	连接 Klipper 打印机以列出其宏，或直接输入
 Copy all the G-code	复制全部 G-code
 Copy as Klipper macro	复制为 Klipper 宏
@@ -1087,7 +1087,7 @@ The laser focuses {} mm above the bed.	激光焦点位于工作台上方 {} 毫�
 They run from top to bottom, like a recipe. Change the values right on each card.	它们从上到下依次运行，就像菜谱。直接在卡片上修改数值。
 Thinnest at	最细处位于
 This material can't do that (the operation is switched off).	此材料不能这样加工（该工序已关闭）。
-This needs a Z axis OpenLaser can move (Settings › Machine). Use the slope test instead.	需要 OpenLaser 可控制的 Z 轴（设置 › 机器）。请改用斜面测试。
+This needs a Z axis Beamistry can move (Settings › Machine). Use the slope test instead.	需要 Beamistry 可控制的 Z 轴（设置 › 机器）。请改用斜面测试。
 This project was made for "{}", which isn't set up here.	此项目是为“{}”制作的，本机尚未设置。
 Total	合计
 Tray with dividers	带隔板托盘
@@ -1211,7 +1211,7 @@ Not started	未开始
 Nothing under the piece that must not burn; leave the honeycomb or slats clear.	材料下方不要有不能烧的东西；保持蜂窝板或支撑条空着。
 On toolchangers, a check that the other tools are parked is added too.	在换刀机上，还会加上“其他工具已停放”的检查。
 Open web interface	打开网页界面
-OpenLaser	OpenLaser
+Beamistry	Beamistry
 Pick a corner to push the piece against your stops, or the middle.	选择一个角，把材料靠在挡块上，或选中央。
 Pins already in use ({})	已占用的引脚（{}）
 Position the material	放置材料
@@ -1344,7 +1344,7 @@ Focus	焦点
 Focus offset: + lifts the laser (softer, wider)	焦点偏移：+ 抬高激光（更柔和、更宽）
 Follows the outlines	沿轮廓走
 Goes over the areas line by line	逐行扫过区域
-Has a motorised Z axis (OpenLaser moves it to focus)	有电动 Z 轴（OpenLaser 会移动它来对焦）
+Has a motorised Z axis (Beamistry moves it to focus)	有电动 Z 轴（Beamistry 会移动它来对焦）
 Import or draw	导入或绘制
 Isolation (fast)	隔离（快速）
 Low power and fast, across the first lines: lifts soot and residue without marking deeper	低功率、高速、与第一遍线条交叉：去除烟灰和残留，而不会刻得更深
@@ -1379,18 +1379,18 @@ Rows of on/off dots at rising speeds, the hardest pattern to stream. Where the h
 
 # Printer search, laser-mode recovery, Z homing with the laser head
 Add it as it is	按原样添加
-An earlier OpenLaser setup switched it to laser mode, so the print head's sections are turned off and the assistant can't see the whole printer.	之前的 OpenLaser 设置已将它切换到激光模式，打印头相关配置段已关闭，向导看不到完整的打印机。
+An earlier Beamistry setup switched it to laser mode, so the print head's sections are turned off and the assistant can't see the whole printer.	之前的 Beamistry 设置已将它切换到激光模式，打印头相关配置段已关闭，向导看不到完整的打印机。
 BLTouch / probe on the laser head	激光头上的 BLTouch / 探针
 Endstop switch	限位开关
 Find printers	查找打印机
 Home Z at	Z 回零位置
-If that setup works, add it as it is. To change the setup, OpenLaser turns the print head's sections back on (printer mode), reads the printer, and you finish the steps as usual; at the end, pick the head that's fitted and, with the laser head on, it goes straight back to laser mode. In between, Klipper may say it can't read the hotend temperature: expected with the laser head fitted.	如果那套设置能用，就按原样添加。要修改设置，OpenLaser 会重新打开打印头配置段（打印模式）、读取打印机，然后照常完成各步骤；最后选择当前装着的打印头，若装的是激光头会直接切回激光模式。期间 Klipper 可能提示无法读取热端温度：装着激光头时这是正常的。
-Keeps laser mode and the installed setup: OpenLaser reads its answers from openlaser.cfg. For an install that worked but was never added here.	保留激光模式和已安装的设置：OpenLaser 从 openlaser.cfg 读取设置。适用于已能工作但尚未在此添加的安装。
+If that setup works, add it as it is. To change the setup, Beamistry turns the print head's sections back on (printer mode), reads the printer, and you finish the steps as usual; at the end, pick the head that's fitted and, with the laser head on, it goes straight back to laser mode. In between, Klipper may say it can't read the hotend temperature: expected with the laser head fitted.	如果那套设置能用，就按原样添加。要修改设置，Beamistry 会重新打开打印头配置段（打印模式）、读取打印机，然后照常完成各步骤；最后选择当前装着的打印头，若装的是激光头会直接切回激光模式。期间 Klipper 可能提示无法读取热端温度：装着激光头时这是正常的。
+Keeps laser mode and the installed setup: Beamistry reads its answers from openlaser.cfg. For an install that worked but was never added here.	保留激光模式和已安装的设置：Beamistry 从 openlaser.cfg 读取设置。适用于已能工作但尚未在此添加的安装。
 Klipper's position_endstop with the laser head: the Z at which the switch clicks.	激光头对应的 Klipper position_endstop：开关触发时的 Z 值。
 Leave empty to use the printer's own Z switch, pressed by the laser head instead.	留空则使用打印机自己的 Z 限位开关，改由激光头按下。
 Looking for printers on the network…	正在网络中查找打印机…
 Looks for Klipper printers (Moonraker) on this computer's network: by name, by announcement, and by trying each address. Takes a few seconds.	在本机所在网络中查找 Klipper 打印机（Moonraker）：按名称、按广播、并逐个尝试地址。需要几秒钟。
-No printers found. Check the printer is on and on the same network, or type its address. On a Mac, allow OpenLaser in System Settings › Privacy & Security › Local Network.	未找到打印机。请确认打印机已开机且在同一网络，或手动输入地址。在 Mac 上，请在“系统设置 › 隐私与安全性 › 本地网络”中允许 OpenLaser。
+No printers found. Check the printer is on and on the same network, or type its address. On a Mac, allow Beamistry in System Settings › Privacy & Security › Local Network.	未找到打印机。请确认打印机已开机且在同一网络，或手动输入地址。在 Mac 上，请在“系统设置 › 隐私与安全性 › 本地网络”中允许 Beamistry。
 Probe offset X / Y	探针偏移 X / Y
 Reading the installed setup…	正在读取已安装的设置…
 Reading the printer's configuration…	正在读取打印机配置…
@@ -1422,7 +1422,7 @@ The config files are fine: nothing to repair.	配置文件正常：无需修复�
 Repaired {} (backed up first) and restarted Klipper.	已修复 {}（已先备份），并重启了 Klipper。
 Could not repair: {}	无法修复：{}
 Repaired {} (backed up first): an older version had hidden its SAVE_CONFIG values. Klipper was restarted.	已修复 {}（已先备份）：旧版本隐藏了其中的 SAVE_CONFIG 值。Klipper 已重启。
-If Klipper stopped with "Option 'z_offset' in section 'probe' must be specified" (or lost other saved values) in laser mode: files switched by an older OpenLaser hid the whole SAVE_CONFIG block. This fixes them without changing the mode, backs them up, and restarts Klipper.	如果 Klipper 在激光模式下因 "Option 'z_offset' in section 'probe' must be specified" 停止（或丢失了其他已保存的值）：旧版 OpenLaser 切换过的文件隐藏了整个 SAVE_CONFIG 块。此按钮会在不改变模式的情况下修复它们、先做备份，并重启 Klipper。
+If Klipper stopped with "Option 'z_offset' in section 'probe' must be specified" (or lost other saved values) in laser mode: files switched by an older Beamistry hid the whole SAVE_CONFIG block. This fixes them without changing the mode, backs them up, and restarts Klipper.	如果 Klipper 在激光模式下因 "Option 'z_offset' in section 'probe' must be specified" 停止（或丢失了其他已保存的值）：旧版 Beamistry 切换过的文件隐藏了整个 SAVE_CONFIG 块。此按钮会在不改变模式的情况下修复它们、先做备份，并重启 Klipper。
 Folding boxes (cardboard)	折叠纸盒（纸板）
 Boxes cut from one piece of card or cardboard and folded: cut lines and fold lines on their own layers. Sizes are inside sizes. Use the Score settings for folds, or perforated folds for thick corrugated board.	由一整张卡纸或纸板切割后折叠成的盒子：切割线和折线分别在各自的图层上。尺寸为内部尺寸。折线使用“压痕”设置，厚瓦楞纸板可用打孔折线。
 Length (inside)	长度（内部）
@@ -1463,17 +1463,43 @@ A tube open at both ends, glued with the side flap: a band around another box, a
 Endstop switch on the frame	机架上的限位开关
 Inductive sensor / endstop on the laser head	激光头上的电感传感器 / 限位开关
 BLTouch on the laser head	激光头上的 BLTouch
-Try this first if OpenLaser set the printer up: it fixes what older versions got wrong and keeps everything else.	如果打印机是用 OpenLaser 设置的，请先试这个：它会修复旧版本的错误，其余内容保持不变。
+Try this first if Beamistry set the printer up: it fixes what older versions got wrong and keeps everything else.	如果打印机是用 Beamistry 设置的，请先试这个：它会修复旧版本的错误，其余内容保持不变。
 Sensor pin	传感器引脚
 The pin the sensor's signal wire goes to. ^ turns on the pull-up (needed for most NPN sensors); add ! if Klipper shows it triggered with nothing under it.	传感器信号线所接的引脚。^ 开启上拉（大多数 NPN 传感器需要）；如果下方没有东西时 Klipper 显示已触发，请加上 !。
 Sensor offset X / Y	传感器偏移 X / Y
 Where the sensor is from the laser spot, as in Klipper: + X is to the right, + Y to the back.	传感器相对激光光斑的位置，与 Klipper 相同：+X 向右，+Y 向后。
 Klipper's z_offset: the height above Z 0 at which the sensor triggers. Run PROBE_CALIBRATE in laser mode to measure it.	Klipper 的 z_offset：传感器在 Z 0 之上多高处触发。在激光模式下运行 PROBE_CALIBRATE 来测量。
 The sensor becomes Klipper's probe in laser mode: it homes Z, and gantry levelling (QUAD_GANTRY_LEVEL) and bed meshes can use it. The printer's own probe is turned off until printer mode.	在激光模式下，该传感器成为 Klipper 的探针：用于 Z 归零，龙门调平（QUAD_GANTRY_LEVEL）和网床也可使用它。打印机自带的探针在回到打印模式前保持关闭。
-Fixes config files written by older OpenLaser versions, which can stop Klipper with "Option 'z_offset' in section 'probe' must be specified" (laser mode hid the SAVE_CONFIG block) or "Option 'maximum_mcu_duration' … must have maximum of 3.0". Keeps the mode and everything else, backs the files up first and restarts Klipper.	修复旧版 OpenLaser 写入的配置文件，这些文件可能使 Klipper 因 "Option 'z_offset' in section 'probe' must be specified"（激光模式隐藏了 SAVE_CONFIG 块）或 "Option 'maximum_mcu_duration' … must have maximum of 3.0" 而停止。保留当前模式和其他所有内容，先备份文件，再重启 Klipper。
+Fixes config files written by older Beamistry versions, which can stop Klipper with "Option 'z_offset' in section 'probe' must be specified" (laser mode hid the SAVE_CONFIG block) or "Option 'maximum_mcu_duration' … must have maximum of 3.0". Keeps the mode and everything else, backs the files up first and restarts Klipper.	修复旧版 Beamistry 写入的配置文件，这些文件可能使 Klipper 因 "Option 'z_offset' in section 'probe' must be specified"（激光模式隐藏了 SAVE_CONFIG 块）或 "Option 'maximum_mcu_duration' … must have maximum of 3.0" 而停止。保留当前模式和其他所有内容，先备份文件，再重启 Klipper。
 e.g. ^PG15	例如 ^PG15
 Some saved settings couldn't be read and were reset: {}. The original file was copied to {}.	部分已保存的设置无法读取，已被重置：{}。原文件已复制到 {}。
 Head: {}	打印头：{}
-Remove this machine from OpenLaser	从 OpenLaser 中移除此机器
+Remove this machine from Beamistry	从 Beamistry 中移除此机器
 Delete "{}"?	删除“{}”？
-Its settings, devices, macros and saved points are removed from OpenLaser. Nothing on the machine itself changes: a Klipper printer keeps its config.	它的设置、设备、宏和保存的点位将从 OpenLaser 中删除。机器本身不会有任何改变：Klipper 打印机保留其配置。
+Its settings, devices, macros and saved points are removed from Beamistry. Nothing on the machine itself changes: a Klipper printer keeps its config.	它的设置、设备、宏和保存的点位将从 Beamistry 中删除。机器本身不会有任何改变：Klipper 打印机保留其配置。
+How Beamistry works	Beamistry 如何工作
+Error	错误
+Starting	正在启动
+Homing	归零中
+{} selected	已选择 {} 个
+Nothing changes for Z	Z 轴保持不变
+A switch the head presses	由打印头按下的开关
+Inductive sensor or switch that moves with the head	随打印头移动的电感传感器或开关
+A probe pin that touches the bed	触碰热床的探针
+Add your Klipper printer or GRBL laser once. Beamistry sets the laser up in Klipper for you.	只需添加一次 Klipper 打印机或 GRBL 激光器。Beamistry 会为你在 Klipper 中配置激光。
+2  Material	2  材料
+Pick what you're cutting: power, speed and passes for each kind of line come with it.	选择要加工的材料：每种线条的功率、速度和遍数会一并带入。
+3  Design	3  设计
+Import SVG, DXF or images, draw, write text, or make boxes and gears from the Make menu.	导入 SVG、DXF 或图片，绘图、写字，或在“制作”菜单中生成盒子和齿轮。
+4  Prepare and run	4  准备并运行
+Place the job on the bed, frame it, go through the checklist, and start.	把任务放到工作台上，走一遍边框，完成检查清单，然后开始。
+Hide	隐藏
+Homed	已归零
+Fits the bed	在工作台范围内
+Laser output	激光输出
+Framed	已走边框
+Checklist	检查清单
+Printer	打印机
+Laser wiring	激光接线
+Review	检查
+Install	安装

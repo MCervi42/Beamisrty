@@ -230,7 +230,7 @@ impl Machine for Grbl {
     }
 }
 
-/// The fields OpenLaser uses from a GRBL 1.1 status report.
+/// The fields Beamistry uses from a GRBL 1.1 status report.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
     pub state: String,

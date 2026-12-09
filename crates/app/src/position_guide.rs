@@ -13,9 +13,9 @@
 //! The marked material area and the job's placement are kept in step with
 //! the guide, so the canvas always shows the plan.
 
+use beamistry_core::placement::{Anchor, PlaceMode};
 use egui::{vec2, Color32, DragValue, RichText, Sense, Stroke, StrokeKind, Ui};
 use kurbo::{Point, Rect, Size};
-use openlaser_core::placement::{Anchor, PlaceMode};
 
 use crate::app::App;
 use crate::i18n::{tf, tr};

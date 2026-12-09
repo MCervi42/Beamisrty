@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Machine controls shared by the Prepare and Run steps.
 
+use beamistry_core::{Connection, Firmware};
+use beamistry_drivers::Command;
 use egui::{vec2, CornerRadius, DragValue, Key, Margin, RichText, Ui};
-use openlaser_core::{Connection, Firmware};
-use openlaser_drivers::Command;
 
 use crate::app::{App, Link, Phase};
 use crate::i18n::{tf, tr};
@@ -261,7 +261,7 @@ pub fn z_card(app: &mut App, ui: &mut Ui) {
                     .button(tr("Focus is here"))
                     .on_hover_text(
                         tr("Jog Z until the dot is sharpest on the material, then press this: \
-                         OpenLaser works out the focus height for you."),
+                         Beamistry works out the focus height for you."),
                     )
                     .clicked()
                 {
@@ -476,7 +476,7 @@ pub fn head_confirm_dialog(app: &mut App, ctx: &egui::Context) {
         ui.add_space(6.0);
         let list = sections
             .iter()
-            .map(|s| openlaser_klipper::shared::describe_off(s))
+            .map(|s| beamistry_klipper::shared::describe_off(s))
             .collect::<Vec<_>>()
             .join(", ");
         ui.label(if to_laser {

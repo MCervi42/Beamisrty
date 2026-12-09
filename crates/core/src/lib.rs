@@ -38,7 +38,7 @@ new_key_type! {
 
 /// Current version of the `.olp` project file format.
 pub const FILE_FORMAT_VERSION: u32 = 1;
-/// File extension for OpenLaser projects.
+/// File extension for Beamistry projects.
 pub const PROJECT_EXTENSION: &str = "olp";
 
 /// Layer colours offered in the palette. Each colour is one layer.

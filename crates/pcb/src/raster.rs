@@ -106,8 +106,8 @@ impl Mask {
                 }
             }
             xs.sort_by(f64::total_cmp);
-            for pair in xs.chunks_exact(2) {
-                self.span(row, pair[0], pair[1], value);
+            for [a, b] in xs.as_chunks::<2>().0 {
+                self.span(row, *a, *b, value);
             }
         }
     }

@@ -4,8 +4,8 @@
 
 use std::sync::mpsc::{channel, Receiver};
 
+use beamistry_core::{Connection, Firmware};
 use egui::RichText;
-use openlaser_core::{Connection, Firmware};
 
 use crate::app::App;
 use crate::i18n::{tf, tr};
@@ -177,7 +177,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                 let (name, g) = (format!("{}.gcode", file(&d.name)), d.gcode.clone());
                 std::thread::spawn(move || {
                     let _ = tx.send(
-                        openlaser_drivers::moonraker::upload_gcode(&url, &name, &g)
+                        beamistry_drivers::moonraker::upload_gcode(&url, &name, &g)
                             .map_err(|e| e.to_string()),
                     );
                 });

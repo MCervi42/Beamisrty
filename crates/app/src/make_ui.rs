@@ -3,14 +3,14 @@
 //! barcodes and serial numbers, and test pieces for kerf, fit and scale.
 //! Each shows a live preview and adds its result to the design.
 
-use egui::{pos2, vec2, Color32, DragValue, RichText, Sense, Stroke, Ui};
-use kurbo::{Affine, BezPath, Point, Shape as _};
-use openlaser_core::carton::{CartonParams, CartonStyle, FoldStyle, TuckKind};
-use openlaser_core::make::{
+use beamistry_core::carton::{CartonParams, CartonStyle, FoldStyle, TuckKind};
+use beamistry_core::make::{
     self, BoxStyle, FoamParams, GearParams, HingeParams, Parts, Pocket, PocketShape, QrLevel, Role,
     StorageParams,
 };
-use openlaser_core::{LayerMode, Operation, PALETTE};
+use beamistry_core::{LayerMode, Operation, PALETTE};
+use egui::{pos2, vec2, Color32, DragValue, RichText, Sense, Stroke, Ui};
+use kurbo::{Affine, BezPath, Point, Shape as _};
 
 use crate::app::{App, Phase};
 use crate::i18n::{tf, tr};
@@ -77,7 +77,7 @@ impl Kind {
             Kind::Qr => "Engraved as a fill. Keep modules at least 0.5 mm, and test-scan before cutting many.",
             Kind::Barcode => "Code 128, any plain text or number. Bars are engraved; the frame shows the quiet zone.",
             Kind::Serials => "Numbered labels in a grid: tags, keyrings, batches.",
-            Kind::Kerf => "Cut the strip, push the pieces together and measure them. OpenLaser works out the kerf.",
+            Kind::Kerf => "Cut the strip, push the pieces together and measure them. Beamistry works out the kerf.",
             Kind::Fit => "Slots of rising width. Push a scrap of the material into each: the snug one is the joint width to aim for.",
             Kind::Ruler => "Check the machine's scale and backlash: measure the square with calipers, and check the circle is round.",
         }
@@ -234,7 +234,7 @@ impl MakeDialog {
                 }
                 p
             }
-            Kind::Carton => openlaser_core::carton::carton(&self.carton),
+            Kind::Carton => beamistry_core::carton::carton(&self.carton),
             Kind::Foam => make::foam_insert(&self.foam, &self.pockets),
             Kind::Gear => make::gear(&self.gear),
             Kind::Hinge => make::living_hinge(&self.hinge),
@@ -262,7 +262,7 @@ impl MakeDialog {
                     let (c, r) = (i % self.cols.max(1), i / self.cols.max(1));
                     let at = Point::new(c as f64 * self.pitch_x, -(r as f64) * self.pitch_y);
                     p.extend(
-                        openlaser_core::font::text_path(&self.serial(i), at, self.text_h)
+                        beamistry_core::font::text_path(&self.serial(i), at, self.text_h)
                             .elements()
                             .iter()
                             .copied(),
@@ -305,6 +305,9 @@ fn text(ui: &mut Ui, label: &str, v: &mut String) {
 }
 
 fn form(d: &mut MakeDialog, ui: &mut Ui) {
+    if d.kind == Kind::Carton {
+        carton_pickers(&mut d.carton, ui);
+    }
     egui::Grid::new("make-form")
         .num_columns(2)
         .spacing(vec2(12.0, 7.0))
@@ -711,28 +714,71 @@ fn form(d: &mut MakeDialog, ui: &mut Ui) {
         });
 }
 
+/// Box styles and fold lines as pictures: the actual flat layout of each
+/// style, and what each kind of fold line looks like.
+fn carton_pickers(c: &mut CartonParams, ui: &mut Ui) {
+    use crate::illustrate::{self, Draw};
+    theme::section_label(ui, tr("Style"));
+    let layouts: Vec<_> = CartonStyle::ALL
+        .iter()
+        .map(|&style| {
+            let p = CartonParams {
+                style,
+                lid: true,
+                fold: FoldStyle::Score,
+                ..c.clone()
+            };
+            beamistry_core::carton::carton(&p)
+        })
+        .collect();
+    let draws: Vec<illustrate::BoxedDraw> = layouts
+        .iter()
+        .map(|parts| {
+            Box::new(move |p: &egui::Painter, r: egui::Rect| illustrate::dieline(p, r, parts))
+                as illustrate::BoxedDraw
+        })
+        .collect();
+    let items: Vec<(bool, Draw, &str, &str)> = CartonStyle::ALL
+        .iter()
+        .zip(&draws)
+        .map(|(&st, d)| {
+            (
+                c.style == st,
+                d.as_ref() as Draw,
+                tr(st.label()),
+                tr(st.help()),
+            )
+        })
+        .collect();
+    if let Some(i) = illustrate::tiles(ui, 150.0, &items) {
+        c.style = CartonStyle::ALL[i];
+    }
+    theme::section_label(ui, tr("Folds"));
+    let score = |p: &egui::Painter, r: egui::Rect| illustrate::fold(p, r, false);
+    let perf = |p: &egui::Painter, r: egui::Rect| illustrate::fold(p, r, true);
+    let folds: [(bool, Draw, &str, &str); 2] = [
+        (
+            c.fold == FoldStyle::Score,
+            &score,
+            tr("Scored line"),
+            tr("A line at low power (the material's Score settings): card and boxboard."),
+        ),
+        (
+            c.fold == FoldStyle::Perforated,
+            &perf,
+            tr("Perforated"),
+            tr("Short cuts with gaps: folds easily in thick corrugated board."),
+        ),
+    ];
+    match illustrate::tiles(ui, 150.0, &folds) {
+        Some(0) => c.fold = FoldStyle::Score,
+        Some(1) => c.fold = FoldStyle::Perforated,
+        _ => {}
+    }
+    ui.add_space(4.0);
+}
+
 fn carton_form(c: &mut CartonParams, ui: &mut Ui) {
-    ui.label(tr("Style"));
-    egui::ComboBox::from_id_salt("carton-style")
-        .selected_text(tr(c.style.label()))
-        .width(240.0)
-        .show_ui(ui, |ui| {
-            for st in CartonStyle::ALL {
-                ui.selectable_value(&mut c.style, st, tr(st.label()))
-                    .on_hover_text(tr(st.help()));
-            }
-        });
-    ui.end_row();
-    ui.label("");
-    ui.add(
-        egui::Label::new(
-            RichText::new(tr(c.style.help()))
-                .color(theme::muted())
-                .size(12.0),
-        )
-        .wrap(),
-    );
-    ui.end_row();
     num(
         ui,
         tr("Length (inside)"),
@@ -833,18 +879,6 @@ fn carton_form(c: &mut CartonParams, ui: &mut Ui) {
         });
         ui.end_row();
     }
-    ui.label(tr("Folds"));
-    ui.horizontal_wrapped(|ui| {
-        ui.radio_value(&mut c.fold, FoldStyle::Score, tr("Scored line"))
-            .on_hover_text(tr(
-                "A line at low power (the material's Score settings): card and boxboard.",
-            ));
-        ui.radio_value(&mut c.fold, FoldStyle::Perforated, tr("Perforated"))
-            .on_hover_text(tr(
-                "Short cuts with gaps: folds easily in thick corrugated board.",
-            ));
-    });
-    ui.end_row();
     if c.fold == FoldStyle::Perforated {
         ui.label(tr("Cut / gap"));
         ui.horizontal(|ui| {
@@ -863,7 +897,7 @@ fn carton_form(c: &mut CartonParams, ui: &mut Ui) {
         });
         ui.end_row();
     }
-    if let Some((w, h)) = openlaser_core::carton::flat_size(c) {
+    if let Some((w, h)) = beamistry_core::carton::flat_size(c) {
         ui.label(tr("Flat size"));
         ui.label(RichText::new(format!("{w:.0} × {h:.0} mm")).strong());
         ui.end_row();
@@ -993,7 +1027,7 @@ fn preview(ui: &mut Ui, parts: &Parts) {
         )
     };
     for (role, path) in parts {
-        let f = openlaser_core::geom::flatten(path, 0.5 / s.max(1e-6));
+        let f = beamistry_core::geom::flatten(path, 0.5 / s.max(1e-6));
         let color = match role {
             Role::Cut => theme::on_bed(theme::color32(PALETTE[2])),
             Role::Score => theme::on_bed(theme::color32(PALETTE[1])),
@@ -1050,7 +1084,7 @@ fn preview(ui: &mut Ui, parts: &Parts) {
 
 /// Puts generated parts in the design, centred on the bed, each kind on
 /// its own layer (with the material's settings for new layers).
-fn add_parts(app: &mut App, parts: Parts) -> Vec<openlaser_core::ShapeId> {
+fn add_parts(app: &mut App, parts: Parts) -> Vec<beamistry_core::ShapeId> {
     let Some(b) = parts
         .iter()
         .map(|(_, q)| q.bounding_box())
@@ -1104,7 +1138,7 @@ fn add(app: &mut App, d: &MakeDialog) {
         for i in 0..d.count.min(500) {
             let (c, r) = (i % d.cols.max(1), i / d.cols.max(1));
             let at = origin + kurbo::Vec2::new(c as f64 * d.pitch_x, -(r as f64) * d.pitch_y);
-            let t = openlaser_core::text::TextData {
+            let t = beamistry_core::text::TextData {
                 content: d.serial(i),
                 family: family.clone(),
                 height_mm: d.text_h,

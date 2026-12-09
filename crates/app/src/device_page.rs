@@ -3,9 +3,9 @@
 //! slicers. Status, temperatures, homing, the printer's macros, devices,
 //! console, and a link to the printer's web interface.
 
+use beamistry_core::{Connection, Firmware};
+use beamistry_drivers::Command;
 use egui::{vec2, DragValue, RichText, Ui};
-use openlaser_core::{Connection, Firmware};
-use openlaser_drivers::Command;
 
 use crate::app::{App, Link};
 use crate::i18n::{tf, tr};
@@ -112,7 +112,7 @@ fn page(app: &mut App, ui: &mut Ui) {
                     controls::head_card(app, ui);
                     ui.add_space(10.0);
                 }
-                if let openlaser_core::Connection::Moonraker { url } = prof.connection.clone() {
+                if let beamistry_core::Connection::Moonraker { url } = prof.connection.clone() {
                     theme::card().show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         crate::backups::panel(app, ui, &url);

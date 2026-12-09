@@ -5,9 +5,9 @@
 //! per test cell). The focus and raster speed tests are ready-made G-code, as
 //! they move Z or stress the machine in ways a design can't express.
 
+use beamistry_core::{testgen, LayerMode, Operation};
+use beamistry_drivers::Command;
 use egui::{vec2, DragValue, RichText, Ui};
-use openlaser_core::{testgen, LayerMode, Operation};
-use openlaser_drivers::Command;
 
 use crate::app::{App, Phase};
 use crate::i18n::tr;
@@ -260,7 +260,7 @@ fn gcode(app: &App, d: &ToolDialog) -> Option<String> {
                 .into_iter()
                 .map(f64::round)
                 .collect();
-            Some(openlaser_gcode::raster_speed_test(
+            Some(beamistry_gcode::raster_speed_test(
                 &opts, &speeds, dot_mm, power,
             ))
         }
@@ -268,7 +268,7 @@ fn gcode(app: &App, d: &ToolDialog) -> Option<String> {
     }
 }
 
-fn design(d: &ToolDialog) -> Option<openlaser_core::Document> {
+fn design(d: &ToolDialog) -> Option<beamistry_core::Document> {
     match d {
         ToolDialog::Grid(p) => Some(testgen::material_grid(p)),
         ToolDialog::Dots {

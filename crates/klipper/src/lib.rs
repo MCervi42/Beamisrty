@@ -5,9 +5,9 @@
 //! Everything here is pure: it works on the JSON Klipper reports through
 //! Moonraker (`configfile.settings`) and on config text, so it is fully
 //! testable without a printer. The network side lives in
-//! `openlaser_drivers::moonraker::setup`.
+//! `beamistry_drivers::moonraker::setup`.
 
-use openlaser_core::{Device, DeviceControl, DeviceKind, KlipperSetup, LaserOutput, ZAxis};
+use beamistry_core::{Device, DeviceControl, DeviceKind, KlipperSetup, LaserOutput, ZAxis};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -29,9 +29,9 @@ pub struct PinUse {
 /// How a pause or cancel will turn the laser off.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PauseHooks {
-    /// No PAUSE/RESUME/CANCEL_PRINT macros: OpenLaser defines safe wrappers.
+    /// No PAUSE/RESUME/CANCEL_PRINT macros: Beamistry defines safe wrappers.
     Wrappers,
-    /// Mainsail/Fluidd client macros. OpenLaser hooks in through
+    /// Mainsail/Fluidd client macros. Beamistry hooks in through
     /// `_CLIENT_VARIABLE`. `user_defined` means the user already has their own
     /// `_CLIENT_VARIABLE` section, which then needs two lines added by hand
     /// unless `configured` is already true.
@@ -63,9 +63,9 @@ pub struct PrinterFacts {
     pub tools: Vec<u32>,
     /// `fan_generic` names, usable as exhaust fan.
     pub generic_fans: Vec<String>,
-    /// An OpenLaser config is already installed.
+    /// A Beamistry config is already installed.
     pub already_installed: bool,
-    /// Laser commands defined by something other than OpenLaser.
+    /// Laser commands defined by something other tha Beamistry.
     pub conflicting_macros: Vec<String>,
     pub pause_hooks: PauseHooks,
     /// Fans, pins and LEDs the app could offer buttons for.
@@ -150,7 +150,7 @@ impl PrinterFacts {
         self.travel.map(|(x0, y0, x1, y1)| (x1 - x0, y1 - y0))
     }
 
-    /// The section that already uses `pin`, ignoring OpenLaser's own sections.
+    /// The section that already uses `pin`, ignoring Beamistry's own sections.
     pub fn pin_owner(&self, pin: &str) -> Option<&str> {
         let want = normalize_pin(pin)?;
         self.used_pins
@@ -330,7 +330,7 @@ pub fn analyse(settings: &Value, toolhead: Option<&Value>) -> PrinterFacts {
         }
     }
 
-    // A macro's gcode plus its description: OpenLaser's own macros say so in either.
+    // A macro's gcode plus its description: Beamistry's own macros say so in either.
     let macro_text = |name: &str| {
         sec(&format!("gcode_macro {name}"))
             .map(|m| {
@@ -345,14 +345,19 @@ pub fn analyse(settings: &Value, toolhead: Option<&Value>) -> PrinterFacts {
     };
     let already_installed =
         has(LaserOutput::PwmTool.section()) || has(LaserOutput::OutputPin.section());
+    // Ours: they call OPENLASER_* macros, or say Beamistry (OpenLaser
+    // before the rename) in their description.
+    let ours = |name: &str| {
+        let t = macro_text(name);
+        t.contains("openlaser") || t.contains("beamistry")
+    };
     let conflicting_macros: Vec<String> = ["m3", "m4", "m5"]
         .iter()
-        .filter(|m| macros.contains(**m) && !macro_text(m).contains("openlaser"))
+        .filter(|m| macros.contains(**m) && !ours(m))
         .map(|m| m.to_uppercase())
         .collect();
 
     // How will PAUSE and CANCEL_PRINT turn the laser off?
-    let ours = |name: &str| macro_text(name).contains("openlaser");
     let defines = |name: &str| macros.contains(name) && !ours(name);
     let client = sec("gcode_macro pause")
         .map(|m| as_text(get(m, "rename_existing")).eq_ignore_ascii_case("pause_base"))
@@ -369,7 +374,7 @@ pub fn analyse(settings: &Value, toolhead: Option<&Value>) -> PrinterFacts {
                     .to_lowercase()
                     .contains("openlaser")
         });
-        // A _CLIENT_VARIABLE written by OpenLaser itself is not the user's.
+        // A _CLIENT_VARIABLE written by Beamistry itself is not the user's.
         let user_defined = cv.is_some() && !ours("_client_variable");
         PauseHooks::ClientMacros {
             user_defined,
@@ -522,7 +527,7 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
             out.push(issue(
                 Level::Info,
                 format!(
-                    "Swappable head: in laser mode OpenLaser turns these off, and turns them \
+                    "Swappable head: in laser mode Beamistry turns these off, and turns them \
                      back on in printer mode: {}. Switch modes from the Device page after swapping \
                      the head. SAVE_CONFIG is blocked in laser mode so saved values can't be lost.",
                     plan.off
@@ -566,7 +571,7 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
                     format!(
                         "{} is the heater output of [{owner}]. If the laser head replaces the print \
                          head on the same connector (Hermit Crab and similar), tick \"Swappable head\": \
-                         OpenLaser then switches between printer and laser mode. Otherwise one output \
+                         Beamistry then switches between printer and laser mode. Otherwise one output \
                          can't do two jobs: comment out [{owner}] first.",
                         setup.power_pin.trim()
                     ),
@@ -636,7 +641,7 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
         out.push(issue(
             Level::Error,
             format!(
-                "Your config already defines {m}. OpenLaser needs M3, M4 and M5 for the laser: \
+                "Your config already defines {m}. Beamistry needs M3, M4 and M5 for the laser: \
                  remove or rename yours first."
             ),
         ));
@@ -650,7 +655,7 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
     if facts.has_toolchanger && setup.laser_tool.is_none() {
         out.push(issue(
             Level::Warning,
-            "This is a toolchanger: choose the laser's tool number so OpenLaser can pick it up.",
+            "This is a toolchanger: choose the laser's tool number so Beamistry can pick it up.",
         ));
     }
     if let Some(t) = setup.laser_tool {
@@ -681,20 +686,20 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
         } => out.push(issue(
             Level::Warning,
             "Pausing from Mainsail or Fluidd won't turn the laser off until you add two lines to \
-             your _CLIENT_VARIABLE macro (shown on the next step). OpenLaser's own Pause and Stop \
+             your _CLIENT_VARIABLE macro (shown on the next step). Beamistry's own Pause and Stop \
              buttons are safe either way.",
         )),
         PauseHooks::Manual { pause_ok, cancel_ok } if !(*pause_ok && *cancel_ok) => out.push(issue(
             Level::Warning,
             "You have custom PAUSE or CANCEL_PRINT macros. Add `_OPENLASER_SAFE_OFF` as their first \
-             line so they turn the laser off. OpenLaser's own Pause and Stop buttons are safe either way.",
+             line so they turn the laser off. Beamistry's own Pause and Stop buttons are safe either way.",
         )),
         _ => {}
     }
     if facts.already_installed {
         out.push(issue(
             Level::Info,
-            "An OpenLaser config is already installed. Installing updates it.",
+            "A Beamistry config is already installed. Installing updates it.",
         ));
     }
     out
@@ -757,7 +762,7 @@ fn probe_macros(w: &mut String, z: &ZAxis) {
         let _ = writeln!(w, "  {{% if pr is none %}}");
         let _ = writeln!(
             w,
-            "    {{action_raise_error(\"OpenLaser: no [bltouch] or [probe] section in printer.cfg\")}}"
+            "    {{action_raise_error(\"Beamistry: no [bltouch] or [probe] section in printer.cfg\")}}"
         );
         let _ = writeln!(w, "  {{% endif %}}");
         let _ = writeln!(
@@ -778,7 +783,7 @@ fn probe_macros(w: &mut String, z: &ZAxis) {
     let _ = writeln!(w, "[gcode_macro OPENLASER_PROBE_FOCUS]");
     let _ = writeln!(
         w,
-        "description: OpenLaser: touch the material with the probe at X, Y and focus on it. OFFSET=focus minus probe trigger height"
+        "description: Beamistry: touch the material with the probe at X, Y and focus on it. OFFSET=focus minus probe trigger height"
     );
     let _ = writeln!(w, "gcode:");
     go_over(w);
@@ -801,7 +806,7 @@ fn probe_macros(w: &mut String, z: &ZAxis) {
     let _ = writeln!(w, "[gcode_macro OPENLASER_PROBE_REPORT]");
     let _ = writeln!(
         w,
-        "description: OpenLaser: probe at X, Y and report the trigger height (calibration)"
+        "description: Beamistry: probe at X, Y and report the trigger height (calibration)"
     );
     let _ = writeln!(w, "gcode:");
     go_over(w);
@@ -820,7 +825,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     let mut c = String::new();
     let w = &mut c;
     let pin = |p: &str| p.trim().to_string();
-    let _ = writeln!(w, "# OpenLaser laser support for Klipper");
+    let _ = writeln!(w, "# Beamistry laser support for Klipper");
     let _ = writeln!(
         w,
         "# This file ADDS the laser to your printer's config. It is not a printer config"
@@ -828,7 +833,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     let _ = writeln!(w, "# on its own: never use it instead of printer.cfg.");
     let _ = writeln!(
         w,
-        "# Generated by OpenLaser {version}. Re-run the setup assistant to change it;"
+        "# Generated by Beamistry {version}. Re-run the setup assistant to change it;"
     );
     let _ = writeln!(
         w,
@@ -894,7 +899,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
         let _ = writeln!(w, "[gcode_macro _OPENLASER_POWER_ON]");
         let _ = writeln!(
             w,
-            "description: OpenLaser: laser power on, then wait for the driver"
+            "description: Beamistry: laser power on, then wait for the driver"
         );
         let _ = writeln!(w, "gcode:");
         let _ = writeln!(w, "  SET_PIN PIN=openlaser_laser VALUE=0");
@@ -924,19 +929,19 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
             "# SAVE_CONFIG would drop their saved values. Switch back to printer mode first."
         );
         let _ = writeln!(w, "[gcode_macro SAVE_CONFIG]");
-        let _ = writeln!(w, "description: OpenLaser: blocked in laser mode");
+        let _ = writeln!(w, "description: Beamistry: blocked in laser mode");
         let _ = writeln!(w, "rename_existing: _OPENLASER_SAVE_CONFIG_BASE");
         let _ = writeln!(w, "gcode:");
         let _ = writeln!(
             w,
-            "  {{action_raise_error(\"OpenLaser: SAVE_CONFIG is off in laser mode. Switch to printer mode in OpenLaser first, then save.\")}}"
+            "  {{action_raise_error(\"Beamistry: SAVE_CONFIG is off in laser mode. Switch to printer mode in Beamistry first, then save.\")}}"
         );
         let _ = writeln!(w);
     }
     let _ = writeln!(w, "[gcode_macro OPENLASER_POWER]");
     let _ = writeln!(
         w,
-        "description: OpenLaser: laser power supply on or off. STATE=1 or 0"
+        "description: Beamistry: laser power supply on or off. STATE=1 or 0"
     );
     let _ = writeln!(w, "gcode:");
     let _ = writeln!(w, "  {{% if params.STATE|default(0)|int == 1 %}}");
@@ -945,7 +950,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     } else {
         let _ = writeln!(
             w,
-            "    {{action_respond_info(\"OpenLaser: the laser is always powered\")}}"
+            "    {{action_respond_info(\"Beamistry: the laser is always powered\")}}"
         );
     }
     let _ = writeln!(w, "  {{% else %}}");
@@ -1016,13 +1021,13 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     }
     if !setup.flame_pin.trim().is_empty() || (!sensor.is_empty() && setup.watch_max_c > 0.0) {
         let _ = writeln!(w, "[gcode_macro _OPENLASER_ALARM]");
-        let _ = writeln!(w, "description: OpenLaser: a safety sensor tripped");
+        let _ = writeln!(w, "description: Beamistry: a safety sensor tripped");
         let _ = writeln!(w, "gcode:");
         let _ = writeln!(w, "  _OPENLASER_SAFE_OFF");
         let _ = writeln!(w, "  {{% if printer.print_stats.state == \"printing\" %}}");
         let _ = writeln!(w, "    PAUSE");
         let _ = writeln!(w, "  {{% endif %}}");
-        let _ = writeln!(w, "  RESPOND TYPE=error MSG=\"OpenLaser safety stop: {{params.REASON|default('sensor')}}. Laser off.\"");
+        let _ = writeln!(w, "  RESPOND TYPE=error MSG=\"Beamistry safety stop: {{params.REASON|default('sensor')}}. Laser off.\"");
         let _ = writeln!(w);
     }
 
@@ -1033,7 +1038,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
 
     // Laser power commands. M3 remembers the power so RESUME can restore it.
     let _ = writeln!(w, "[gcode_macro M3]");
-    let _ = writeln!(w, "description: OpenLaser: laser on at power S (0-1000)");
+    let _ = writeln!(w, "description: Beamistry: laser on at power S (0-1000)");
     let _ = writeln!(w, "variable_power: 0");
     let _ = writeln!(w, "gcode:");
     let _ = writeln!(w, "  {{% set s = params.S|default(0)|float %}}");
@@ -1050,13 +1055,13 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     let _ = writeln!(w, "[gcode_macro M4]");
     let _ = writeln!(
         w,
-        "description: OpenLaser: same as M3 (Klipper has no dynamic power mode)"
+        "description: Beamistry: same as M3 (Klipper has no dynamic power mode)"
     );
     let _ = writeln!(w, "gcode:");
     let _ = writeln!(w, "  M3 {{rawparams}}");
     let _ = writeln!(w);
     let _ = writeln!(w, "[gcode_macro M5]");
-    let _ = writeln!(w, "description: OpenLaser: laser off");
+    let _ = writeln!(w, "description: Beamistry: laser off");
     let _ = writeln!(w, "gcode:");
     let _ = writeln!(w, "  SET_PIN PIN=openlaser_laser VALUE=0");
     let _ = writeln!(w);
@@ -1064,7 +1069,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     let _ = writeln!(w, "[gcode_macro _OPENLASER_SAFE_OFF]");
     let _ = writeln!(
         w,
-        "description: OpenLaser: laser, laser power and air assist off"
+        "description: Beamistry: laser, laser power and air assist off"
     );
     let _ = writeln!(w, "gcode:");
     let _ = writeln!(w, "  SET_PIN PIN=openlaser_laser VALUE=0");
@@ -1080,7 +1085,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     let _ = writeln!(w, "[gcode_macro OPENLASER_START]");
     let _ = writeln!(
         w,
-        "description: OpenLaser: prepare for a laser job. THICKNESS=material mm, FOCUS=focus height mm"
+        "description: Beamistry: prepare for a laser job. THICKNESS=material mm, FOCUS=focus height mm"
     );
     let _ = writeln!(w, "gcode:");
     let _ = writeln!(
@@ -1096,7 +1101,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     let _ = writeln!(w, "  {{% if 'x' not in printer.toolhead.homed_axes or 'y' not in printer.toolhead.homed_axes %}}");
     let _ = writeln!(
         w,
-        "    {{action_raise_error(\"OpenLaser: home X and Y before starting a laser job\")}}"
+        "    {{action_raise_error(\"Beamistry: home X and Y before starting a laser job\")}}"
     );
     let _ = writeln!(w, "  {{% endif %}}");
     if let Some(t) = setup.laser_tool {
@@ -1106,7 +1111,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
         let _ = writeln!(w, "  {{% if 'z' not in printer.toolhead.homed_axes %}}");
         let _ = writeln!(
             w,
-            "    {{action_raise_error(\"OpenLaser: home Z so the laser can be focused\")}}"
+            "    {{action_raise_error(\"Beamistry: home Z so the laser can be focused\")}}"
         );
         let _ = writeln!(w, "  {{% endif %}}");
         let _ = writeln!(w, "  {{% set z = focus + thickness %}}");
@@ -1129,7 +1134,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     }
 
     let _ = writeln!(w, "[gcode_macro OPENLASER_END]");
-    let _ = writeln!(w, "description: OpenLaser: finish a laser job");
+    let _ = writeln!(w, "description: Beamistry: finish a laser job");
     let _ = writeln!(w, "gcode:");
     let _ = writeln!(w, "  _OPENLASER_SAFE_OFF");
     if z.end_lift_mm > 0.0 {
@@ -1158,10 +1163,10 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     }
     let _ = writeln!(w);
 
-    // Pause/resume used by OpenLaser's own buttons: always safe, and resume
+    // Pause/resume used by Beamistry's own buttons: always safe, and resume
     // restores the power only after the toolhead is back in place.
     let _ = writeln!(w, "[gcode_macro OPENLASER_PAUSE]");
-    let _ = writeln!(w, "description: OpenLaser: pause with the laser off");
+    let _ = writeln!(w, "description: Beamistry: pause with the laser off");
     let _ = writeln!(w, "gcode:");
     let _ = writeln!(w, "  _OPENLASER_SAFE_OFF");
     let _ = writeln!(w, "  PAUSE");
@@ -1169,7 +1174,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     let _ = writeln!(w, "[gcode_macro OPENLASER_RESUME]");
     let _ = writeln!(
         w,
-        "description: OpenLaser: resume and restore the laser power"
+        "description: Beamistry: resume and restore the laser power"
     );
     let _ = writeln!(w, "gcode:");
     let _ = writeln!(
@@ -1195,7 +1200,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
                 let _ = writeln!(w, "[gcode_macro {name}]");
                 let _ = writeln!(
                     w,
-                    "description: OpenLaser: {} with the laser off",
+                    "description: Beamistry: {} with the laser off",
                     name.to_lowercase().replace('_', " ")
                 );
                 let _ = writeln!(w, "rename_existing: {base}");
@@ -1211,10 +1216,10 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
         } => {
             let _ = writeln!(
                 w,
-                "# Hooks OpenLaser into the Mainsail/Fluidd PAUSE and CANCEL_PRINT macros."
+                "# Hooks Beamistry into the Mainsail/Fluidd PAUSE and CANCEL_PRINT macros."
             );
             let _ = writeln!(w, "[gcode_macro _CLIENT_VARIABLE]");
-            let _ = writeln!(w, "description: OpenLaser: client macro settings");
+            let _ = writeln!(w, "description: Beamistry: client macro settings");
             let _ = writeln!(w, "variable_user_pause_macro : \"_OPENLASER_SAFE_OFF\"");
             let _ = writeln!(w, "variable_user_cancel_macro: \"_OPENLASER_SAFE_OFF\"");
             let _ = writeln!(w, "gcode:");
@@ -1232,7 +1237,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     c
 }
 
-/// Whether `printer.cfg` already includes the OpenLaser config.
+/// Whether `printer.cfg` already includes the Beamistry config.
 pub fn has_include(printer_cfg: &str) -> bool {
     printer_cfg.lines().any(|l| {
         let l = l.split('#').next().unwrap_or("").trim().to_lowercase();
