@@ -341,6 +341,17 @@ pub fn frame_card(app: &mut App, ui: &mut Ui) {
                     .size(11.5),
             );
         }
+        ui.horizontal_wrapped(|ui| {
+            let l = ui.label(tr("Framing speed"));
+            ui.add(
+                egui::DragValue::new(&mut app.settings.profile_mut().frame_speed_mm_min)
+                    .range(60.0..=30_000.0)
+                    .speed(20.0)
+                    .suffix(" mm/min"),
+            )
+            .labelled_by(l.id)
+            .on_hover_text(tr("How fast the head goes round the job while framing. Slower makes the pointer's line easier to follow."));
+        });
         if let Some(p) = app.material_problem() {
             ui.label(RichText::new(p).color(theme::warn()));
         }

@@ -731,10 +731,29 @@ fn machine(app: &mut App, ui: &mut Ui) {
         }
     });
     ui.add_space(8.0);
+    // The calibrations, with what's done.
+    let start_cal = egui::CollapsingHeader::new(RichText::new(t("Calibrations")).strong())
+        .default_open(true)
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(t("Worth doing once per machine, in this order."))
+                    .color(theme::muted())
+                    .size(12.0),
+            );
+            crate::calib_list::show(app.settings.profile(), ui)
+        })
+        .body_returned
+        .flatten();
+    if let Some(c) = start_cal {
+        app.settings_open = false;
+        c.open(app);
+        return;
+    }
     let i = app.settings.active_profile;
     let ports = app.serial_ports.clone();
     let p = &mut app.settings.profiles[i];
     let fw = p.firmware;
+    ui.add_space(10.0);
     theme::section_label(ui, t("Machine"));
     grid(ui, "machine-basic", |ui| {
         row(
@@ -757,6 +776,24 @@ fn machine(app: &mut App, ui: &mut Ui) {
             },
             t("Change it with the setup assistant."),
         );
+        row(
+            ui,
+            t("Laser power"),
+            |ui| {
+                ui.add(
+                    DragValue::new(&mut p.laser_watts)
+                        .range(0.5..=200.0)
+                        .speed(0.1)
+                        .suffix(" W"),
+                )
+            },
+            t("Optical output (not the electrical input). Material presets scale with it."),
+        );
+    });
+
+    ui.add_space(10.0);
+    theme::section_label(ui, t("Work area"));
+    grid(ui, "machine-area", |ui| {
         row(
             ui,
             t("Work area"),
@@ -795,21 +832,27 @@ fn machine(app: &mut App, ui: &mut Ui) {
                 }
                 r.response
             },
-            t("Where the bed's front-left corner is, in the laser's coordinates. Negative when the head goes past the bed at the endstops. Easiest to find with Device page › Find the bed corners."),
+            t("Where the bed's front-left corner is, in the laser's coordinates. Negative when the head goes past the bed at the endstops. Easiest to measure with the bed and axes guide (Calibrations, above)."),
         );
         row(
             ui,
-            t("Laser power"),
+            t("Laser offset"),
             |ui| {
-                ui.add(
-                    DragValue::new(&mut p.laser_watts)
-                        .range(0.5..=200.0)
-                        .speed(0.1)
-                        .suffix(" W"),
-                )
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("X");
+                    ui.add(DragValue::new(&mut p.laser_offset_mm[0]).range(-200.0..=200.0).speed(0.05).suffix(" mm"));
+                    ui.label("Y");
+                    ui.add(DragValue::new(&mut p.laser_offset_mm[1]).range(-200.0..=200.0).speed(0.05).suffix(" mm"))
+                })
+                .inner
             },
-            t("Optical output (not the electrical input). Material presets scale with it."),
+            t("Where the beam lands compared with the position the machine reports. Measure it with Tools › Laser offset calibration."),
         );
+    });
+
+    ui.add_space(10.0);
+    theme::section_label(ui, t("Motion"));
+    grid(ui, "machine-motion", |ui| {
         row(
             ui,
             t("Travel speed"),
@@ -821,7 +864,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
                         .suffix(" mm/min"),
                 )
             },
-            t("Moves with the laser off, and framing."),
+            t("Moves with the laser off."),
         );
         row(
             ui,
@@ -844,6 +887,11 @@ fn machine(app: &mut App, ui: &mut Ui) {
                 t("Must match GRBL's $30 (usually 1000)."),
             );
         }
+    });
+
+    ui.add_space(10.0);
+    theme::section_label(ui, t("Pointer and framing"));
+    grid(ui, "machine-pointer", |ui| {
         row(
             ui,
             t("Pointer power"),
@@ -852,78 +900,72 @@ fn machine(app: &mut App, ui: &mut Ui) {
         );
         row(
             ui,
-            t("Laser offset"),
-            |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("X");
-                    ui.add(DragValue::new(&mut p.laser_offset_mm[0]).range(-200.0..=200.0).speed(0.05).suffix(" mm"));
-                    ui.label("Y");
-                    ui.add(DragValue::new(&mut p.laser_offset_mm[1]).range(-200.0..=200.0).speed(0.05).suffix(" mm"))
-                })
-                .inner
-            },
-            t("Where the beam lands compared with the position the machine reports. Measure it with Tools › Laser offset calibration."),
+            t("Framing speed"),
+            |ui| ui.add(DragValue::new(&mut p.frame_speed_mm_min).range(60.0..=30_000.0).speed(20.0).suffix(" mm/min")),
+            t("How fast the head goes round the job while framing, with the pointer or with the laser off."),
         );
+    });
+
+    ui.add_space(10.0);
+    theme::section_label(ui, t("Connection"));
+    grid(ui, "machine-conn", |ui| {
         row(
             ui,
             t("Camera"),
             |ui| ui.add(egui::TextEdit::singleline(&mut p.camera_url).hint_text(t("from the printer")).desired_width(260.0)),
             t("A camera picture address (JPEG snapshot). Leave empty to use the printer's camera (Moonraker)."),
         );
-    });
-
-    ui.add_space(10.0);
-    theme::section_label(ui, t("Connection"));
-    grid(ui, "machine-conn", |ui| match &mut p.connection {
-        Connection::Serial { port, baud } => {
-            row(
-                ui,
-                t("Port"),
-                |ui| {
-                    egui::ComboBox::from_id_salt("set-port")
-                        .selected_text(if port.is_empty() {
-                            t("Choose…").to_string()
-                        } else {
-                            port.clone()
-                        })
-                        .show_ui(ui, |ui| {
-                            for pt in &ports {
-                                ui.selectable_value(port, pt.clone(), pt);
-                            }
-                        })
-                        .response
-                },
-                "",
-            );
-            row(
-                ui,
-                t("Speed (baud)"),
-                |ui| {
-                    egui::ComboBox::from_id_salt("set-baud")
-                        .selected_text(baud.to_string())
-                        .show_ui(ui, |ui| {
-                            for b in [9600u32, 57_600, 115_200, 230_400, 250_000] {
-                                ui.selectable_value(baud, b, b.to_string());
-                            }
-                        })
-                        .response
-                },
-                t("115200 for almost every GRBL board."),
-            );
-        }
-        Connection::Moonraker { url } => {
-            row(
-                ui,
-                t("Printer address"),
-                |ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(url)
-                            .hint_text("http://voron.local")
-                            .desired_width(260.0),
-                    )
-                },
-                t("The address of Mainsail or Fluidd, e.g. http://192.168.1.50"),
-            );
+        match &mut p.connection {
+            Connection::Serial { port, baud } => {
+                row(
+                    ui,
+                    t("Port"),
+                    |ui| {
+                        egui::ComboBox::from_id_salt("set-port")
+                            .selected_text(if port.is_empty() {
+                                t("Choose…").to_string()
+                            } else {
+                                port.clone()
+                            })
+                            .show_ui(ui, |ui| {
+                                for pt in &ports {
+                                    ui.selectable_value(port, pt.clone(), pt);
+                                }
+                            })
+                            .response
+                    },
+                    "",
+                );
+                row(
+                    ui,
+                    t("Speed (baud)"),
+                    |ui| {
+                        egui::ComboBox::from_id_salt("set-baud")
+                            .selected_text(baud.to_string())
+                            .show_ui(ui, |ui| {
+                                for b in [9600u32, 57_600, 115_200, 230_400, 250_000] {
+                                    ui.selectable_value(baud, b, b.to_string());
+                                }
+                            })
+                            .response
+                    },
+                    t("115200 for almost every GRBL board."),
+                );
+            }
+            Connection::Moonraker { url } => {
+                row(
+                    ui,
+                    t("Printer address"),
+                    |ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(url)
+                                .hint_text("http://voron.local")
+                                .desired_width(260.0),
+                        )
+                    },
+                    t("The address of Mainsail or Fluidd, e.g. http://192.168.1.50"),
+                );
+            }
         }
     });
 

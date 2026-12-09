@@ -570,3 +570,140 @@ pub fn offsets_from_above(p: &Painter, r: Rect, dx: f32, dy: f32, what: &str) {
     };
     text(sensor + off, align, what, theme::text());
 }
+
+/// A laser head always fitted beside the print head.
+pub fn head_fixed(p: &Painter, r: Rect) {
+    let x = r.center().x - 12.0;
+    let tip = bed_and_head(p, r, x, r.bottom() - 18.0);
+    p.add(Shape::convex_polygon(
+        vec![
+            tip + vec2(-5.0, 0.0),
+            tip + vec2(5.0, 0.0),
+            tip + vec2(0.0, 7.0),
+        ],
+        ink(),
+        Stroke::NONE,
+    ));
+    let laser = Rect::from_min_max(
+        pos2(x + 16.0, r.top() + 6.0),
+        pos2(x + 30.0, r.bottom() - 22.0),
+    );
+    p.rect_filled(laser, 2.0, theme::surface_hi());
+    p.rect_stroke(
+        laser,
+        2.0,
+        Stroke::new(1.2, theme::accent()),
+        egui::StrokeKind::Inside,
+    );
+    beam(p, pos2(laser.center().x, laser.bottom()), r.bottom() - 4.0);
+}
+
+/// One mount, two heads that swap.
+pub fn head_swap(p: &Painter, r: Rect) {
+    let x = r.center().x;
+    let bottom = bed_and_head(p, r, x - 16.0, r.bottom() - 20.0);
+    beam(p, bottom, r.bottom() - 4.0);
+    // The print head, waiting at the side.
+    let spare = Rect::from_min_max(
+        pos2(x + 12.0, r.top() + 10.0),
+        pos2(x + 34.0, r.bottom() - 24.0),
+    );
+    p.rect_stroke(
+        spare,
+        3.0,
+        Stroke::new(1.0, faint()),
+        egui::StrokeKind::Inside,
+    );
+    let s = Stroke::new(1.3, theme::accent());
+    let y = r.top() + 4.0;
+    p.line_segment([pos2(x - 6.0, y), pos2(x + 20.0, y)], s);
+    p.line_segment([pos2(x + 20.0, y), pos2(x + 16.0, y - 3.0)], s);
+    p.line_segment([pos2(x - 6.0, y), pos2(x - 2.0, y + 3.0)], s);
+}
+
+/// Laser mode on top of the printer's config: everything stays.
+pub fn config_added(p: &Painter, r: Rect) {
+    config_lines(p, r, &[true, true, true, true, true]);
+}
+
+/// Clean laser mode: only the machine's own lines stay.
+pub fn config_clean(p: &Painter, r: Rect) {
+    config_lines(p, r, &[true, false, true, false, false]);
+}
+
+fn config_lines(p: &Painter, r: Rect, on: &[bool]) {
+    let page = Rect::from_center_size(r.center(), vec2(r.height() * 0.9, r.height() - 4.0));
+    p.rect_stroke(
+        page,
+        3.0,
+        Stroke::new(1.0, faint()),
+        egui::StrokeKind::Inside,
+    );
+    let n = on.len() as f32;
+    for (i, &keep) in on.iter().enumerate() {
+        let y = page.top() + 6.0 + (page.height() - 12.0) * (i as f32 + 0.5) / n;
+        let w = page.width() * if i % 2 == 0 { 0.7 } else { 0.55 };
+        let c = if keep {
+            ink()
+        } else {
+            faint().gamma_multiply(0.45)
+        };
+        p.line_segment(
+            [pos2(page.left() + 6.0, y), pos2(page.left() + 6.0 + w, y)],
+            Stroke::new(2.0, c),
+        );
+    }
+    // The laser's own part, added at the end.
+    let y = page.bottom() - 3.0;
+    p.line_segment(
+        [pos2(page.left() + 6.0, y), pos2(page.right() - 8.0, y)],
+        Stroke::new(2.0, theme::accent()),
+    );
+}
+
+/// A bed with heat waves (on) or without (off).
+pub fn bed_heat(p: &Painter, r: Rect, on: bool) {
+    let bed = Rect::from_min_max(
+        pos2(r.left() + r.width() * 0.2, r.bottom() - 12.0),
+        pos2(r.right() - r.width() * 0.2, r.bottom() - 5.0),
+    );
+    p.rect_filled(
+        bed,
+        2.0,
+        if on {
+            theme::warn().gamma_multiply(0.8)
+        } else {
+            faint()
+        },
+    );
+    if on {
+        for k in 0..3 {
+            let x = bed.left() + bed.width() * (0.25 + 0.25 * k as f32);
+            let pts: Vec<Pos2> = (0..=10)
+                .map(|i| {
+                    let t = i as f32 / 10.0;
+                    pos2(
+                        x + (t * 9.0).sin() * 3.0,
+                        bed.top() - 4.0 - t * (r.height() - 24.0),
+                    )
+                })
+                .collect();
+            p.add(Shape::line(pts, Stroke::new(1.3, theme::warn())));
+        }
+    } else {
+        let c = pos2(bed.center().x, r.top() + (bed.top() - r.top()) / 2.0);
+        p.circle_stroke(c, 9.0, Stroke::new(1.3, faint()));
+        p.line_segment(
+            [c + vec2(-6.0, 6.0), c + vec2(6.0, -6.0)],
+            Stroke::new(1.3, faint()),
+        );
+    }
+}
+
+pub fn bed_hot(p: &Painter, r: Rect) {
+    bed_heat(p, r, true);
+}
+
+pub fn bed_cold(p: &Painter, r: Rect) {
+    bed_heat(p, r, false);
+}

@@ -66,9 +66,10 @@ More in [`docs/screens/`](docs/screens/).
 
 - **Finds your printer** on the local network (Moonraker announcements, the
   usual names like `mainsailos.local`, and a quick scan), or type the address.
-- **Klipper setup assistant:** reads pins in use, tools, fans and pause
-  macros; asks how the laser is wired; checks the answers; installs with a
-  backup. Uses `[pwm_tool]` so power keeps up with engraving, with a safety
+- **Klipper setup assistant, step by step:** reads pins in use, tools, fans
+  and pause macros; then how the laser head is fitted, its wiring, focus and
+  safety, one short page each; checks the answers; installs with a backup;
+  and ends with the calibrations worth doing before the first job. Uses `[pwm_tool]` so power keeps up with engraving, with a safety
   timeout. Inverted lasers, and a spare output that powers the laser supply
   only during jobs, are supported.
 - **Swappable heads that share pins:** printer mode and laser mode, switched
@@ -76,9 +77,14 @@ More in [`docs/screens/`](docs/screens/).
   failed restart is rolled back, and `SAVE_CONFIG` is blocked in laser mode
   so saved values aren't lost. The mode is read from the printer's files, so
   it shows even while Klipper is stopped.
+- **Clean laser mode:** laser mode can keep only the boards, motors, drivers
+  and your macros, turning off everything that's only for printing (extruder,
+  fans, bed mesh, levelling, filament sensors). The heated bed is a separate
+  question: keep it or turn it off in laser mode.
 - **Z homing in laser mode:** as in printer mode, an endstop on the frame,
   an inductive sensor (or any switch) on the laser head that becomes Klipper's
-  probe (so it also levels the gantry and makes meshes), or a BLTouch.
+  probe (so it also levels the gantry and makes meshes), or a BLTouch. Z
+  homes with the probe, not the laser, over the middle of the bed.
 - **Repair config files:** one button fixes what older versions got wrong
   and keeps everything else.
 - **Several machines:** add, edit, delete and switch. GRBL over USB too.
@@ -87,9 +93,13 @@ More in [`docs/screens/`](docs/screens/).
 - **Laser test** (Device page or Tools): fire a dot for a set time, burn a
   short line, or turn on a pointer at a tiny power (from 0.1 %) that stays on
   while you jog and switches itself off; the G-code is shown before it's sent.
-- **Find the bed corners:** a step-by-step guide that moves the laser's dot
-  to the bed's front-left and back-right corners and uses them as the work
-  area; coordinates below 0 are shaded on the canvas.
+- **Bed and axes guide:** done once. With the laser's faint dot (it stays on
+  while you move) you find how far each axis really goes, past Klipper's
+  limits if needed, then the bed's four corners. Beamistry writes the laser's
+  own coordinates to Klipper: X 0 Y 0 on the bed's front-left corner, the
+  whole travel usable, the area outside the bed below 0 (shaded on the
+  canvas). Without a laser mode it uses the corners as the work area.
+- **Framing at your speed,** with the pointer or with the laser off.
 - **Power by direction:** diode lasers with a rectangular spot cut deeper
   along one axis. A test (a square at each power) finds what each direction
   needs; jobs then lower the power on the stronger direction, smoothly for
@@ -115,6 +125,8 @@ More in [`docs/screens/`](docs/screens/).
   group, undo; rulers, guides, snapping, four bed looks.
 - **Import** SVG, DXF and images, or drop files on the window. **Text** with
   any font or a single-line font for fast scoring.
+- **Rectangles as in CAD:** width, height and corner radius stay editable
+  after drawing; the radius stays the same when you resize.
 - **Layers** in Line mode (cutting, scoring) or Fill mode (engraving), each
   shown as a picture when you choose; follow-up passes for clean-up,
   outlines and polishing.

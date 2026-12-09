@@ -2,8 +2,9 @@
 //! Machine setup assistant.
 //!
 //! GRBL: connection, then machine size and power.
-//! Klipper: connection › read the printer › laser hardware › review the
-//! generated config › install with backup › verify (or roll back).
+//! Klipper: connection › read the printer › how the laser head is fitted ›
+//! its wiring › focus › safety › review the generated config › install with
+//! backup › verify (or roll back) › the calibrations to do next.
 
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
@@ -23,7 +24,10 @@ pub enum Step {
     Connection,
     Machine,
     Analyse,
+    Head,
     Laser,
+    Focus,
+    Safety,
     Review,
     Install,
     Done,
@@ -35,7 +39,10 @@ impl Step {
             Step::Connection => "Connection",
             Step::Machine => "Machine",
             Step::Analyse => "Printer",
-            Step::Laser => "Laser wiring",
+            Step::Head => "Laser head",
+            Step::Laser => "Wiring",
+            Step::Focus => "Focus",
+            Step::Safety => "Safety",
             Step::Review => "Review",
             Step::Install => "Install",
             Step::Done => "Done",
@@ -88,6 +95,8 @@ pub struct Wizard {
     adopted_partial: bool,
     /// Config files repaired while taking over.
     repaired: Vec<String>,
+    /// The heated-bed question has an answer (always, when editing).
+    bed_answered: bool,
 }
 
 impl Wizard {
@@ -136,6 +145,7 @@ impl Wizard {
             in_laser_mode: false,
             adopted_partial: false,
             repaired: Vec::new(),
+            bed_answered: index.is_some(),
         }
     }
 
@@ -145,7 +155,10 @@ impl Wizard {
             Firmware::Klipper => &[
                 Step::Connection,
                 Step::Analyse,
+                Step::Head,
                 Step::Laser,
+                Step::Focus,
+                Step::Safety,
                 Step::Review,
                 Step::Install,
                 Step::Done,
@@ -356,7 +369,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             Step::Connection => connection_step(app, ui),
             Step::Machine => machine_step(app, ui),
             Step::Analyse => analyse_step(app, ui),
+            Step::Head => head_step(app, ui),
             Step::Laser => laser_step(app, ui),
+            Step::Focus => focus_step(app, ui),
+            Step::Safety => safety_step(app, ui),
             Step::Review => review_step(app, ui),
             Step::Install => install_step(app, ui),
             Step::Done => done_step(app, ui),
@@ -876,10 +892,10 @@ fn analyse_step(app: &mut App, ui: &mut Ui) {
             w.step = Step::Connection;
         }
         if ui
-            .add(theme::primary_button(tr("Next: laser wiring")))
+            .add(theme::primary_button(tr("Next: laser head")))
             .clicked()
         {
-            w.step = Step::Laser;
+            w.step = Step::Head;
         }
     });
 }
@@ -998,7 +1014,7 @@ fn z_homing_editor(
                 let mut custom = z.home_xy.is_some();
                 if ui
                     .checkbox(&mut custom, tr("Home Z at"))
-                    .on_hover_text(tr("Where the head goes to home Z. Unticked: the middle of the bed."))
+                    .on_hover_text(tr("Where the probe or sensor touches the bed to home Z (Beamistry moves the head so the probe, not the laser, is there). Unticked: the middle of the bed."))
                     .changed()
                 {
                     z.home_xy = custom.then_some([175.0, 175.0]);
@@ -1015,126 +1031,152 @@ fn z_homing_editor(
     .response
 }
 
-fn laser_step(app: &mut App, ui: &mut Ui) {
+/// A titled group of settings with a line of help under the title.
+fn group(ui: &mut Ui, title: &str, help: &str, add: impl FnOnce(&mut Ui)) {
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new(title).strong().size(14.5));
+        if !help.is_empty() {
+            ui.add(egui::Label::new(RichText::new(help).color(theme::muted()).size(12.0)).wrap());
+        }
+        ui.add_space(4.0);
+        add(ui);
+    });
+    ui.add_space(6.0);
+}
+
+/// Back and Next under a step.
+fn nav(ui: &mut Ui, w: &mut Wizard, back: Step, next: Step, next_label: &str, ok: bool, why: &str) {
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(tr("Back")).clicked() {
+            w.step = back;
+        }
+        let r = ui.add_enabled(ok, theme::primary_button(next_label));
+        if r.clicked() {
+            w.step = next;
+        }
+        if !ok && !why.is_empty() {
+            ui.label(RichText::new(why).color(theme::warn()).size(12.0));
+        }
+    });
+}
+
+fn grid(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui)) {
+    egui::Grid::new(id)
+        .num_columns(2)
+        .spacing(vec2(12.0, 8.0))
+        .show(ui, add);
+}
+
+/// How the laser is fitted: always, or swapped with the print head; and
+/// for a swap, what laser mode keeps.
+fn head_step(app: &mut App, ui: &mut Ui) {
+    use crate::illustrate as il;
     let Some(w) = app.wizard.as_mut() else { return };
     let facts = w.facts.clone();
+    let has_bed = facts
+        .as_ref()
+        .is_some_and(|f| f.sections.contains_key("heater_bed"));
     let Some(k) = w.draft.klipper.as_mut() else {
         return;
     };
-    let z = &mut w.draft.z;
-    ui.label(
-        RichText::new(tr(
-            "Tell Beamistry how the laser is wired. Pins are named as in your printer.cfg.",
-        ))
-        .color(theme::muted()),
-    );
-    ui.add_space(4.0);
-    egui::Grid::new("wiz-laser")
-        .num_columns(2)
-        .spacing(vec2(12.0, 8.0))
-        .show(ui, |ui| {
-            field(ui, tr("Head"), |ui| {
-                ui.checkbox(
-                    &mut k.shared_pins,
-                    tr("Swappable head: the laser replaces the print head and reuses its pins"),
-                )
-                .on_hover_text(tr(
-                    "For Hermit Crab and other manual head swaps on one connector. Pins the print \
-                     head also uses (heater, fans) are fine: Beamistry switches the printer between \
-                     printer mode and laser mode, turning the print head's sections off while the \
-                     laser is on.",
-                ))
-            });
-            if k.shared_pins {
-                let printer_z = facts
-                    .as_ref()
-                    .and_then(kl::shared::printer_z_endstop)
-                    .map(str::to_string);
-                let has_probe = facts
-                    .as_ref()
-                    .and_then(kl::shared::probe_section)
-                    .is_some();
-                field(ui, tr("Z homing"), |ui| {
-                    z_homing_editor(ui, &mut k.laser_z, printer_z.as_deref(), has_probe)
-                });
-            }
-            field(ui, tr("Laser PWM pin"), |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut k.laser_pin)
-                        .hint_text(tr("e.g. PB7 or toolhead:gpio5"))
-                        .desired_width(220.0),
-                )
-                .on_hover_text(tr("The MCU pin wired to the laser's PWM or TTL input."))
-            });
-            field(ui, tr("Signal"), |ui| {
-                ui.checkbox(&mut k.inverted, tr("Inverted (laser fires on a low signal)"))
-                    .on_hover_text(
-                        tr("Some diode modules are active-low. If the laser is fully on when it should \
-                         be off, tick this."),
-                    )
-            });
-            field(ui, tr("Laser power"), |ui| {
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut k.power_pin)
-                            .hint_text(tr("optional, e.g. toolhead:PA2"))
-                            .desired_width(160.0),
-                    )
-                    .on_hover_text(
-                        tr("If the laser's power supply is switched by a board output (for example the \
-                         heater output on the laser's tool board), enter that pin. The power is then \
-                         on only during jobs: the safest setup, especially for inverted lasers."),
-                    );
-                    if !k.power_pin.trim().is_empty() {
-                        ui.label(tr("wait"));
-                        ui.add(
-                            DragValue::new(&mut k.power_delay_s)
-                                .range(0.0..=10.0)
-                                .speed(0.05)
-                                .suffix(" s"),
-                        )
-                        .on_hover_text(tr("Time for the laser driver to start after power-on."));
+    group(ui, tr("How is the laser fitted?"), "", |ui| {
+        let items: [(bool, il::Draw, &str, &str); 2] = [
+            (
+                !k.shared_pins,
+                &il::head_fixed,
+                tr("Always fitted"),
+                tr("Beside the print head, or a machine that's only a laser. The printer's config stays as it is."),
+            ),
+            (
+                k.shared_pins,
+                &il::head_swap,
+                tr("Swapped with the print head"),
+                tr("One mount, one connector (Hermit Crab and similar). Beamistry switches between printer mode and laser mode."),
+            ),
+        ];
+        if let Some(i) = il::tiles(ui, 200.0, &items) {
+            k.shared_pins = i == 1;
+        }
+    });
+    if k.shared_pins {
+        group(
+            ui,
+            tr("What does laser mode keep?"),
+            tr("Klipper always starts from printer.cfg, so laser mode is built from it. A clean laser mode drops everything that's only for printing, so leftover extruder, fan and levelling settings can't get in the way."),
+            |ui| {
+                let items: [(bool, il::Draw, &str, &str); 2] = [
+                    (
+                        k.clean_laser,
+                        &il::config_clean,
+                        tr("Clean laser config (recommended)"),
+                        tr("Only the boards, motors, drivers and your macros stay. The laser brings its own limits, Z homing and safety."),
+                    ),
+                    (
+                        !k.clean_laser,
+                        &il::config_added,
+                        tr("Add the laser to the printer's config"),
+                        tr("Everything stays except what shares a pin with the laser."),
+                    ),
+                ];
+                if let Some(i) = il::tiles(ui, 200.0, &items) {
+                    k.clean_laser = i == 0;
+                }
+            },
+        );
+        if has_bed {
+            group(
+                ui,
+                tr("Use the heated bed in laser mode?"),
+                tr("Lasers rarely need a hot bed. Turned off, Klipper doesn't heat or check it while the laser head is fitted."),
+                |ui| {
+                    let answered = w.bed_answered;
+                    let items: [(bool, il::Draw, &str, &str); 2] = [
+                        (
+                            answered && !k.laser_bed,
+                            &il::bed_cold,
+                            tr("No, turn it off"),
+                            tr("Heater, its checks and its fan are off in laser mode."),
+                        ),
+                        (
+                            answered && k.laser_bed,
+                            &il::bed_hot,
+                            tr("Yes, keep it"),
+                            tr("For a heated bed you still want to use, e.g. to keep material flat."),
+                        ),
+                    ];
+                    if let Some(i) = il::tiles(ui, 200.0, &items) {
+                        k.laser_bed = i == 1;
+                        w.bed_answered = true;
                     }
-                })
-                .response
-            });
-            field(ui, tr("Hardware PWM"), |ui| {
-                ui.checkbox(&mut k.hardware_pwm, tr("Pin supports hardware PWM"))
-                    .on_hover_text(tr("How the board makes the laser's power signal (PWM) on this pin. Hardware PWM is made by the chip itself: steadier and fine at high frequencies. Software PWM works on any pin but loads the board above 100 Hz. Turn it on only if the pin is a hardware PWM pin (a timer channel; see your board's pinout); otherwise Klipper refuses to start. Most lasers work fine with it off at 100 Hz or less."))
-            });
-            field(ui, tr("Klipper mode"), |ui| {
-                use beamistry_core::LaserOutput;
-                ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut k.output, LaserOutput::PwmTool, tr("Fast (pwm_tool)"))
-                        .on_hover_text(
-                            tr("Power changes are timed with the moves. Needs Klipper from 2024 or \
-                             later. Required for engraving images and fills."),
-                        );
-                    ui.selectable_value(&mut k.output, LaserOutput::OutputPin, tr("Compatible"))
-                        .on_hover_text(
-                            tr("For older Klipper only. Power can change about 10 times a second, so \
-                             engraving is poor."),
-                        );
-                })
-                .response
-            });
-            field(ui, tr("PWM frequency"), |ui| {
-                ui.add(
-                    DragValue::new(&mut k.pwm_hz)
-                        .range(1.0..=20_000.0)
-                        .speed(10.0)
-                        .suffix(" Hz"),
-                )
-                .on_hover_text(
-                    tr("Check your laser module's manual. Many diode modules accept 1 to 5 kHz."),
-                )
-            });
-            if let Some(f) = &facts {
-                if f.has_toolchanger || !f.tools.is_empty() {
-                    let lbl = ui.label(tr("Laser tool"));
+                },
+            );
+        }
+        let printer_z = facts
+            .as_ref()
+            .and_then(kl::shared::printer_z_endstop)
+            .map(str::to_string);
+        let has_probe = facts.as_ref().and_then(kl::shared::probe_section).is_some();
+        group(
+            ui,
+            tr("Z homing with the laser head"),
+            tr("The print head often homes Z with its nozzle or its own probe; neither is there with the laser fitted."),
+            |ui| {
+                z_homing_editor(ui, &mut k.laser_z, printer_z.as_deref(), has_probe);
+            },
+        );
+    }
+    if let Some(f) = &facts {
+        if f.has_toolchanger || !f.tools.is_empty() {
+            group(
+                ui,
+                tr("Toolchanger"),
+                tr("The laser's tool number, so Beamistry picks it up before a job."),
+                |ui| {
                     let text = k
                         .laser_tool
-                        .map_or("Not a tool".to_string(), |t| format!("T{t}"));
+                        .map_or(tr("Not a tool").to_string(), |t| format!("T{t}"));
                     egui::ComboBox::from_id_salt("wiz-tool")
                         .selected_text(text)
                         .show_ui(ui, |ui| {
@@ -1142,149 +1184,267 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
                             for t in &f.tools {
                                 ui.selectable_value(&mut k.laser_tool, Some(*t), format!("T{t}"));
                             }
-                        })
-                        .response
-                        .labelled_by(lbl.id);
-                    ui.end_row();
-                }
-            }
-            field(ui, tr("Automatic focus"), |ui| {
-                ui.checkbox(
-                    &mut z.auto_focus,
-                    tr("Move Z to focus at the start of each job"),
-                )
-            });
-            if z.auto_focus {
-                field(ui, tr("Focus height"), |ui| {
+                        });
+                },
+            );
+        }
+    }
+    let needs_bed = k.shared_pins && has_bed && !w.bed_answered;
+    let issues = w.issues();
+    show_issues(ui, &issues, false);
+    nav(
+        ui,
+        w,
+        Step::Analyse,
+        Step::Laser,
+        tr("Next: wiring"),
+        !needs_bed,
+        tr("Answer the heated-bed question first."),
+    );
+}
+
+/// The laser's signal and power wires.
+fn laser_step(app: &mut App, ui: &mut Ui) {
+    let Some(w) = app.wizard.as_mut() else { return };
+    let Some(k) = w.draft.klipper.as_mut() else {
+        return;
+    };
+    group(
+        ui,
+        tr("Laser signal"),
+        tr("The wire that sets the laser's power (PWM or TTL). Pins are named as in your printer.cfg."),
+        |ui| {
+            grid(ui, "wiz-signal", |ui| {
+                field(ui, tr("Laser PWM pin"), |ui| {
                     ui.add(
-                        DragValue::new(&mut z.focus_height_mm)
-                            .range(0.0..=500.0)
-                            .speed(0.1)
-                            .suffix(" mm"),
+                        egui::TextEdit::singleline(&mut k.laser_pin)
+                            .hint_text(tr("e.g. PB7 or toolhead:gpio5"))
+                            .desired_width(220.0),
                     )
-                    .on_hover_text(
-                        tr("The Z position where the laser is sharpest on the bare bed. Not sure? Leave \
-                         it: in Prepare, jog to focus and press \"Focus is here\"."),
+                    .on_hover_text(tr("The MCU pin wired to the laser's PWM or TTL input."))
+                });
+                field(ui, tr("Signal"), |ui| {
+                    ui.checkbox(&mut k.inverted, tr("Inverted (laser fires on a low signal)"))
+                        .on_hover_text(tr("Some diode modules are active-low. If the laser is fully on when it should be off, tick this."))
+                });
+                field(ui, tr("PWM frequency"), |ui| {
+                    ui.add(DragValue::new(&mut k.pwm_hz).range(1.0..=20_000.0).speed(10.0).suffix(" Hz"))
+                        .on_hover_text(tr("Check your laser module's manual. Many diode modules accept 1 to 5 kHz."))
+                });
+                field(ui, tr("Hardware PWM"), |ui| {
+                    ui.checkbox(&mut k.hardware_pwm, tr("Pin supports hardware PWM"))
+                        .on_hover_text(tr("How the board makes the laser's power signal (PWM) on this pin. Hardware PWM is made by the chip itself: steadier and fine at high frequencies. Software PWM works on any pin but loads the board above 100 Hz. Turn it on only if the pin is a hardware PWM pin (a timer channel; see your board's pinout); otherwise Klipper refuses to start. Most lasers work fine with it off at 100 Hz or less."))
+                });
+                field(ui, tr("Klipper mode"), |ui| {
+                    use beamistry_core::LaserOutput;
+                    ui.horizontal_wrapped(|ui| {
+                        ui.selectable_value(&mut k.output, LaserOutput::PwmTool, tr("Fast (pwm_tool)"))
+                            .on_hover_text(tr("Power changes are timed with the moves. Needs Klipper from 2024 or later. Required for engraving images and fills."));
+                        ui.selectable_value(&mut k.output, LaserOutput::OutputPin, tr("Compatible"))
+                            .on_hover_text(tr("For older Klipper only. Power can change about 10 times a second, so engraving is poor."));
+                    })
+                    .response
+                });
+            });
+        },
+    );
+    group(
+        ui,
+        tr("Laser power supply"),
+        tr("Optional. If a board output switches the laser's power (for example the heater output on the tool board), the laser has power only during jobs: the safest setup, especially for inverted lasers."),
+        |ui| {
+            grid(ui, "wiz-power", |ui| {
+                field(ui, tr("Laser power"), |ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut k.power_pin)
+                            .hint_text(tr("optional, e.g. toolhead:PA2"))
+                            .desired_width(220.0),
                     )
                 });
+                if !k.power_pin.trim().is_empty() {
+                    field(ui, tr("Wait after power-on"), |ui| {
+                        ui.add(DragValue::new(&mut k.power_delay_s).range(0.0..=10.0).speed(0.05).suffix(" s"))
+                            .on_hover_text(tr("Time for the laser driver to start after power-on."))
+                    });
+                }
+            });
+        },
+    );
+    let issues = w.issues();
+    show_issues(ui, &issues, false);
+    nav(ui, w, Step::Head, Step::Focus, tr("Next: focus"), true, "");
+}
+
+/// Z and focus.
+fn focus_step(app: &mut App, ui: &mut Ui) {
+    let Some(w) = app.wizard.as_mut() else { return };
+    let z = &mut w.draft.z;
+    group(
+        ui,
+        tr("Automatic focus"),
+        tr("Beamistry moves Z so the laser is focused on the material's top, using the thickness you enter for each job."),
+        |ui| {
+            ui.checkbox(&mut z.auto_focus, tr("Move Z to focus at the start of each job"));
+            if z.auto_focus {
+                grid(ui, "wiz-focus", |ui| {
+                    field(ui, tr("Focus height"), |ui| {
+                        ui.add(DragValue::new(&mut z.focus_height_mm).range(0.0..=500.0).speed(0.1).suffix(" mm"))
+                            .on_hover_text(tr("The Z position where the laser is sharpest on the bare bed. Not sure? Leave it: the focus calibration at the end finds it."))
+                    });
+                });
             }
+        },
+    );
+    group(ui, tr("After the job"), "", |ui| {
+        grid(ui, "wiz-lift", |ui| {
             field(ui, tr("Lift after job"), |ui| {
                 ui.add(
                     DragValue::new(&mut z.end_lift_mm)
                         .range(0.0..=100.0)
                         .suffix(" mm"),
                 )
+                .on_hover_text(tr(
+                    "Raises Z when the job ends, so the material comes out easily.",
+                ))
             });
-            field(ui, tr("Air assist pin"), |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut k.air_assist_pin)
-                        .hint_text(tr("optional"))
-                        .desired_width(220.0),
-                )
+        });
+    });
+    let issues = w.issues();
+    show_issues(ui, &issues, false);
+    nav(
+        ui,
+        w,
+        Step::Laser,
+        Step::Safety,
+        tr("Next: safety"),
+        true,
+        "",
+    );
+}
+
+/// Air, smoke, sensors and the buttons Beamistry shows.
+fn safety_step(app: &mut App, ui: &mut Ui) {
+    let Some(w) = app.wizard.as_mut() else { return };
+    let facts = w.facts.clone();
+    let Some(k) = w.draft.klipper.as_mut() else {
+        return;
+    };
+    group(
+        ui,
+        tr("Air and smoke"),
+        tr("Both switch on with each job. The exhaust keeps running a minute after it."),
+        |ui| {
+            grid(ui, "wiz-air", |ui| {
+                field(ui, tr("Air assist pin"), |ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut k.air_assist_pin)
+                            .hint_text(tr("optional"))
+                            .desired_width(220.0),
+                    )
+                });
+                if let Some(f) = &facts {
+                    if !f.generic_fans.is_empty() {
+                        let lbl = ui.label(tr("Exhaust fan"));
+                        let text = if k.exhaust_fan.is_empty() {
+                            tr("None").to_string()
+                        } else {
+                            k.exhaust_fan.clone()
+                        };
+                        egui::ComboBox::from_id_salt("wiz-fan")
+                            .selected_text(text)
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut k.exhaust_fan, String::new(), tr("None"));
+                                for fan in &f.generic_fans {
+                                    ui.selectable_value(&mut k.exhaust_fan, fan.clone(), fan);
+                                }
+                            })
+                            .response
+                            .labelled_by(lbl.id);
+                        ui.end_row();
+                    }
+                }
             });
-            if let Some(f) = &facts {
-                if !f.generic_fans.is_empty() {
-                    let lbl = ui.label(tr("Exhaust fan"));
-                    let text = if k.exhaust_fan.is_empty() {
-                        "None".to_string()
-                    } else {
-                        k.exhaust_fan.clone()
-                    };
-                    egui::ComboBox::from_id_salt("wiz-fan")
+        },
+    );
+    group(
+        ui,
+        tr("Safety sensors"),
+        tr("Klipper turns the laser off and pauses the job by itself when one trips, even if Beamistry has lost the connection. All optional."),
+        |ui| {
+            grid(ui, "wiz-safety", |ui| {
+                field(ui, tr("Door switch pin"), |ui| {
+                    ui.add(egui::TextEdit::singleline(&mut k.door_pin).hint_text(tr("optional, e.g. ^PG11")).desired_width(220.0))
+                        .on_hover_text(tr("Opening the enclosure door turns the laser off and pauses the job."))
+                });
+                field(ui, tr("Flame sensor pin"), |ui| {
+                    ui.add(egui::TextEdit::singleline(&mut k.flame_pin).hint_text(tr("optional, e.g. ^!PG12")).desired_width(220.0))
+                        .on_hover_text(tr("A flame (IR) sensor module."))
+                });
+                let sensors: Vec<String> = facts
+                    .as_ref()
+                    .map(|f| {
+                        f.sections
+                            .keys()
+                            .filter(|k| k.starts_with("temperature_sensor ") || k.starts_with("temperature_fan "))
+                            .cloned()
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let lbl = ui.label(tr("Temperature limit"));
+                ui.horizontal(|ui| {
+                    let text = if k.watch_sensor.is_empty() { tr("None").to_string() } else { k.watch_sensor.clone() };
+                    egui::ComboBox::from_id_salt("wiz-watch")
                         .selected_text(text)
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut k.exhaust_fan, String::new(), "None");
-                            for fan in &f.generic_fans {
-                                ui.selectable_value(&mut k.exhaust_fan, fan.clone(), fan);
+                            ui.selectable_value(&mut k.watch_sensor, String::new(), tr("None"));
+                            for s in &sensors {
+                                ui.selectable_value(&mut k.watch_sensor, s.clone(), s);
                             }
                         })
                         .response
-                        .labelled_by(lbl.id);
-                    ui.end_row();
-                }
-            }
-            field(ui, tr("Door switch pin"), |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut k.door_pin)
-                        .hint_text(tr("optional, e.g. ^PG11"))
-                        .desired_width(220.0),
-                )
-                .on_hover_text(tr("Opening the enclosure door turns the laser off and pauses the job."))
+                        .labelled_by(lbl.id)
+                        .on_hover_text(tr("A temperature sensor in the enclosure. Above the limit, Klipper turns the laser off and pauses."));
+                    ui.add_enabled(!k.watch_sensor.is_empty(), DragValue::new(&mut k.watch_max_c).range(0.0..=150.0).suffix(" °C"));
+                });
+                ui.end_row();
             });
-            field(ui, tr("Flame sensor pin"), |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut k.flame_pin)
-                        .hint_text(tr("optional, e.g. ^!PG12"))
-                        .desired_width(220.0),
-                )
-                .on_hover_text(tr("A flame (IR) sensor module. Klipper turns the laser off and pauses the job by itself, even if Beamistry has lost the connection."))
-            });
-            let sensors: Vec<String> = facts
-                .as_ref()
-                .map(|f| {
-                    f.sections
-                        .keys()
-                        .filter(|k| k.starts_with("temperature_sensor ") || k.starts_with("temperature_fan "))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
-            let lbl = ui.label(tr("Temperature limit"));
-            ui.horizontal(|ui| {
-                let text = if k.watch_sensor.is_empty() { tr("None").to_string() } else { k.watch_sensor.clone() };
-                egui::ComboBox::from_id_salt("wiz-watch")
-                    .selected_text(text)
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut k.watch_sensor, String::new(), tr("None"));
-                        for s in &sensors {
-                            ui.selectable_value(&mut k.watch_sensor, s.clone(), s);
-                        }
-                    })
-                    .response
-                    .labelled_by(lbl.id)
-                    .on_hover_text(tr("A temperature sensor in the enclosure. Above the limit, Klipper turns the laser off and pauses."));
-                ui.add_enabled(
-                    !k.watch_sensor.is_empty(),
-                    egui::DragValue::new(&mut k.watch_max_c).range(0.0..=150.0).suffix(" °C"),
-                );
-            });
-            ui.end_row();
-        });
+        },
+    );
     if let Some(f) = &facts {
         if !f.outputs.is_empty() {
-            ui.add_space(8.0);
-            ui.label(RichText::new(tr("Fans, lights and switches found on the printer")).strong());
-            ui.label(
-                RichText::new(tr(
-                    "Tick the ones you want buttons for. Ones marked Auto switch on during jobs.",
-                ))
-                .color(theme::muted())
-                .size(12.0),
-            );
-            for o in &f.outputs {
-                let dev = o.to_device();
-                let mut have = w.draft.devices.iter().any(|d| d.control == dev.control);
-                let label = format!("{}  ({}, {})", dev.name, tr(dev.kind.label()), o.section);
-                if ui.checkbox(&mut have, label).changed() {
-                    if have {
-                        w.draft.devices.push(dev);
-                    } else {
-                        w.draft.devices.retain(|d| d.control != o.control);
+            group(
+                ui,
+                tr("Fans, lights and switches found on the printer"),
+                tr("Tick the ones you want buttons for. Ones marked Auto switch on during jobs."),
+                |ui| {
+                    for o in &f.outputs {
+                        let dev = o.to_device();
+                        let mut have = w.draft.devices.iter().any(|d| d.control == dev.control);
+                        let label =
+                            format!("{}  ({}, {})", dev.name, tr(dev.kind.label()), o.section);
+                        if ui.checkbox(&mut have, label).changed() {
+                            if have {
+                                w.draft.devices.push(dev);
+                            } else {
+                                w.draft.devices.retain(|d| d.control != o.control);
+                            }
+                        }
                     }
-                }
-            }
+                },
+            );
         }
     }
-    show_issues(ui, &w.issues(), false);
-    ui.add_space(6.0);
-    ui.horizontal_wrapped(|ui| {
-        if ui.button(tr("Back")).clicked() {
-            w.step = Step::Analyse;
-        }
-        if ui.add(theme::primary_button(tr("Next: review"))).clicked() {
-            w.step = Step::Review;
-        }
-    });
+    let issues = w.issues();
+    show_issues(ui, &issues, false);
+    nav(
+        ui,
+        w,
+        Step::Focus,
+        Step::Review,
+        tr("Next: review"),
+        true,
+        "",
+    );
 }
 
 fn show_issues(ui: &mut Ui, issues: &[kl::Issue], all: bool) {
@@ -1381,7 +1541,7 @@ fn review_step(app: &mut App, ui: &mut Ui) {
     let mut save_file = false;
     ui.horizontal_wrapped(|ui| {
         if ui.button(tr("Back")).clicked() {
-            w.step = Step::Laser;
+            w.step = Step::Safety;
         }
         let busy = w.task.is_some();
         if ui
@@ -1397,6 +1557,7 @@ fn review_step(app: &mut App, ui: &mut Ui) {
             let current = w.printer.clone().expect("read before review");
             let shared_opts = w.draft.klipper.as_ref().filter(|k| k.shared_pins).map(|k| {
                 beamistry_drivers::setup::SharedInstall {
+                    frame_cfg: kl::frame::frame_config(k),
                     laser_now: w.laser_fitted,
                     head_sections: k.head_sections.clone(),
                 }
@@ -1620,23 +1781,44 @@ fn done_step(app: &mut App, ui: &mut Ui) {
             .color(theme::warn()),
         );
     }
-    if w.draft.firmware == Firmware::Klipper {
-        ui.label(
-            RichText::new(tr(
-                "Tip: find the focus height with a ramp test before your first real job, \
-                 then update it here.",
-            ))
-            .color(theme::muted()),
-        );
-    }
     ui.add_space(6.0);
-    if ui
-        .add(theme::primary_button(tr("Use this machine and continue ›")))
-        .clicked()
-    {
-        save(app);
-        app.wizard = None;
+    ui.label(
+        RichText::new(tr("Before the first real job"))
+            .strong()
+            .size(15.0),
+    );
+    ui.add(
+        egui::Label::new(
+            RichText::new(tr("These calibrations make jobs land in the right place at the right power. Do them in this order; each takes a few minutes, and you can come back to them any time from Settings › Machine."))
+                .color(theme::muted()),
+        )
+        .wrap(),
+    );
+    ui.add_space(4.0);
+    let draft = w.draft.clone();
+    let start = crate::calib_list::show(&draft, ui);
+    ui.add_space(6.0);
+    let mut go_on = false;
+    ui.horizontal_wrapped(|ui| {
+        go_on = ui
+            .add(theme::primary_button(tr("Use this machine and continue ›")))
+            .clicked();
+    });
+    if let Some(c) = start {
+        finish(app);
+        c.open(app);
+    } else if go_on {
+        finish(app);
         workflow::go(app, Phase::Material);
+    }
+}
+
+/// Saves the machine, closes the setup and connects to it.
+fn finish(app: &mut App) {
+    save(app);
+    app.wizard = None;
+    if !app.is_connected() {
+        app.connect();
     }
 }
 

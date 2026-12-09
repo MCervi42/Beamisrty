@@ -661,6 +661,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
     }
 
     text_card(app, ui);
+    rect_card(app, ui);
 
     if let Some(id) = app.selected_layer {
         if let Some(layer) = app.doc.layer(id).cloned() {
@@ -1361,6 +1362,76 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
             app.about_open = false;
         }
     }
+}
+
+/// Size and corner radius of a selected rectangle, or the radius new
+/// rectangles get while the rectangle tool is on.
+fn rect_card(app: &mut App, ui: &mut Ui) {
+    let sel = match app.selection[..] {
+        [id] => app
+            .doc
+            .shape(id)
+            .and_then(|s| s.rect.clone())
+            .map(|r| (id, r)),
+        _ => None,
+    };
+    if sel.is_none() && app.tool != crate::app::Tool::Rect {
+        return;
+    }
+    ui.add_space(8.0);
+    theme::section_label(ui, tr("Rectangle"));
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        match sel {
+            Some((id, orig)) => {
+                let mut r = orig.clone();
+                egui::Grid::new("rect-card")
+                    .num_columns(2)
+                    .spacing(vec2(10.0, 6.0))
+                    .show(ui, |ui| {
+                        let l = ui.label(tr("Width"));
+                        ui.add(egui::DragValue::new(&mut r.w).range(0.1..=5000.0).speed(0.2).suffix(" mm"))
+                            .labelled_by(l.id);
+                        ui.end_row();
+                        let l = ui.label(tr("Height"));
+                        ui.add(egui::DragValue::new(&mut r.h).range(0.1..=5000.0).speed(0.2).suffix(" mm"))
+                            .labelled_by(l.id);
+                        ui.end_row();
+                        let l = ui.label(tr("Corner radius"));
+                        let max = r.max_radius();
+                        ui.add(egui::DragValue::new(&mut r.radius).range(0.0..=max).speed(0.1).suffix(" mm"))
+                            .labelled_by(l.id)
+                            .on_hover_text(tr("Rounds all four corners, as a fillet in CAD. At most half the shorter side."));
+                        ui.end_row();
+                    });
+                ui.horizontal_wrapped(|ui| {
+                    for v in [0.0, 1.0, 2.0, 5.0] {
+                        if ui.small_button(format!("R{v}")).clicked() {
+                            r.radius = v;
+                        }
+                    }
+                    if ui.small_button(tr("Round ends")).on_hover_text(tr("Half the shorter side: a slot or a circle")).clicked() {
+                        r.radius = r.max_radius();
+                    }
+                });
+                r.radius = r.radius.clamp(0.0, r.max_radius());
+                if r != orig {
+                    app.settings.rect_radius_mm = r.radius;
+                    app.edit_rect(id, r);
+                }
+            }
+            None => {
+                let l = ui.label(tr("Corner radius for new rectangles"));
+                ui.add(
+                    egui::DragValue::new(&mut app.settings.rect_radius_mm)
+                        .range(0.0..=500.0)
+                        .speed(0.1)
+                        .suffix(" mm"),
+                )
+                .labelled_by(l.id);
+            }
+        }
+    });
 }
 
 /// Editing for a single selected text shape.

@@ -1664,3 +1664,119 @@ Along X	沿 X
 Along Y	沿 Y
 X gets {}, Y gets {} of each layer's power.	X 获得每个图层功率的 {}，Y 获得 {}。
 Measure it with the direction test…	用方向测试来测量…
+
+# V0.3.5: bed and axes, clean laser mode, setup steps, calibrations, rectangles
+Bed and axes	工作台与轴
+X and Y are homed again: moving past the limits had shifted the printer's position.	X 和 Y 已重新归零：越过限位移动使打印机的位置发生了偏移。
+Z up	Z 上
+Z down	Z 下
+Careful: no limits here	注意：这里没有限位
+In this guide the head can move past the printer's limits, as far as you send it. If it runs into the frame, the belts skip, the motors grind, and parts can break. Near the ends, use 1 mm or 0.1 mm steps and stop as soon as the head is at the end or something touches.	在此向导中，打印头可以越过打印机的限位，移动多远取决于你。如果撞到机架，皮带会跳齿、电机会异响，零件可能损坏。接近末端时请用 1 mm 或 0.1 mm 的步长，打印头到头或有东西碰到时立即停止。
+I understand, and I'll move carefully	我明白，会小心移动
+X axis	X 轴
+Y axis	Y 轴
+Done once, while setting the machine up. With the laser's faint dot you find how far each axis really goes, then the bed's four corners. Beamistry then writes the laser's own coordinates to Klipper: X 0 Y 0 on the bed's front-left corner, and the whole travel usable, so the part outside the bed is below 0.	设置机器时只需做一次。用激光的微弱光点找出每个轴实际能走多远，再找出工作台的四个角。之后 Beamistry 把激光自己的坐标写入 Klipper：X 0 Y 0 位于工作台左前角，整个行程都可用，工作台外的部分为负值。
+With the laser's faint dot you find the bed's four corners. From then on the canvas, the bed checks and placing use exactly that area.	用激光的微弱光点找出工作台的四个角。之后画布、工作台检查和摆放都使用这个区域。
+You'll need: the laser head fitted, laser glasses on, and about ten minutes.	你需要：装好激光头、戴上激光护目镜，以及大约十分钟。
+Axes and corners (recommended)	轴和角（推荐）
+Only the corners	仅四个角
+Switch the printer to laser mode first (Device page).	请先将打印机切换到激光模式（设备页面）。
+The laser config on the printer is from an older Beamistry. Install it again (Settings › Machine › Edit, then Install), or measure only the corners.	打印机上的激光配置来自旧版 Beamistry。请重新安装（设置 › 机器 › 编辑，然后安装），或只测量四个角。
+Couldn't read the printer's config: {}	无法读取打印机配置：{}
+Home the machine, then turn on the pointer: the laser at a tiny power, so you see its dot without burning. Raise the power a little if you can't see it.	先让机器归零，然后打开指示光：激光以极小功率发光，可以看到光点而不会烧灼。看不清时稍微提高功率。
+Homed at X {} Y {}	归零位置 X {} Y {}
+The pointer stays on while you move the head, and turns itself off 5 minutes after the last move.	移动打印头时指示光保持开启，最后一次移动 5 分钟后自动关闭。
+Move the head along X to each end of its travel: as far left and as far right as it can go without touching anything. The end with the endstop is already filled in from homing.	沿 X 把打印头移到行程的两端：在不碰到任何东西的前提下尽量往左和往右。有限位开关的那一端已在归零时填好。
+Now Y: as far towards you and as far back as the head can go. The end with the endstop is already filled in from homing.	现在是 Y：尽量朝你和尽量往后。有限位开关的那一端已在归零时填好。
+Left end	左端
+Right end	右端
+Front end	前端
+Back end	后端
+The head is here	打印头在这里
+The two ends are too close together.	两端距离太近。
+Put the dot on the bed's front-left corner (nearest you, on the left).	把光点移到工作台的左前角（离你最近、左侧）。
+Now the front-right corner.	现在是右前角。
+Now the back-right corner (far from you, on the right).	现在是右后角（离你远、右侧）。
+And the back-left corner.	最后是左后角。
+The dot is on the corner	光点在角上
+All four corners are needed.	需要全部四个角。
+The bed is {} mm out of square with the axes: Beamistry uses the largest rectangle inside the corners. Turn the bed (or the frame) a little if you want the whole bed.	工作台与轴之间偏斜 {} mm：Beamistry 使用四个角内最大的矩形。如需使用整个工作台，请稍微转动工作台（或机架）。
+The corners are too close together: check them and try again.	四个角距离太近：请检查后重试。
+Something doesn't add up: check that both ends of each axis are saved and that the bed lies inside them.	数据对不上：请检查每个轴的两端都已保存，且工作台位于其间。
+X can go	X 可移动
+Y can go	Y 可移动
+Homes at	归零于
+Before: the printer allowed X {} … {} and Y {} … {} (its own coordinates).	之前：打印机允许 X {} … {}、Y {} … {}（其自身坐标）。
+What will be written to Klipper	将写入 Klipper 的内容
+Only laser mode uses these coordinates; printer mode stays exactly as it was. Klipper restarts, and if it doesn't start with them, the previous files are put back.	只有激光模式使用这些坐标；打印机模式保持不变。Klipper 会重启，如果无法以新坐标启动，会恢复之前的文件。
+Saved. Klipper restarted with the laser's coordinates: home the machine before the next job.	已保存。Klipper 已使用激光坐标重启：下次加工前请先归零。
+The laser's coordinates are saved: X 0 Y 0 is the bed's front-left corner.	激光坐标已保存：X 0 Y 0 是工作台的左前角。
+Klipper didn't start with the new coordinates, so the previous files were put back: {}	Klipper 无法以新坐标启动，已恢复之前的文件：{}
+Write to the printer	写入打印机
+Writing and restarting Klipper…	正在写入并重启 Klipper…
+done	已完成
+Again	重做
+Next: laser head	下一步：激光头
+Where the probe or sensor touches the bed to home Z (Beamistry moves the head so the probe, not the laser, is there). Unticked: the middle of the bed.	探针或传感器在何处接触工作台以归零 Z（Beamistry 会移动打印头，让探针而不是激光位于该点）。不勾选：工作台中央。
+How is the laser fitted?	激光是如何安装的？
+Always fitted	一直安装
+Beside the print head, or a machine that's only a laser. The printer's config stays as it is.	装在打印头旁边，或是纯激光机器。打印机配置保持不变。
+Swapped with the print head	与打印头互换
+One mount, one connector (Hermit Crab and similar). Beamistry switches between printer mode and laser mode.	同一个支架、同一个接口（Hermit Crab 等）。Beamistry 在打印机模式和激光模式之间切换。
+What does laser mode keep?	激光模式保留哪些内容？
+Klipper always starts from printer.cfg, so laser mode is built from it. A clean laser mode drops everything that's only for printing, so leftover extruder, fan and levelling settings can't get in the way.	Klipper 总是从 printer.cfg 启动，因此激光模式以它为基础。干净的激光模式会去掉所有仅用于打印的内容，避免残留的挤出机、风扇和调平设置造成干扰。
+Clean laser config (recommended)	干净的激光配置（推荐）
+Only the boards, motors, drivers and your macros stay. The laser brings its own limits, Z homing and safety.	只保留主板、电机、驱动和你的宏。激光有自己的限位、Z 归零和安全设置。
+Add the laser to the printer's config	将激光添加到打印机配置中
+Everything stays except what shares a pin with the laser.	保留所有内容，与激光共用引脚的除外。
+Use the heated bed in laser mode?	激光模式下使用热床吗？
+Lasers rarely need a hot bed. Turned off, Klipper doesn't heat or check it while the laser head is fitted.	激光很少需要热床。关闭后，安装激光头时 Klipper 不加热也不检查它。
+No, turn it off	不，关闭
+Heater, its checks and its fan are off in laser mode.	激光模式下加热器、其检查和风扇均关闭。
+Yes, keep it	是，保留
+For a heated bed you still want to use, e.g. to keep material flat.	如果仍想使用热床，例如让材料保持平整。
+Z homing with the laser head	安装激光头时的 Z 归零
+The print head often homes Z with its nozzle or its own probe; neither is there with the laser fitted.	打印头通常用喷嘴或自带探针归零 Z；装上激光后两者都不在。
+The laser's tool number, so Beamistry picks it up before a job.	激光的工具编号，Beamistry 会在加工前取用它。
+Next: wiring	下一步：接线
+Answer the heated-bed question first.	请先回答热床问题。
+Laser signal	激光信号
+The wire that sets the laser's power (PWM or TTL). Pins are named as in your printer.cfg.	设定激光功率的信号线（PWM 或 TTL）。引脚名称与 printer.cfg 中一致。
+Laser power supply	激光电源
+Optional. If a board output switches the laser's power (for example the heater output on the tool board), the laser has power only during jobs: the safest setup, especially for inverted lasers.	可选。如果由主板输出（例如工具板上的加热器输出）控制激光电源，激光只在加工时通电：这是最安全的设置，尤其适合反相激光。
+Wait after power-on	通电后等待
+Next: focus	下一步：对焦
+Beamistry moves Z so the laser is focused on the material's top, using the thickness you enter for each job.	Beamistry 根据每次加工输入的厚度移动 Z，使激光对焦在材料表面。
+The Z position where the laser is sharpest on the bare bed. Not sure? Leave it: the focus calibration at the end finds it.	激光在空工作台上最清晰的 Z 位置。不确定？先不填：最后的对焦校准会找到它。
+After the job	加工结束后
+Raises Z when the job ends, so the material comes out easily.	加工结束时抬起 Z，方便取出材料。
+Next: safety	下一步：安全
+Air and smoke	吹气与排烟
+Both switch on with each job. The exhaust keeps running a minute after it.	两者都随每次加工开启。排风在加工后再运行一分钟。
+Safety sensors	安全传感器
+Klipper turns the laser off and pauses the job by itself when one trips, even if Beamistry has lost the connection. All optional.	任一传感器触发时，Klipper 会自行关闭激光并暂停加工，即使 Beamistry 已断开连接。均为可选。
+A flame (IR) sensor module.	火焰（红外）传感器模块。
+Before the first real job	第一次正式加工之前
+These calibrations make jobs land in the right place at the right power. Do them in this order; each takes a few minutes, and you can come back to them any time from Settings › Machine.	这些校准能让加工落在正确位置、使用正确功率。请按顺序进行；每项只需几分钟，之后也可随时在 设置 › 机器 中重做。
+Calibrations	校准
+Worth doing once per machine, in this order.	每台机器按此顺序做一次即可。
+Where the bed's front-left corner is, in the laser's coordinates. Negative when the head goes past the bed at the endstops. Easiest to measure with the bed and axes guide (Calibrations, above).	工作台左前角在激光坐标中的位置。若打印头在限位处超出工作台则为负值。最简单的测量方法是工作台与轴向导（上方的校准）。
+Motion	运动
+Moves with the laser off.	激光关闭时的移动。
+Pointer and framing	指示光与走边框
+Framing speed	走边框速度
+How fast the head goes round the job while framing, with the pointer or with the laser off.	走边框时打印头绕加工区域移动的速度，开指示光或关激光均适用。
+Rectangle	矩形
+Rounds all four corners, as a fillet in CAD. At most half the shorter side.	四个角全部倒圆，与 CAD 中的圆角相同。最大为短边的一半。
+Round ends	圆头
+Half the shorter side: a slot or a circle	短边的一半：长圆孔或圆
+Corner radius for new rectangles	新矩形的圆角半径
+How fast the head goes round the job while framing. Slower makes the pointer's line easier to follow.	走边框时打印头的移动速度。越慢越容易看清指示光的轨迹。
+Test the laser	测试激光
+A dot, a short line and the pointer: checks the laser fires, turns off and goes to the power asked.	一个点、一条短线和指示光：检查激光能否点亮、关闭并达到设定功率。
+Finds where the bed really is with the laser's dot. With a swappable head it also measures the axes and puts X 0 Y 0 on the bed's corner.	用激光光点找出工作台的实际位置。对可换头机器，还会测量各轴并把 X 0 Y 0 放在工作台角上。
+A ramp test: the Z height where the beam is sharpest.	斜坡测试：光束最清晰的 Z 高度。
+How far the laser's spot is from the nozzle, so jobs land where you place them.	激光光斑与喷嘴的距离，让加工落在你放置的位置。
+If lines along X and Y cut differently (most diode lasers), evens them out.	如果沿 X 和 Y 的线切割效果不同（多数二极管激光如此），将其拉平。
+Speed and power for each material you use: one grid per material.	为每种材料确定速度和功率：每种材料一个网格。
+Wiring	接线

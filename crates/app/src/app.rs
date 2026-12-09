@@ -97,6 +97,8 @@ pub struct Settings {
     pub profiles: Vec<MachineProfile>,
     pub active_profile: usize,
     pub jog_step_mm: f64,
+    /// Corner radius for new rectangles, mm.
+    pub rect_radius_mm: f64,
     pub jog_feed_mm_min: f64,
     /// Require the pre-start checklist before every job.
     pub confirm_start: bool,
@@ -132,6 +134,7 @@ impl Default for Settings {
             profiles: Vec::new(),
             active_profile: 0,
             jog_step_mm: 10.0,
+            rect_radius_mm: 0.0,
             jog_feed_mm_min: 3000.0,
             confirm_start: true,
             start_in_design: false,
@@ -291,6 +294,9 @@ pub struct App {
     pub tools: Option<crate::tools::ToolDialog>,
     /// The low-power pointer: when it turns itself off, and its power.
     pub pointer: Option<(Instant, f64)>,
+    /// Where the head really is after moving past the limits in the bed
+    /// guide (Klipper's own position is shifted then).
+    pub free_pos: Option<[f64; 2]>,
     /// The power-by-direction window, when open.
     pub beam_dir: Option<crate::beam_dir::BeamDir>,
     /// The bed corner guide, when open.
@@ -484,6 +490,7 @@ impl App {
             bed_cal: None,
             beam_dir: None,
             pointer: None,
+            free_pos: None,
             printer_macros: Vec::new(),
             head_mode: None,
             machine_delete: None,
@@ -1184,15 +1191,17 @@ impl App {
         self.log("Job started".into());
     }
 
-    /// Pointer power and speed for framing, if a pointer is set.
+    /// Power and speed for framing: the pointer's power when one is set
+    /// and wanted, otherwise 0 (laser off), always at the framing speed.
     fn pointer(&self) -> Option<(f64, f64)> {
         let p = self.settings.profile();
-        (p.pointer_power_pct > 0.0 && self.frame_pointer).then(|| {
-            (
-                (p.pointer_power_pct / 100.0).min(0.05),
-                p.travel_speed_mm_min.min(3000.0),
-            )
-        })
+        let speed = p.frame_speed_mm_min.clamp(60.0, 30_000.0);
+        let power = if p.pointer_power_pct > 0.0 && self.frame_pointer {
+            (p.pointer_power_pct / 100.0).min(0.05)
+        } else {
+            0.0
+        };
+        Some((power, speed))
     }
 
     /// Moves around the job's box (laser off, or the pointer).
@@ -1248,10 +1257,14 @@ impl App {
 
     pub fn jog(&mut self, dx: f64, dy: f64) {
         let s = self.settings.jog_step_mm;
+        // With the pointer on (finding points), moving must not turn it off.
+        let keep_laser = self.pointer.is_some();
+        self.keep_pointer();
         self.machine.send(Command::Jog {
             dx: dx * s,
             dy: dy * s,
             feed: self.settings.jog_feed_mm_min,
+            keep_laser,
         });
     }
 
@@ -1280,6 +1293,9 @@ impl App {
                 Event::Log(l) => {
                     if let Some(z) = beamistry_drivers::moonraker::probe_z(&l) {
                         self.probe_result(z);
+                    }
+                    if let Some(xy) = beamistry_drivers::moonraker::true_xy(&l) {
+                        self.free_pos = Some(xy);
                     }
                     self.log(l)
                 }
@@ -1644,6 +1660,32 @@ impl App {
         self.touched();
     }
 
+    /// Adds an editable rectangle with the current corner radius.
+    pub fn add_rect(&mut self, r: kurbo::Rect) {
+        self.checkpoint();
+        let layer = self.doc.layer_for_color(self.current_color);
+        let d = beamistry_core::RectData::new(r, self.settings.rect_radius_mm);
+        if let Ok(id) = self.doc.add_rect(layer, d) {
+            self.selection = vec![id];
+            self.selected_layer = Some(layer);
+        }
+        self.touched();
+    }
+
+    /// Changes a rectangle's size or corners, one undo step per pause.
+    pub fn edit_rect(&mut self, id: ShapeId, d: beamistry_core::RectData) {
+        let now = Instant::now();
+        let coalesce = self
+            .last_text_edit
+            .is_some_and(|(sid, at)| sid == id && now.duration_since(at) < Duration::from_secs(1));
+        if !coalesce {
+            self.checkpoint();
+        }
+        self.last_text_edit = Some((id, now));
+        self.doc.set_rect(id, d);
+        self.touched();
+    }
+
     /// New text at `at` (the left end of its baseline), selected for editing.
     pub fn add_text_at(&mut self, at: Point) {
         let family = self.fonts.default_family();
@@ -1706,6 +1748,15 @@ impl App {
             let until = Instant::now()
                 + std::time::Duration::from_secs_f64(minutes.clamp(0.5, 30.0) * 60.0);
             self.pointer = Some((until, power));
+        }
+    }
+
+    /// Moving the head counts as using the pointer: it stays on for at
+    /// least another five minutes.
+    pub fn keep_pointer(&mut self) {
+        if let Some((until, power)) = self.pointer {
+            let soon = Instant::now() + std::time::Duration::from_secs(300);
+            self.pointer = Some((until.max(soon), power));
         }
     }
 

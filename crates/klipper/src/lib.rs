@@ -12,6 +12,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+pub mod frame;
 pub mod recover;
 pub mod shared;
 
@@ -536,6 +537,27 @@ pub fn validate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts) -> Vec<Is
                         .collect::<Vec<_>>()
                         .join(", ")
                 ),
+            ));
+        }
+        if setup.clean_laser {
+            out.push(issue(
+                Level::Info,
+                "Clean laser mode: only the boards, motors and drivers, input shaping and your macros \
+                 stay on in laser mode. Everything that is only for printing (extruder, fans, bed \
+                 mesh, filament sensors, levelling) is off until printer mode.",
+            ));
+        }
+        if !setup.laser_bed && facts.sections.contains_key("heater_bed") {
+            out.push(issue(
+                Level::Info,
+                "The heated bed is off in laser mode (heater, its checks and its fan).",
+            ));
+        }
+        if setup.frame.as_ref().is_none_or(|f| !f.complete()) {
+            out.push(issue(
+                Level::Info,
+                "After installing, run the bed guide (Tools › Bed and axes) in laser mode: it measures \
+                 how far the head really goes and puts X 0 Y 0 on the bed's front-left corner.",
             ));
         }
         for (error, message) in shared::z_homing_issues(setup, facts) {
@@ -1191,6 +1213,10 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     let _ = writeln!(w, "  M3 S{{(power * 1000)|round(0)|int}}");
     let _ = writeln!(w);
 
+    if setup.shared_pins {
+        free_jog(w);
+    }
+
     match &facts.pause_hooks {
         PauseHooks::Wrappers => {
             for (name, base) in [
@@ -1234,7 +1260,65 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
             let _ = writeln!(w);
         }
     }
+    if setup.shared_pins {
+        let _ = writeln!(
+            w,
+            "# The laser's coordinates (written by the bed guide). Keep it last."
+        );
+        let _ = writeln!(w, "{}", frame::FRAME_INCLUDE_LINE);
+    }
     c
+}
+
+/// A setup-only move that can go past the axis limits, so the bed guide
+/// can find how far the head really goes. When a move would leave the
+/// limits, Klipper is told the head is somewhere else first
+/// (SET_KINEMATIC_POSITION), and the shift is kept in `off_x` / `off_y` so
+/// the true position can be reported. Home again afterwards.
+fn free_jog(w: &mut String) {
+    let lines = [
+        "# Bed guide: moves past the axis limits need SET_KINEMATIC_POSITION.",
+        "[force_move]",
+        "enable_force_move: True",
+        "",
+        "[gcode_macro OPENLASER_FREE_JOG]",
+        "description: Beamistry bed guide: move X/Y by X= Y= mm, past the limits if needed. Home again after.",
+        "variable_off_x: 0.0",
+        "variable_off_y: 0.0",
+        "gcode:",
+        "  {% set dx = params.X|default(0)|float %}",
+        "  {% set dy = params.Y|default(0)|float %}",
+        "  {% set f = params.F|default(1200)|float %}",
+        "  {% set th = printer.toolhead %}",
+        "  {% set p = th.position %}",
+        "  {% set me = printer['gcode_macro OPENLASER_FREE_JOG'] %}",
+        "  {% set lx = th.axis_minimum.x + 1 %}",
+        "  {% set hx = th.axis_maximum.x - 1 %}",
+        "  {% set ly = th.axis_minimum.y + 1 %}",
+        "  {% set hy = th.axis_maximum.y - 1 %}",
+        "  {% set sx = (p.x - ((lx + hx) / 2 - dx)) if (p.x + dx < lx or p.x + dx > hx) else 0.0 %}",
+        "  {% set sy = (p.y - ((ly + hy) / 2 - dy)) if (p.y + dy < ly or p.y + dy > hy) else 0.0 %}",
+        "  {% if sx != 0.0 or sy != 0.0 %}",
+        "    SET_KINEMATIC_POSITION X={p.x - sx} Y={p.y - sy} Z={p.z}",
+        "    SET_GCODE_VARIABLE MACRO=OPENLASER_FREE_JOG VARIABLE=off_x VALUE={me.off_x|float + sx}",
+        "    SET_GCODE_VARIABLE MACRO=OPENLASER_FREE_JOG VARIABLE=off_y VALUE={me.off_y|float + sy}",
+        "  {% endif %}",
+        "  G91",
+        "  G1 X{dx} Y{dy} F{f}",
+        "  G90",
+        "  M400",
+        "  RESPOND MSG=\"OPENLASER_TRUE_XY={(p.x + dx + me.off_x|float)|round(3)},{(p.y + dy + me.off_y|float)|round(3)}\"",
+        "",
+        "[gcode_macro OPENLASER_FREE_RESET]",
+        "description: Beamistry bed guide: after homing, positions are true again",
+        "gcode:",
+        "  SET_GCODE_VARIABLE MACRO=OPENLASER_FREE_JOG VARIABLE=off_x VALUE=0",
+        "  SET_GCODE_VARIABLE MACRO=OPENLASER_FREE_JOG VARIABLE=off_y VALUE=0",
+        "",
+    ];
+    for l in lines {
+        let _ = writeln!(w, "{l}");
+    }
 }
 
 /// Whether `printer.cfg` already includes the Beamistry config.
