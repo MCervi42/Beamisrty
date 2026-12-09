@@ -499,6 +499,63 @@ fn stress() {
             w.step = Step::Laser;
             app.wizard = Some(w);
         }),
+        ("wizard-head", |app| {
+            app.phase = Phase::Machine;
+            let ctx = egui::Context::default();
+            let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
+            let cfg = voron_config();
+            w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
+            w.printer = Some(cfg);
+            if let Some(k) = w.draft.klipper.as_mut() {
+                k.shared_pins = true;
+                k.laser_z.kind = beamistry_core::ZHomingKind::Sensor;
+            }
+            w.step = Step::Head;
+            app.wizard = Some(w);
+        }),
+        ("wizard-focus", |app| {
+            app.phase = Phase::Machine;
+            let ctx = egui::Context::default();
+            let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
+            let cfg = voron_config();
+            w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
+            w.printer = Some(cfg);
+            if let Some(k) = w.draft.klipper.as_mut() {
+                k.shared_pins = true;
+                k.laser_z.kind = beamistry_core::ZHomingKind::Sensor;
+            }
+            w.step = Step::Focus;
+            app.wizard = Some(w);
+        }),
+        ("wizard-safety", |app| {
+            app.phase = Phase::Machine;
+            let ctx = egui::Context::default();
+            let mut w = Wizard::edit(0, app.settings.profiles[0].clone(), ctx);
+            let cfg = voron_config();
+            w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
+            w.printer = Some(cfg);
+            if let Some(k) = w.draft.klipper.as_mut() {
+                k.shared_pins = true;
+                k.laser_z.kind = beamistry_core::ZHomingKind::Sensor;
+            }
+            w.step = Step::Safety;
+            app.wizard = Some(w);
+        }),
+        ("bed-axes", |app| {
+            app.phase = Phase::Device;
+            app.link = Link::Connected("Klipper ready".into());
+            if let Some(k) = app.settings.profile_mut().klipper.as_mut() {
+                k.shared_pins = true;
+            }
+            crate::bed_cal::open(app);
+            if let Some(c) = app.bed_cal.as_mut() {
+                c.show_step(0);
+            }
+        }),
+        ("rect-radius", |app| {
+            app.phase = Phase::Design;
+            app.add_rect(kurbo::Rect::new(20.0, 20.0, 90.0, 60.0));
+        }),
         ("wizard-install", |app| {
             app.phase = Phase::Machine;
             let ctx = egui::Context::default();
@@ -543,7 +600,7 @@ fn stress() {
             app.link = Link::Connected("Klipper ready".into());
             crate::bed_cal::open(app);
             if let Some(c) = app.bed_cal.as_mut() {
-                c.step = 3;
+                c.show_step(1);
             }
         }),
         ("power-by-direction", |app| {
@@ -628,6 +685,69 @@ fn screenshots() {
         w.draft.klipper.as_mut().unwrap().laser_pin = "toolhead:PA1".into();
         w.step = Step::Laser;
         app.wizard = Some(w);
+    });
+    shoot("1d-klipper-head", |app| {
+        app.phase = Phase::Machine;
+        let mut w = Wizard::edit(
+            0,
+            app.settings.profiles[0].clone(),
+            egui::Context::default(),
+        );
+        let mut cfg = voron_config();
+        cfg.settings["heater_bed"] = serde_json::json!({"heater_pin": "PA1"});
+        w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
+        w.printer = Some(cfg);
+        if let Some(k) = w.draft.klipper.as_mut() {
+            k.shared_pins = true;
+            k.clean_laser = true;
+            k.laser_z.kind = beamistry_core::ZHomingKind::Sensor;
+        }
+        w.step = Step::Head;
+        app.wizard = Some(w);
+    });
+    shoot("1e-klipper-safety", |app| {
+        app.phase = Phase::Machine;
+        let mut w = Wizard::edit(
+            0,
+            app.settings.profiles[0].clone(),
+            egui::Context::default(),
+        );
+        let cfg = voron_config();
+        w.facts = Some(beamistry_klipper::analyse(&cfg.settings, None));
+        w.printer = Some(cfg);
+        w.step = Step::Safety;
+        app.wizard = Some(w);
+    });
+    shoot("1f-klipper-calibrations", |app| {
+        app.phase = Phase::Machine;
+        let mut w = Wizard::edit(
+            0,
+            app.settings.profiles[0].clone(),
+            egui::Context::default(),
+        );
+        if let Some(k) = w.draft.klipper.as_mut() {
+            k.shared_pins = true;
+        }
+        w.step = Step::Done;
+        app.wizard = Some(w);
+    });
+    shoot("46-bed-axes", |app| {
+        app.phase = Phase::Device;
+        app.link = Link::Connected("Klipper ready".into());
+        app.head_mode = Some(true);
+        app.status.position = Some([-13.0, 30.0, 5.0]);
+        if let Some(k) = app.settings.profile_mut().klipper.as_mut() {
+            k.shared_pins = true;
+        }
+        crate::bed_cal::open(app);
+        if let Some(c) = app.bed_cal.as_mut() {
+            c.show_step(0);
+        }
+    });
+    shoot("47-rect-radius", |app| {
+        app.phase = Phase::Design;
+        app.settings.rect_radius_mm = 6.0;
+        app.add_rect(kurbo::Rect::new(40.0, 40.0, 140.0, 100.0));
     });
     shoot("2-material", |app| app.phase = Phase::Material);
     shoot("2b-material-editor", |app| {
@@ -953,7 +1073,7 @@ fn screenshots() {
             k.laser_z.probe_x_offset = -24.0;
             k.laser_z.probe_y_offset = 8.5;
         }
-        w.step = Step::Laser;
+        w.step = Step::Head;
         app.wizard = Some(w);
     });
     shoot("38b-z-homing-inductive-sensor", |app| {
@@ -970,7 +1090,7 @@ fn screenshots() {
             k.laser_z.probe_y_offset = 25.0;
             k.laser_z.sensor_z_offset = 1.2;
         }
-        w.step = Step::Laser;
+        w.step = Step::Head;
         app.wizard = Some(w);
     });
     for (i, style) in beamistry_core::carton::CartonStyle::ALL
@@ -1040,7 +1160,7 @@ fn screenshots() {
         app.status.position = Some([12.0, 30.0, 5.0]);
         crate::bed_cal::open(app);
         if let Some(c) = app.bed_cal.as_mut() {
-            c.step = 3;
+            c.show_step(1);
         }
     });
     shoot("42b-laser-pointer", |app| {

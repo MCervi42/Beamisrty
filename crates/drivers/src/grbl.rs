@@ -177,7 +177,17 @@ impl Machine for Grbl {
         Ok(())
     }
 
-    fn jog(&mut self, dx: f64, dy: f64, feed: f64) -> Result<()> {
+    fn jog(&mut self, dx: f64, dy: f64, feed: f64, keep_laser: bool) -> Result<()> {
+        if keep_laser {
+            // A plain G1 keeps the pointer lit (in laser mode GRBL fires
+            // only while moving with G1).
+            self.enqueue([
+                "G91".to_string(),
+                format!("G1 X{dx:.3} Y{dy:.3} F{feed:.0}"),
+                "G90".to_string(),
+            ]);
+            return Ok(());
+        }
         self.enqueue([format!("$J=G91 G21 X{dx:.3} Y{dy:.3} F{feed:.0}")]);
         Ok(())
     }

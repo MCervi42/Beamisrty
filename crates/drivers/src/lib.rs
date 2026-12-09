@@ -47,11 +47,13 @@ pub enum Command {
     Home,
     /// Clear an alarm (GRBL `$X`).
     Unlock,
-    /// Relative move with the laser off.
+    /// Relative move, with the laser off unless `keep_laser` (the
+    /// low-power pointer stays on while finding points).
     Jog {
         dx: f64,
         dy: f64,
         feed: f64,
+        keep_laser: bool,
     },
     /// Run a G-code program. `name` is used for the uploaded file on Klipper.
     RunJob {
@@ -116,7 +118,7 @@ pub trait Machine: Send {
     fn poll(&mut self, events: &mut Vec<Event>) -> Result<()>;
     fn home(&mut self) -> Result<()>;
     fn unlock(&mut self) -> Result<()>;
-    fn jog(&mut self, dx: f64, dy: f64, feed: f64) -> Result<()>;
+    fn jog(&mut self, dx: f64, dy: f64, feed: f64, keep_laser: bool) -> Result<()>;
     fn run_job(&mut self, name: &str, gcode: &str) -> Result<()>;
     fn pause(&mut self) -> Result<()>;
     fn resume(&mut self) -> Result<()>;
@@ -272,7 +274,12 @@ fn handle(cmd: Command, machine: &mut Option<Box<dyn Machine>>, events: &mut Vec
             let result = match other {
                 Command::Home => m.home(),
                 Command::Unlock => m.unlock(),
-                Command::Jog { dx, dy, feed } => m.jog(dx, dy, feed),
+                Command::Jog {
+                    dx,
+                    dy,
+                    feed,
+                    keep_laser,
+                } => m.jog(dx, dy, feed, keep_laser),
                 Command::RunJob { name, gcode } => m.run_job(&name, &gcode),
                 Command::Pause => m.pause(),
                 Command::Resume => m.resume(),

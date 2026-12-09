@@ -558,11 +558,10 @@ fn finish_create(app: &mut App, start: Point, end: Point, shift: bool) {
     if rect.width() < 0.5 || rect.height() < 0.5 {
         return;
     }
-    let path = match app.tool {
-        Tool::Ellipse => primitives::ellipse(rect),
-        _ => primitives::rect(rect),
-    };
-    app.add_shape(path);
+    match app.tool {
+        Tool::Ellipse => app.add_shape(primitives::ellipse(rect)),
+        _ => app.add_rect(rect),
+    }
 }
 
 // ---- drawing ------------------------------------------------------------
@@ -1144,6 +1143,9 @@ fn draw_drag_feedback(app: &App, p: &Painter, r: Rect, ui: &Ui) {
             let rect = kurbo::Rect::from_points(start, cur);
             let path = match app.tool {
                 Tool::Ellipse => primitives::ellipse(rect),
+                _ if rect.width() > 0.0 && rect.height() > 0.0 => {
+                    beamistry_core::RectData::new(rect, app.settings.rect_radius_mm).path()
+                }
                 _ => primitives::rect(rect),
             };
             draw_path(

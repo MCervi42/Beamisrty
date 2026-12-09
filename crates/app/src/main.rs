@@ -7,6 +7,7 @@ mod app;
 mod backups;
 mod beam_dir;
 mod bed_cal;
+mod calib_list;
 mod calibrate;
 mod canvas;
 mod controls;

@@ -25,8 +25,8 @@ pub mod text;
 pub use devices::{Device, DeviceControl, DeviceKind, MacroTrigger, UserMacro, ZAxis};
 pub use image::{DitherKind, ImageData, ImageMode, ImageSettings};
 pub use machine::{
-    direction_factor, Connection, DirectionPower, Firmware, KlipperSetup, LaserOutput,
-    LaserZHoming, MachineProfile, ZHomingKind,
+    direction_factor, Connection, DirectionPower, Firmware, KlipperSetup, LaserFrame, LaserOutput,
+    LaserZHoming, MachineProfile, ZHomingKind, FRAME_MARGIN_MM,
 };
 pub use materials::{MaterialChoice, MaterialOp, Operation};
 
@@ -413,11 +413,79 @@ pub struct Shape {
     /// Shapes with the same group move and get selected together.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<u32>,
+    /// A rectangle drawn with the rectangle tool: its size and corner
+    /// radius stay editable, as in CAD.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rect: Option<RectData>,
+}
+
+/// An editable rectangle: `w` × `h` mm with rounded corners, placed by
+/// `transform` (moves and rotations only; scaling changes `w` and `h`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RectData {
+    pub w: f64,
+    pub h: f64,
+    /// Corner radius, mm (0 = sharp corners).
+    pub radius: f64,
+    pub transform: [f64; 6],
+}
+
+impl RectData {
+    pub fn new(r: Rect, radius: f64) -> Self {
+        let mut d = Self {
+            w: r.width(),
+            h: r.height(),
+            radius,
+            transform: Affine::translate((r.x0, r.y0)).as_coeffs(),
+        };
+        d.radius = d.radius.clamp(0.0, d.max_radius());
+        d
+    }
+
+    /// The largest radius that fits: half the shorter side.
+    pub fn max_radius(&self) -> f64 {
+        (self.w.min(self.h) / 2.0).max(0.0)
+    }
+
+    pub fn path(&self) -> BezPath {
+        let r = self.radius.clamp(0.0, self.max_radius());
+        let mut p = if r <= 1e-6 {
+            primitives::rect(Rect::new(0.0, 0.0, self.w, self.h))
+        } else {
+            kurbo::RoundedRect::new(0.0, 0.0, self.w, self.h, r).to_path(0.01)
+        };
+        p.apply_affine(Affine::new(self.transform));
+        p
+    }
+
+    /// After moving, scaling or rotating by `t`; `None` if `t` skews it
+    /// (then it's an ordinary outline).
+    pub fn after(&self, t: Affine) -> Option<Self> {
+        let [a, b, c, d, e, f] = (t * Affine::new(self.transform)).as_coeffs();
+        let sx = a.hypot(b);
+        let sy = c.hypot(d);
+        if sx < 1e-9 || sy < 1e-9 || (a * c + b * d).abs() > 1e-6 * sx * sy {
+            return None;
+        }
+        Some(Self {
+            w: self.w * sx,
+            h: self.h * sy,
+            radius: self.radius.clamp(0.0, (self.w * sx).min(self.h * sy) / 2.0),
+            transform: [a / sx, b / sx, c / sy, d / sy, e, f],
+        })
+    }
 }
 
 impl Shape {
     /// Moves, scales or rotates the shape, keeping text placement in step.
     pub fn apply(&mut self, t: Affine) {
+        if let Some(r) = &self.rect {
+            self.rect = r.after(t);
+            if let Some(r) = &self.rect {
+                self.path = r.path();
+                return;
+            }
+        }
         self.path.apply_affine(t);
         if let Some(text) = &mut self.text {
             text.transform = (t * text.affine()).as_coeffs();
@@ -534,7 +602,31 @@ impl Document {
             image: None,
             text: None,
             group: None,
+            rect: None,
         }))
+    }
+
+    /// Adds an editable rectangle (size and corner radius).
+    pub fn add_rect(&mut self, layer: LayerId, rect: RectData) -> Result<ShapeId, DocError> {
+        if !self.layers.contains_key(layer) {
+            return Err(DocError::UnknownLayer);
+        }
+        Ok(self.shapes.insert(Shape {
+            layer,
+            path: rect.path(),
+            image: None,
+            text: None,
+            group: None,
+            rect: Some(rect),
+        }))
+    }
+
+    /// Changes an editable rectangle's size or corner radius.
+    pub fn set_rect(&mut self, id: ShapeId, rect: RectData) {
+        if let Some(s) = self.shapes.get_mut(id) {
+            s.path = rect.path();
+            s.rect = Some(rect);
+        }
     }
 
     /// Adds editable text with its outline already built.
@@ -553,6 +645,7 @@ impl Document {
             image: None,
             text: Some(text),
             group: None,
+            rect: None,
         }))
     }
 
@@ -580,6 +673,7 @@ impl Document {
             image: Some(image),
             text: None,
             group: None,
+            rect: None,
         }))
     }
 
@@ -613,6 +707,7 @@ impl Document {
                     image: s.image.clone(),
                     text: s.text.clone(),
                     group,
+                    rect: s.rect.clone(),
                 }))
             })
             .collect()
@@ -689,6 +784,7 @@ impl Document {
             if s.image.is_none() {
                 s.path = path;
                 s.text = None;
+                s.rect = None;
             }
         }
     }
@@ -1082,5 +1178,47 @@ mod tests {
         assert_eq!(s.passes, 1);
         assert!(s.speed_mm_min > 0.0);
         assert!(s.interval_mm > 0.0);
+    }
+}
+
+#[cfg(test)]
+mod rect_tests {
+    use super::*;
+
+    #[test]
+    fn rounded_rect_keeps_its_radius_through_moves_and_scales() {
+        let mut d = Document::default();
+        let l = d.layer_for_color([255, 0, 0]);
+        let id = d
+            .add_rect(l, RectData::new(Rect::new(10.0, 20.0, 50.0, 40.0), 5.0))
+            .unwrap();
+        let b = d.shape(id).unwrap().path.bounding_box();
+        assert!((b.x0 - 10.0).abs() < 1e-6 && (b.y1 - 40.0).abs() < 1e-6);
+        // Twice as wide: the corners stay 5 mm.
+        let s = d.shapes.get_mut(id).unwrap();
+        s.apply(
+            Affine::translate((10.0, 20.0))
+                * Affine::scale_non_uniform(2.0, 1.0)
+                * Affine::translate((-10.0, -20.0)),
+        );
+        let r = s.rect.clone().unwrap();
+        assert!((r.w - 80.0).abs() < 1e-9 && (r.h - 20.0).abs() < 1e-9 && r.radius == 5.0);
+        // Rotating keeps it editable; a radius too big is clamped.
+        s.apply(Affine::rotate(0.5));
+        assert!(s.rect.is_some());
+        let mut big = s.rect.clone().unwrap();
+        big.radius = 50.0;
+        d.set_rect(id, big);
+        assert!(d.shape(id).unwrap().path.area().abs() > 0.0);
+        // Skewing turns it into a plain outline.
+        let s = d.shapes.get_mut(id).unwrap();
+        s.apply(Affine::new([1.0, 0.0, 0.5, 1.0, 0.0, 0.0]));
+        assert!(s.rect.is_none());
+        // Editing nodes does too.
+        let id2 = d
+            .add_rect(l, RectData::new(Rect::new(0.0, 0.0, 5.0, 5.0), 1.0))
+            .unwrap();
+        d.set_path(id2, primitives::rect(Rect::new(0.0, 0.0, 1.0, 1.0)));
+        assert!(d.shape(id2).unwrap().rect.is_none());
     }
 }

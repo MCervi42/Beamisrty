@@ -41,6 +41,17 @@ pub struct SharedInstall {
     pub laser_now: bool,
     /// Print-head sections laser mode turns off.
     pub head_sections: Vec<String>,
+    /// `openlaser-frame.cfg` (the laser's coordinates; comments only until
+    /// the bed guide has measured them).
+    pub frame_cfg: String,
+}
+
+/// What writing the laser's coordinates did.
+#[derive(Debug, Clone)]
+pub struct FrameWrite {
+    pub state: KlipperState,
+    /// Klipper didn't start with them, so the previous files were put back.
+    pub rolled_back: bool,
 }
 
 /// Files Beamistry backed up at one moment, restorable together.
@@ -231,6 +242,13 @@ impl Setup {
                     self.upload_config(&path, &new)?;
                 }
             }
+            let frame = beamistry_klipper::frame::FRAME_FILE;
+            if files.contains_key(frame) {
+                let b = format!("{frame}.openlaser-backup-{stamp}");
+                self.copy(frame, &b)?;
+                other_backups.push((frame.to_string(), b));
+            }
+            self.upload_config(frame, &sh_opts.frame_cfg)?;
             self.upload_config(sh::MODE_FILE, &sh::mode_file(laser))?;
         } else if add_include && !beamistry_klipper::has_include(&current.printer_cfg) {
             self.upload_config(
@@ -409,6 +427,62 @@ impl Setup {
                 if laser { "laser" } else { "printer" },
                 state.message
             )),
+        })
+    }
+
+    /// Writes the laser's coordinates (`openlaser-frame.cfg`), makes sure
+    /// `openlaser.cfg` includes it, and restarts Klipper. If Klipper doesn't
+    /// come up, the previous files are put back.
+    pub fn write_frame(&self, frame_cfg: &str) -> Result<FrameWrite> {
+        use beamistry_klipper::frame::{with_frame_include, FRAME_FILE};
+        let files = self.config_files()?;
+        let main = openlaser_klipper_name();
+        let Some(old_main) = files.get(main) else {
+            return Err(DriverError::Other(
+                "Beamistry isn't installed on this printer (no openlaser.cfg).".into(),
+            ));
+        };
+        let stamp = timestamp();
+        let mut backups = Vec::new();
+        let new_main = with_frame_include(old_main);
+        if &new_main != old_main {
+            let b = format!("{main}.openlaser-backup-{stamp}");
+            self.copy(main, &b)?;
+            backups.push((main.to_string(), Some(b)));
+            self.upload_config(main, &new_main)?;
+        }
+        if files.contains_key(FRAME_FILE) {
+            let b = format!("{FRAME_FILE}.openlaser-backup-{stamp}");
+            self.copy(FRAME_FILE, &b)?;
+            backups.push((FRAME_FILE.to_string(), Some(b)));
+        } else {
+            backups.push((FRAME_FILE.to_string(), None));
+        }
+        self.upload_config(FRAME_FILE, frame_cfg)?;
+        let state = self.restart_and_wait(Duration::from_secs(60))?;
+        if state.ready {
+            return Ok(FrameWrite {
+                state,
+                rolled_back: false,
+            });
+        }
+        for (path, backup) in &backups {
+            match backup {
+                Some(b) => self.copy(b, path)?,
+                // There was none: an empty one is the same as before.
+                None => self.upload_config(path, "# Beamistry: not measured yet.\n")?,
+            }
+        }
+        let after = self.restart_and_wait(Duration::from_secs(60))?;
+        Ok(FrameWrite {
+            state: KlipperState {
+                message: format!(
+                    "{} (then restored: Klipper is {})",
+                    state.message, after.state
+                ),
+                ..state
+            },
+            rolled_back: true,
         })
     }
 
@@ -762,6 +836,7 @@ mod tests {
         let off = vec!["extruder".to_string(), "heater_fan hotend".to_string()];
         let printer_mode = SharedInstall {
             laser_now: false,
+            frame_cfg: String::new(),
             head_sections: off.clone(),
         };
         setup
@@ -834,6 +909,7 @@ mod tests {
         let current = setup.read().unwrap();
         let laser = SharedInstall {
             laser_now: true,
+            frame_cfg: String::new(),
             head_sections: vec!["extruder".into(), "heater_fan hotend".into()],
         };
         let inst = setup
@@ -872,5 +948,30 @@ mod tests {
             f.files["printer.cfg"],
             format!("[include fans.cfg]\n{printer}")
         );
+    }
+
+    #[test]
+    fn write_frame_adds_the_include_and_backs_up() {
+        let fake = Arc::new(Mutex::new(Fake::default()));
+        fake.lock()
+            .unwrap()
+            .files
+            .insert("openlaser.cfg".into(), "[gcode_macro M5]\ngcode:\n".into());
+        let url = serve(fake.clone());
+        let setup = Setup::new(&url).unwrap();
+        let w = setup
+            .write_frame("[stepper_x]\nposition_min: -18\n")
+            .unwrap();
+        assert!(w.state.ready && !w.rolled_back);
+        let f = fake.lock().unwrap();
+        assert!(f.files["openlaser.cfg"].ends_with("[include openlaser-frame.cfg]\n"));
+        assert_eq!(
+            f.files["openlaser-frame.cfg"],
+            "[stepper_x]\nposition_min: -18\n"
+        );
+        assert!(f
+            .files
+            .keys()
+            .any(|k| k.starts_with("openlaser.cfg.openlaser-backup-")));
     }
 }

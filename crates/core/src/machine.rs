@@ -81,6 +81,9 @@ pub struct MachineProfile {
     /// Laser power for a visible "pointer" while framing, %. 0 = frame with
     /// the laser off. Diode lasers usually show a dot at 0.5–2 %.
     pub pointer_power_pct: f64,
+    /// How fast framing goes round the job, mm/min (with the pointer or
+    /// with the laser off).
+    pub frame_speed_mm_min: f64,
     /// Where the beam lands relative to the position the machine reports,
     /// mm (X, Y). For heads swapped onto a printer: the laser is rarely
     /// exactly where the nozzle was. Found with Tools › Laser offset.
@@ -289,6 +292,112 @@ pub struct KlipperSetup {
     pub watch_max_c: f64,
     /// Swappable head: how Z homes while the laser head is fitted.
     pub laser_z: LaserZHoming,
+    /// Swappable head: laser mode turns off everything that is only for
+    /// printing (extruder, fans, bed mesh, probes, filament sensors, ...)
+    /// and keeps just the boards, motors and drivers.
+    pub clean_laser: bool,
+    /// Swappable head: keep the heated bed in laser mode. Off: the bed
+    /// heater, its sensor checks and its fan are turned off in laser mode.
+    pub laser_bed: bool,
+    /// Swappable head: the laser's own coordinates, measured with the bed
+    /// guide. Laser mode then puts X 0 Y 0 on the bed's front-left corner.
+    pub frame: Option<LaserFrame>,
+}
+
+/// Axis travel and bed corners measured with the laser's dot, in the
+/// printer's coordinates at the time (the toolhead position while the dot
+/// was on each point). Laser mode moves the origin to the bed's front-left
+/// corner and uses the travel measured here as its limits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LaserFrame {
+    /// Where X and Y home (Klipper's `position_endstop` when measured).
+    pub endstop: [f64; 2],
+    /// How far the head really goes: [min, max] for X, then Y.
+    pub travel: [[f64; 2]; 2],
+    /// Bed corners: front left, front right, back right, back left.
+    pub corners: [[f64; 2]; 4],
+    /// Where the printer's own `[safe_z_home]` homed Z when measured, so
+    /// laser mode can keep homing on the same spot.
+    pub z_home: Option<[f64; 2]>,
+}
+
+impl Default for LaserFrame {
+    fn default() -> Self {
+        Self {
+            endstop: [0.0, 0.0],
+            travel: [[0.0, 0.0], [0.0, 0.0]],
+            corners: [[0.0, 0.0]; 4],
+            z_home: None,
+        }
+    }
+}
+
+/// Room left at the far end of each axis, mm: the head stops short of
+/// where it was pushed.
+pub const FRAME_MARGIN_MM: f64 = 0.5;
+
+impl LaserFrame {
+    /// The bed as the largest rectangle inside the four corners:
+    /// (x0, y0, x1, y1) in the measuring coordinates.
+    pub fn bed(&self) -> Option<(f64, f64, f64, f64)> {
+        let [fl, fr, br, bl] = self.corners;
+        let x0 = fl[0].max(bl[0]);
+        let x1 = fr[0].min(br[0]);
+        let y0 = fl[1].max(fr[1]);
+        let y1 = bl[1].min(br[1]);
+        (x1 - x0 >= 10.0 && y1 - y0 >= 10.0).then_some((x0, y0, x1, y1))
+    }
+
+    /// Bed width and height, mm.
+    pub fn bed_size(&self) -> Option<(f64, f64)> {
+        self.bed().map(|(x0, y0, x1, y1)| (x1 - x0, y1 - y0))
+    }
+
+    /// How far the bed's edges are from square to the axes, mm (the
+    /// largest difference between two corners on one edge).
+    pub fn skew_mm(&self) -> f64 {
+        let [fl, fr, br, bl] = self.corners;
+        [
+            (fl[0] - bl[0]).abs(),
+            (fr[0] - br[0]).abs(),
+            (fl[1] - fr[1]).abs(),
+            (bl[1] - br[1]).abs(),
+        ]
+        .into_iter()
+        .fold(0.0, f64::max)
+    }
+
+    /// Klipper's (position_endstop, position_min, position_max) for one
+    /// axis (0 = X, 1 = Y) in laser mode, with the bed's corner at 0.
+    pub fn stepper(&self, axis: usize) -> Option<(f64, f64, f64)> {
+        let (x0, y0, _, _) = self.bed()?;
+        let origin = [x0, y0][axis];
+        let [a, b] = self.travel[axis];
+        let (lo, hi) = (a.min(b), a.max(b));
+        let e = self.endstop[axis];
+        if hi - lo < 10.0 || e < lo - 1.0 || e > hi + 1.0 {
+            return None;
+        }
+        // The endstop end is exact; the far end keeps a little room.
+        let min = if (e - lo).abs() <= 1.0 {
+            e.min(lo)
+        } else {
+            lo + FRAME_MARGIN_MM
+        };
+        let max = if (e - hi).abs() <= 1.0 {
+            e.max(hi)
+        } else {
+            hi - FRAME_MARGIN_MM
+        };
+        let r = |v: f64| (v * 1000.0).round() / 1000.0;
+        Some((r(e - origin), r(min - origin), r(max - origin)))
+    }
+
+    /// Whether every number needed is there and makes sense.
+    pub fn complete(&self) -> bool {
+        self.stepper(0).is_some() && self.stepper(1).is_some()
+    }
 }
 
 /// How Z homes in laser mode on a swappable head. The print head often
@@ -404,6 +513,9 @@ impl Default for KlipperSetup {
             watch_sensor: String::new(),
             watch_max_c: 0.0,
             laser_z: LaserZHoming::default(),
+            clean_laser: false,
+            laser_bed: true,
+            frame: None,
         }
     }
 }
@@ -435,6 +547,7 @@ impl Default for MachineProfile {
             macros: Vec::new(),
             saved_points: Vec::new(),
             pointer_power_pct: 0.0,
+            frame_speed_mm_min: 3000.0,
             laser_offset_mm: [0.0, 0.0],
             camera_url: String::new(),
         }
@@ -489,5 +602,40 @@ mod job_code_tests {
         .factors()
         .is_none());
         assert!(DirectionPower { y_pct: 15.0, ..d }.factors().is_none());
+    }
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::*;
+
+    #[test]
+    fn frame_puts_the_bed_corner_at_zero() {
+        // Endstops at X -13, Y -44; the head reaches X 262 and Y 240; the
+        // bed's corners are a little out of square.
+        let f = LaserFrame {
+            endstop: [-13.0, -44.0],
+            travel: [[-13.0, 262.0], [240.0, -44.0]],
+            corners: [[5.0, 2.0], [240.0, 2.5], [240.5, 232.0], [5.5, 231.0]],
+            z_home: None,
+        };
+        assert_eq!(f.bed(), Some((5.5, 2.5, 240.0, 231.0)));
+        assert!((f.skew_mm() - 1.0).abs() < 1e-9);
+        let (e, min, max) = f.stepper(0).unwrap();
+        assert_eq!((e, min), (-18.5, -18.5));
+        assert!((max - (262.0 - 0.5 - 5.5)).abs() < 1e-9);
+        let (e, min, max) = f.stepper(1).unwrap();
+        assert_eq!((e, min), (-46.5, -46.5));
+        assert!((max - (240.0 - 0.5 - 2.5)).abs() < 1e-9);
+        assert!(f.complete());
+        // An endstop at the far (max) end works the same way.
+        let g = LaserFrame {
+            endstop: [300.0, 0.0],
+            travel: [[-5.0, 300.0], [0.0, 300.0]],
+            corners: [[10.0, 10.0], [290.0, 10.0], [290.0, 290.0], [10.0, 290.0]],
+            z_home: None,
+        };
+        assert_eq!(g.stepper(0), Some((290.0, -14.5, 290.0)));
+        assert!(LaserFrame::default().stepper(0).is_none());
     }
 }

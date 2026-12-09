@@ -518,3 +518,66 @@ fn probe_macros_only_with_a_probe() {
     assert!(m.contains("PROBE\n  _OPENLASER_PROBE_FOCUS_Z OFFSET={params.OFFSET|default(-2.250)}"));
     assert!(cfg.contains("RESPOND MSG=\"OPENLASER_PROBE_Z={printer.probe.last_z_result}\""));
 }
+
+#[test]
+fn clean_laser_mode_keeps_only_the_machine() {
+    let mut v = voron();
+    v["extruder"] = json!({"heater_pin": "toolhead:PA2", "sensor_pin": "toolhead:PA3"});
+    v["tmc2209 extruder"] = json!({"uart_pin": "toolhead:PA4"});
+    v["heater_fan hotend_fan"] = json!({"pin": "toolhead:PA0", "heater": "extruder"});
+    v["verify_heater heater_bed"] = json!({});
+    v["bed_mesh"] = json!({});
+    v["bed_mesh default"] = json!({});
+    v["quad_gantry_level"] = json!({});
+    v["filament_switch_sensor runout"] = json!({"switch_pin": "PG12"});
+    v["tmc2209 stepper_x"] = json!({"uart_pin": "PC4"});
+    v["controller_fan drivers"] = json!({"pin": "PD12"});
+    let f = analyse(&v, None);
+    let mut s = setup("toolhead:PA2");
+    s.shared_pins = true;
+    s.exhaust_fan = "exhaust".into();
+    // Not clean: only what shares a pin, the bed stays.
+    let off = shared::head_plan(&s, &f).off;
+    assert!(off.contains(&"extruder".to_string()));
+    assert!(!off.contains(&"bed_mesh".to_string()));
+    assert!(!off.contains(&"heater_bed".to_string()));
+    // Clean, without the bed.
+    s.clean_laser = true;
+    s.laser_bed = false;
+    let off = shared::head_plan(&s, &f).off;
+    for gone in [
+        "extruder",
+        "tmc2209 extruder",
+        "heater_fan hotend_fan",
+        "fan",
+        "bed_mesh",
+        "bed_mesh default",
+        "quad_gantry_level",
+        "filament_switch_sensor runout",
+        "heater_bed",
+        "verify_heater heater_bed",
+    ] {
+        assert!(off.contains(&gone.to_string()), "{gone} stays: {off:?}");
+    }
+    for kept in [
+        "stepper_x",
+        "tmc2209 stepper_x",
+        "controller_fan drivers",
+        "fan_generic exhaust",
+        "printer",
+        "mcu",
+        "probe",
+        "virtual_sdcard",
+        "gcode_macro pause",
+    ] {
+        assert!(!off.contains(&kept.to_string()), "{kept} is off: {off:?}");
+    }
+    // The bed guide's macro and the frame include are in laser mode's file.
+    let cfg = generate_(&s, &f, "t");
+    assert!(cfg.contains("[gcode_macro OPENLASER_FREE_JOG]"));
+    assert!(cfg.contains("enable_force_move: True"));
+    assert!(cfg.trim_end().ends_with("[include openlaser-frame.cfg]"));
+    // Not for a laser that's always fitted.
+    let cfg = generate_(&setup("PB7"), &f, "t");
+    assert!(!cfg.contains("FREE_JOG") && !cfg.contains("openlaser-frame"));
+}

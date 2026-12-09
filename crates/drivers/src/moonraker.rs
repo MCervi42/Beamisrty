@@ -255,8 +255,11 @@ impl Machine for Moonraker {
         Ok(())
     }
 
-    fn jog(&mut self, dx: f64, dy: f64, feed: f64) -> Result<()> {
-        self.script(&format!("M5\nG91\nG0 X{dx:.3} Y{dy:.3} F{feed:.0}\nG90"))
+    fn jog(&mut self, dx: f64, dy: f64, feed: f64, keep_laser: bool) -> Result<()> {
+        // The pointer stays on: Beamistry's M3 sets the pin, and moves
+        // don't change it.
+        let off = if keep_laser { "" } else { "M5\n" };
+        self.script(&format!("{off}G91\nG0 X{dx:.3} Y{dy:.3} F{feed:.0}\nG90"))
     }
 
     fn run_job(&mut self, name: &str, gcode: &str) -> Result<()> {
@@ -616,6 +619,15 @@ pub fn new_responses(v: &Value, since: &mut Option<f64>) -> Vec<String> {
 }
 
 /// The trigger height from an `OPENLASER_PROBE_Z=…` console line.
+/// Where the dot really is after a move past the limits (setup guide):
+/// `OPENLASER_TRUE_XY=x,y` from the OPENLASER_FREE_JOG macro.
+pub fn true_xy(line: &str) -> Option<[f64; 2]> {
+    let key = "OPENLASER_TRUE_XY=";
+    let rest = &line[line.find(key)? + key.len()..];
+    let (x, y) = rest.split_whitespace().next()?.split_once(',')?;
+    Some([x.parse().ok()?, y.parse().ok()?])
+}
+
 pub fn probe_z(line: &str) -> Option<f64> {
     let rest = &line[line.find("OPENLASER_PROBE_Z=")? + "OPENLASER_PROBE_Z=".len()..];
     rest.split_whitespace().next()?.parse().ok()

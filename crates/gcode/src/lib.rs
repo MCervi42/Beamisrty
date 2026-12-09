@@ -864,3 +864,31 @@ mod direction_tests {
         assert_eq!(with_s, 1, "{plain}");
     }
 }
+
+#[cfg(test)]
+mod frame_speed_tests {
+    use super::*;
+
+    #[test]
+    fn laser_off_frame_runs_at_its_own_speed_with_s0() {
+        let tp =
+            beamistry_plan::frame_box(kurbo::Rect::new(0.0, 0.0, 10.0, 5.0), Some((0.0, 900.0)));
+        for fw in [
+            beamistry_core::Firmware::Klipper,
+            beamistry_core::Firmware::Grbl,
+        ] {
+            let p = beamistry_core::MachineProfile {
+                firmware: fw,
+                ..Default::default()
+            };
+            let g = write(&tp, &GcodeOptions::for_profile(&p));
+            assert!(g.contains("F900"), "{g}");
+            for l in g
+                .lines()
+                .filter(|l| l.contains(" S") && !l.starts_with(';'))
+            {
+                assert!(l.contains("S0"), "laser on in a laser-off frame: {l}");
+            }
+        }
+    }
+}

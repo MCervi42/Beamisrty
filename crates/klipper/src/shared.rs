@@ -74,6 +74,65 @@ fn swappable(section: &str) -> bool {
         )
 }
 
+/// Sections a clean laser mode turns off: everything that is only there
+/// for printing. Boards, motors, drivers, input shaping, the heated bed
+/// (see `laser_bed`), macros and the web interface's sections stay.
+fn print_only(section: &str, setup: &KlipperSetup) -> bool {
+    if section.contains("openlaser") {
+        return false;
+    }
+    let mut words = section.split_whitespace();
+    let kind = words.next().unwrap_or("");
+    let name = words.collect::<Vec<_>>().join(" ");
+    if kind.starts_with("extruder") {
+        return true;
+    }
+    if kind == "fan_generic" {
+        return name != setup.exhaust_fan;
+    }
+    let z = &setup.laser_z;
+    let probe_replaced = match z.kind {
+        ZHomingKind::AsPrinter => false,
+        ZHomingKind::Switch => !z.switch_pin.trim().is_empty(),
+        ZHomingKind::Sensor => true,
+        ZHomingKind::Probe => !z.probe_sensor_pin.trim().is_empty(),
+    };
+    if probe_replaced
+        && matches!(
+            kind,
+            "probe"
+                | "bltouch"
+                | "smart_effector"
+                | "probe_eddy_current"
+                | "beacon"
+                | "cartographer"
+                | "scanner"
+        )
+    {
+        return true;
+    }
+    matches!(
+        kind,
+        "fan"
+            | "heater_fan"
+            | "heater_generic"
+            | "bed_mesh"
+            | "z_tilt"
+            | "z_tilt_ng"
+            | "quad_gantry_level"
+            | "screws_tilt_adjust"
+            | "bed_screws"
+            | "bed_tilt"
+            | "axis_twist_compensation"
+            | "z_thermal_adjust"
+            | "firmware_retraction"
+            | "filament_switch_sensor"
+            | "filament_motion_sensor"
+            | "hall_filament_width_sensor"
+            | "tsl1401cl_filament_width_sensor"
+    )
+}
+
 /// What switching to laser mode turns off.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct HeadPlan {
@@ -122,6 +181,24 @@ pub fn head_plan(setup: &KlipperSetup, facts: &PrinterFacts) -> HeadPlan {
                     .push((u.section.clone(), raw.trim().to_string()));
             }
         }
+    }
+    if setup.clean_laser {
+        off.extend(
+            facts
+                .sections
+                .keys()
+                .filter(|n| print_only(n, setup))
+                .cloned(),
+        );
+    }
+    if !setup.laser_bed {
+        off.extend(
+            facts
+                .sections
+                .keys()
+                .filter(|n| *n == "heater_bed")
+                .cloned(),
+        );
     }
     // Sections that depend on turned-off ones, until nothing changes.
     loop {
@@ -267,11 +344,15 @@ pub fn z_homing_config(setup: &KlipperSetup, facts: &PrinterFacts) -> String {
     if z.kind == ZHomingKind::AsPrinter {
         return String::new();
     }
-    let (x, y) = z.home_xy.map(|[x, y]| (x, y)).unwrap_or_else(|| {
-        facts.travel.map_or((100.0, 100.0), |(x0, y0, x1, y1)| {
-            ((x0 + x1) / 2.0, (y0 + y1) / 2.0)
+    // The probe (not the laser) lands on the chosen point, the middle of
+    // the travel unless set. With a measured frame, openlaser-frame.cfg
+    // replaces this with the bed's middle in the new coordinates.
+    let target = z.home_xy.unwrap_or_else(|| {
+        facts.travel.map_or([100.0, 100.0], |(x0, y0, x1, y1)| {
+            [(x0 + x1) / 2.0, (y0 + y1) / 2.0]
         })
     });
+    let [x, y] = crate::frame::home_point(z, target, facts.travel);
     let mut w = String::new();
     w.push_str(&format!(
         "# Laser mode: Z homes with the laser head ({}).\n",
@@ -1050,7 +1131,8 @@ heater_pin: PA2
         let cfg = z_homing_config(&setup, &facts);
         assert!(cfg.contains("[bltouch]\nsensor_pin: ^PG15\ncontrol_pin: PB6\nx_offset: -25\ny_offset: 0\nz_offset: 0"), "{cfg}");
         assert!(cfg.contains("[stepper_z]\nendstop_pin: probe:z_virtual_endstop"));
-        assert!(cfg.contains("home_xy_position: 100, 120"));
+        // The probe (25 mm left of the laser) lands on 100, 120.
+        assert!(cfg.contains("home_xy_position: 125, 120"), "{cfg}");
         assert!(z_homing_issues(&setup, &facts).iter().all(|(e, _)| !e));
         // Using the printer's own probe: only the offsets change.
         setup.laser_z.probe_sensor_pin.clear();
