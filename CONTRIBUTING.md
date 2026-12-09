@@ -1,6 +1,10 @@
 # Contributing
 
-Thanks for helping. Contributions are accepted under GPL-3.0-or-later.
+Thanks for helping. Contributions are accepted under AGPL-3.0-or-later.
+
+By sending a contribution you agree that it is licensed under
+AGPL-3.0-or-later, and that the project's maintainer may also release it
+under later versions of the GNU AGPL.
 There is no CLA.
 
 ## Build and test
@@ -22,7 +26,7 @@ cargo test --workspace
 - Millimetres and Y-up everywhere in the core. Convert units once, at import.
 - Every new feature that touches the machine needs a test proving the laser is
   off afterwards.
-- Start each source file with `// SPDX-License-Identifier: GPL-3.0-or-later`.
+- Start each source file with `// SPDX-License-Identifier: AGPL-3.0-or-later`.
 - Small pull requests are reviewed faster. Open an issue first for big changes.
 
 ## Ways to help without writing Rust

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! The Make window: generators for boxes, gears, hinges, shapes, QR codes,
 //! barcodes and serial numbers, and test pieces for kerf, fit and scale.
 //! Each shows a live preview and adds its result to the design.

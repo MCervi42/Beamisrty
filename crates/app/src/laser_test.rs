@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Laser test: fire the laser on purpose, at a power you choose, to check
 //! it works, find the spot, or see how a material reacts. Two ways:
 //!
@@ -21,6 +21,8 @@ use crate::theme;
 pub enum Kind {
     Dot,
     Line,
+    /// Stays on at a low power until turned off: for finding points.
+    Pointer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +46,8 @@ pub struct LaserTest {
     /// The user confirmed glasses and a safe surface (each time it opens).
     pub safe: bool,
     pub show_code: bool,
+    /// Pointer: turns itself off after this many minutes.
+    pub pointer_minutes: f64,
 }
 
 impl Default for LaserTest {
@@ -58,12 +62,39 @@ impl Default for LaserTest {
             air: false,
             safe: false,
             show_code: false,
+            pointer_minutes: 5.0,
         }
     }
 }
 
 /// Longest dot: a test, not a job.
 pub const MAX_DOT_MS: f64 = 3000.0;
+/// The pointer stays at low power: enough to see, too little to burn most
+/// things.
+pub const MAX_POINTER_POWER: f64 = 5.0;
+
+/// The pointer's G-code: laser on at a low power (stays on).
+pub fn pointer_on_gcode(power: f64, firmware: Firmware, s_max: f64) -> String {
+    let s = (power.clamp(0.1, MAX_POINTER_POWER) / 100.0 * s_max)
+        .max(1.0)
+        .round();
+    if firmware == Firmware::Klipper {
+        format!("OPENLASER_POWER STATE=1\nM3 S{s:.0}")
+    } else {
+        // GRBL: G1 mode; in laser mode ($32=1) some boards still only light
+        // it while moving.
+        format!("G1 F1000\nM3 S{s:.0}")
+    }
+}
+
+/// Turns the laser off: after a test, the pointer, or any time.
+pub fn off_gcode(firmware: Firmware) -> &'static str {
+    if firmware == Firmware::Klipper {
+        "M5\nOPENLASER_POWER STATE=0"
+    } else {
+        "M5"
+    }
+}
 
 pub fn open(app: &mut App) {
     let mut t = app.laser_test.take().unwrap_or_default();
@@ -102,6 +133,9 @@ pub fn gcode(
             }
             g.push("M5".into());
         }
+        Kind::Pointer => {
+            return pointer_on_gcode(t.power, firmware, s_max);
+        }
         Kind::Line => {
             let d = t.line_mm.clamp(1.0, 100.0);
             let (dx, dy) = match t.dir {
@@ -131,12 +165,7 @@ pub fn gcode(
 
 /// Turns the laser off now.
 fn laser_off(app: &mut App) {
-    let off = if app.settings.profile().firmware == Firmware::Klipper {
-        "M5\nOPENLASER_POWER STATE=0"
-    } else {
-        "M5"
-    };
-    app.run_now(off.into());
+    app.laser_off_now();
 }
 
 pub fn window(app: &mut App, ctx: &egui::Context) {
@@ -201,7 +230,27 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
             );
             theme::glow(p, b, 10.0, theme::accent().gamma_multiply(0.6));
         };
-        let items: [(bool, crate::illustrate::Draw, &str, &str); 2] = [
+        let pointer = |p: &egui::Painter, r: egui::Rect| {
+            let c = r.center();
+            p.circle_stroke(
+                c,
+                9.0,
+                egui::Stroke::new(1.0, theme::accent().gamma_multiply(0.5)),
+            );
+            p.circle_filled(c, 2.0, theme::accent());
+            for (a, b) in [
+                ((-16.0, 0.0), (-11.0, 0.0)),
+                ((11.0, 0.0), (16.0, 0.0)),
+                ((0.0, -16.0), (0.0, -11.0)),
+                ((0.0, 11.0), (0.0, 16.0)),
+            ] {
+                p.line_segment(
+                    [c + vec2(a.0, a.1), c + vec2(b.0, b.1)],
+                    egui::Stroke::new(1.0, theme::accent()),
+                );
+            }
+        };
+        let items: [(bool, crate::illustrate::Draw, &str, &str); 3] = [
             (
                 t.kind == Kind::Dot,
                 &dot,
@@ -214,10 +263,20 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
                 tr("Line"),
                 tr("The head moves a little with the laser on"),
             ),
+            (
+                t.kind == Kind::Pointer,
+                &pointer,
+                tr("Pointer"),
+                tr("Stays on at a tiny power while you jog: for finding points"),
+            ),
         ];
         match crate::illustrate::tiles(ui, 150.0, &items) {
             Some(0) => t.kind = Kind::Dot,
             Some(1) => t.kind = Kind::Line,
+            Some(2) => {
+                t.kind = Kind::Pointer;
+                t.power = t.power.clamp(0.1, 0.5);
+            }
             _ => {}
         }
     }
@@ -227,16 +286,28 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
         .show(ui, |ui| {
             ui.label(tr("Power"));
             ui.horizontal(|ui| {
+                let max = if t.kind == Kind::Pointer {
+                    MAX_POINTER_POWER
+                } else {
+                    100.0
+                };
                 ui.add(
-                    egui::Slider::new(&mut t.power, 0.5..=100.0)
+                    egui::Slider::new(&mut t.power, 0.1..=max)
+                        .logarithmic(true)
                         .suffix(" %")
-                        .max_decimals(1),
+                        .max_decimals(1)
+                        .min_decimals(1),
                 );
             });
             ui.end_row();
             ui.label("");
             ui.horizontal_wrapped(|ui| {
-                for p in [1.0, 5.0, 10.0, 25.0, 50.0, 100.0] {
+                let presets: &[f64] = if t.kind == Kind::Pointer {
+                    &[0.2, 0.5, 1.0, 2.0, 5.0]
+                } else {
+                    &[0.5, 1.0, 5.0, 10.0, 25.0, 50.0, 100.0]
+                };
+                for &p in presets {
                     if ui
                         .selectable_label((t.power - p).abs() < 0.01, format!("{p:.0} %"))
                         .clicked()
@@ -267,6 +338,16 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
                             .range(10.0..=MAX_DOT_MS)
                             .speed(5.0)
                             .suffix(" ms"),
+                    );
+                    ui.end_row();
+                }
+                Kind::Pointer => {
+                    ui.label(tr("Turns off after"));
+                    ui.add(
+                        egui::DragValue::new(&mut t.pointer_minutes)
+                            .range(0.5..=30.0)
+                            .speed(0.1)
+                            .suffix(" min"),
                     );
                     ui.end_row();
                 }
@@ -349,14 +430,19 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
                 "Burn a {} mm line at {}",
                 &[&format!("{:.0}", t.line_mm), &format!("{:.1} %", t.power)],
             ),
+            Kind::Pointer => tf("Pointer on at {}", &[&format!("{:.1} %", t.power)]),
         };
         if ui
             .add_enabled(can, theme::primary_button(&label))
             .on_disabled_hover_text(blocker.unwrap_or(tr("Tick the safety check first.")))
             .clicked()
         {
-            app.run_now(code.clone());
-            app.info(tr("Laser test sent."));
+            if t.kind == Kind::Pointer {
+                app.pointer_on(t.power, t.pointer_minutes);
+            } else {
+                app.run_now(code.clone());
+                app.info(tr("Laser test sent."));
+            }
         }
         if ui
             .add_enabled(app.is_connected(), theme::danger_button(tr("Laser off")))

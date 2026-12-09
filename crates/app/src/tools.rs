@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Tools menu: test patterns for dialling in a machine and material.
 //!
 //! The material grid and the dot-size test become ordinary designs (one layer

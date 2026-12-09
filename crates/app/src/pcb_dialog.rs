@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! PCB mode dialog: choose Gerber files, set the process, preview, and add
 //! the result to the design as layers.
 

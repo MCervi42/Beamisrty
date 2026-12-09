@@ -144,7 +144,6 @@ Frame material	走材料边框
 Framed on the material	已在材料上走过边框
 Frames with the laser off. A visible low-power pointer can be set in Settings › Machine.	走边框时激光关闭。可在 设置 › 机器 中设置可见的低功率指示光。
 Framing with the laser on at this power makes the path visible. 0 = laser off. Diode lasers show a dot at about 0.5–2 %.	以此功率开着激光走边框，可看到路径。0 = 激光关闭。二极管激光在约 0.5–2 % 时可见光点。
-Free and open-source laser software. Licensed under the GNU GPL, version 3 or later.	自由开源的激光软件。采用 GNU GPL 第 3 版或更高版本授权。
 Free, open-source laser software for GRBL lasers and Klipper machines.	用于 GRBL 激光机和 Klipper 机器的自由开源激光软件。
 G-code	G 代码
 G-code buttons	G 代码按钮
@@ -219,7 +218,7 @@ Layers	图层
 Leave a pilot hole in pads	在焊盘留出导孔
 Left	左对齐
 Letter spacing	字间距
-Licensed under GPL-3.0-or-later.	采用 GPL-3.0-or-later 授权。
+Licensed under AGPL-3.0-or-later.	采用 AGPL-3.0-or-later 授权。
 Lift after job	任务后抬升
 Light	灯
 Line	线条
@@ -1013,7 +1012,6 @@ Focus height saved: {} mm.	焦点高度已保存：{} 毫米。
 Focus offset	焦点偏移
 Follows outlines: cutting, scoring, marking	沿轮廓：切割、划线、标记
 For {} mm material, set the laser {} mm higher than it is now.	对于 {} 毫米材料，将激光比现在高 {} 毫米。
-Free and open-source. Licensed under the GNU GPL, version 3 or later.	免费开源。采用 GNU GPL 第 3 版或更高版本授权。
 G-code copied.	G-code 已复制。
 G-code it makes	生成的 G-code
 Gap between bins	收纳盒间距
@@ -1581,3 +1579,62 @@ Tick the safety check first.	请先勾选安全确认。
 Laser test sent.	激光测试已发送。
 Sends M5 at once	立即发送 M5
 G-code that will be sent	将要发送的 G 代码
+Free and open-source. Licensed under the GNU Affero GPL (AGPL), version 3 or later: anything built from it, also when offered over a network, must stay open too.	免费开源。采用 GNU Affero GPL (AGPL) 第 3 版或更新版本授权：基于它构建的任何内容，包括通过网络提供的，也必须保持开源。
+Free and open-source laser software. Licensed under the GNU Affero GPL (AGPL), version 3 or later.	自由开源的激光软件。采用 GNU Affero GPL (AGPL) 第 3 版或更新版本授权。
+Laser on {} · {} · turn off	激光开启 {} · {} · 关闭
+The low-power pointer is on. Click to turn the laser off.	低功率指示光已开启。点击关闭激光。
+Step X/Y (mm)	X/Y 步距 (mm)
+Step Z (mm)	Z 步距 (mm)
+Find the bed corners…	寻找工作台角点…
+Step by step: move the laser to the bed's corners so Beamistry knows where the bed really is	逐步操作：把激光移到工作台角点，让 Beamistry 知道工作台的实际位置
+The laser pointer turned itself off.	激光指示光已自动关闭。
+Before every job	每个任务之前
+After every job	每个任务之后
+Runs at the start of every job, after the machine's own start (on Klipper: after OPENLASER_START, so the laser is ready and focused). Build it from cards, or add a G-code card for anything else, including your Klipper macros.	在每个任务开始时运行，位于机器自身的开始之后（Klipper 中在 OPENLASER_START 之后，此时激光已就绪并对焦）。用卡片搭建，或添加 G 代码卡片实现其他任何操作，包括你的 Klipper 宏。
+Runs at the end of every job, before the machine's own end. Build it from cards, or add a G-code card for anything else, including your Klipper macros.	在每个任务结束时运行，位于机器自身的结束之前。用卡片搭建，或添加 G 代码卡片实现其他任何操作，包括你的 Klipper 宏。
+Variables like {thickness} and {focus_z} work in G-code cards.	G 代码卡片中可使用 {thickness}、{focus_z} 等变量。
+Saved: runs before every job.	已保存：在每个任务之前运行。
+Saved: runs after every job.	已保存：在每个任务之后运行。
+2  Movement and focus	2  移动和对焦
+3  Position	3  位置
+Movement and focus	移动和对焦
+Find the bed corners	寻找工作台角点
+Start	开始
+Pointer	指示光
+Front left	左前
+Back right	右后
+Beamistry needs to know where the bed really is for the laser. You'll move the laser's dot to two corners of the bed: front left, then back right. From then on the canvas, the bed checks and placing use exactly that area.	Beamistry 需要知道工作台相对激光的实际位置。你将把激光点移到工作台的两个角：先左前，再右后。之后画布、工作台检查和放置都将使用这个区域。
+You'll need: the laser head fitted, laser glasses on, and a few minutes.	你需要：装好激光头、戴上激光护目镜，以及几分钟时间。
+Home the machine so its positions are known.	先让机器归零，以确定位置。
+Waiting for X and Y to be homed…	等待 X 和 Y 归零…
+Turn on the pointer: the laser at a tiny power, so you can see its dot without burning. If you can't see it, raise the power a little.	打开指示光：激光以极低功率工作，能看到光点而不会烧灼。如果看不到，稍微提高功率。
+I'm wearing laser glasses.	我已戴好激光护目镜。
+Pointer on: change power	指示光已开：更改功率
+Turn the pointer on	打开指示光
+You can also go on without it and use your eye or a marker on the nozzle.	也可以不用它，凭目测或喷嘴上的标记继续。
+Move the dot to the bed's front-left corner (the one nearest you, on the left), then press the button.	把光点移到工作台的左前角（离你最近的左侧），然后按下按钮。
+Now move the dot to the back-right corner (far from you, on the right), then press the button.	现在把光点移到右后角（离你远的右侧），然后按下按钮。
+This is the front-left corner	这是左前角
+This is the back-right corner	这是右后角
+Saved: X {} Y {}	已保存：X {} Y {}
+The machine hasn't reported where the head is yet.	机器尚未报告打印头的位置。
+X	X
+Y	Y
+Bed	工作台
+Part of the bed is below 0: that's fine, the canvas shows it shaded.	工作台有一部分低于 0：这没问题，画布上会以阴影显示。
+Use these as the bed	用作工作台
+Bed corners saved: the canvas now shows the real bed.	工作台角点已保存：画布现在显示真实工作台。
+The two corners are too close together: check them and try again.	两个角点距离太近：请检查后重试。
+Both corners are needed.	需要两个角点。
+‹ Back	‹ 返回
+Next ›	下一步 ›
+Pointer on	指示光已开
+Where the bed's front-left corner is, in the laser's coordinates. Negative when the head goes past the bed at the endstops. Easiest to find with Device page › Find the bed corners.	工作台左前角在激光坐标中的位置。若打印头在限位处超出工作台则为负值。最简单的方法：设备页 › 寻找工作台角点。
+Start and end of every job	每个任务的开始和结束
+Your own steps before and after every job, for this machine: moves, fans and lights, waits, messages, your Klipper macros, or any G-code you type. Built from cards, like macros.	此机器每个任务前后的自定义步骤：移动、风扇和灯光、等待、消息、你的 Klipper 宏或任意 G 代码。像宏一样用卡片搭建。
+Add steps…	添加步骤…
+Nothing extra.	无额外步骤。
+Also runs: {} of your macros set to run at job start or end (Macros).	另外还会运行：{} 个设为在任务开始或结束时运行的宏（宏）。
+Stays on at a tiny power while you jog: for finding points	在你移动时以极低功率保持开启：用于寻找点位
+Turns off after	自动关闭时间
+Pointer on at {}	以 {} 打开指示光

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Klipper setup assistant: reads a printer's configuration, checks the
 //! user's answers against it, and writes a ready-to-use `openlaser.cfg`.
 //!

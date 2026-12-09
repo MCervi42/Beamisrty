@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Text: editable text shapes, outlines from system fonts (TrueType and
 //! OpenType, via `skrifa`) or the built-in single-line font, and a system
 //! font finder.

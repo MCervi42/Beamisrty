@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Icons drawn with the painter: no icon font or image files to license.
 
 use egui::{vec2, Color32, Painter, Rect, Response, Sense, Shape, Stroke, Ui, Vec2};

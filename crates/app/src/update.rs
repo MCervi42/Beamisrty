@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Updating Beamistry from inside the app.
 //!
 //! Looks at the GitHub releases, downloads the file for this system, checks

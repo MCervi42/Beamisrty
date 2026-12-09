@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Things to make: finger-jointed boxes, QR codes, barcodes, gears, living
 //! hinges, simple shapes, and test pieces for dialling in fits (kerf test,
 //! press-fit comb, scale ruler).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Machine controls shared by the Prepare and Run steps.
 
 use beamistry_core::{Connection, Firmware};
@@ -67,79 +67,134 @@ pub fn connection_card(app: &mut App, ui: &mut Ui) {
 }
 
 /// Jog pad, home and position read-out.
-pub fn position_card(app: &mut App, ui: &mut Ui) {
+/// Moving the head: X/Y pad, Z up and down beside it, the steps, the
+/// position. Used on the Device page and in the bed corner guide.
+pub fn jog_pad(app: &mut App, ui: &mut Ui) {
     let connected = app.is_connected();
-    theme::card().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.add_enabled_ui(connected && !app.job_running, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                egui::Grid::new("jog")
-                    .spacing(vec2(4.0, 4.0))
-                    .show(ui, |ui| {
-                        let jog_btn = |ui: &mut Ui, icon: Icon, tip: &str| {
-                            icons::button(ui, icon, false, 34.0, tip).clicked()
-                        };
-                        for (row, cells) in [
-                            [(135, -1.0, 1.0), (90, 0.0, 1.0), (45, 1.0, 1.0)],
-                            [(180, -1.0, 0.0), (-1, 0.0, 0.0), (0, 1.0, 0.0)],
-                            [(225, -1.0, -1.0), (270, 0.0, -1.0), (315, 1.0, -1.0)],
-                        ]
-                        .iter()
-                        .enumerate()
-                        {
-                            for &(deg, dx, dy) in cells {
-                                if deg < 0 {
-                                    if jog_btn(ui, Icon::Home, "Home X and Y") {
-                                        app.machine.send(Command::Home);
-                                    }
-                                } else if jog_btn(ui, Icon::Arrow(deg), jog_tip(dx, dy)) {
-                                    app.jog(dx, dy);
+    let z_present = app.settings.profile().z.present;
+    ui.add_enabled_ui(connected && !app.job_running, |ui| {
+        ui.horizontal_top(|ui| {
+            // X and Y.
+            egui::Grid::new(ui.scope_id().with("jog-xy"))
+                .spacing(vec2(4.0, 4.0))
+                .show(ui, |ui| {
+                    let jog_btn = |ui: &mut Ui, icon: Icon, tip: &str| {
+                        icons::button(ui, icon, false, 34.0, tip).clicked()
+                    };
+                    for cells in [
+                        [(135, -1.0, 1.0), (90, 0.0, 1.0), (45, 1.0, 1.0)],
+                        [(180, -1.0, 0.0), (-1, 0.0, 0.0), (0, 1.0, 0.0)],
+                        [(225, -1.0, -1.0), (270, 0.0, -1.0), (315, 1.0, -1.0)],
+                    ] {
+                        for (deg, dx, dy) in cells {
+                            if deg < 0 {
+                                if jog_btn(ui, Icon::Home, "Home X and Y") {
+                                    app.machine.send(Command::Home);
                                 }
+                            } else if jog_btn(ui, Icon::Arrow(deg), jog_tip(dx, dy)) {
+                                app.jog(dx, dy);
                             }
-                            let _ = row;
-                            ui.end_row();
                         }
-                    });
-                ui.add_space(8.0);
-                ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new(tr("Step (mm)"))
-                            .color(theme::muted())
-                            .size(11.5),
-                    );
-                    ui.horizontal_wrapped(|ui| {
-                        for s in [0.1, 1.0, 10.0, 50.0] {
-                            ui.selectable_value(&mut app.settings.jog_step_mm, s, format!("{s}"));
-                        }
-                    });
-                    let lbl = ui.label(RichText::new(tr("Speed")).color(theme::muted()).size(11.5));
-                    ui.add(
-                        DragValue::new(&mut app.settings.jog_feed_mm_min)
-                            .range(10.0..=20_000.0)
-                            .speed(10.0)
-                            .suffix(" mm/min"),
-                    )
-                    .labelled_by(lbl.id);
+                        ui.end_row();
+                    }
                 });
+            // Z beside it, the same size.
+            if z_present {
+                ui.add_space(6.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    if icons::button(ui, Icon::Arrow(90), false, 34.0, "Z up").clicked() {
+                        app.jog_z(app.settings.z_step_mm);
+                    }
+                    ui.add_sized([34.0, 34.0], egui::Label::new(RichText::new("Z").strong()));
+                    if icons::button(ui, Icon::Arrow(270), false, 34.0, "Z down").clicked() {
+                        app.jog_z(-app.settings.z_step_mm);
+                    }
+                });
+            }
+            ui.add_space(10.0);
+            ui.vertical(|ui| {
+                let small = |t: &str| RichText::new(t).color(theme::muted()).size(11.5);
+                ui.label(small(tr("Step X/Y (mm)")));
+                ui.horizontal_wrapped(|ui| {
+                    for s in [0.1, 1.0, 10.0, 50.0] {
+                        ui.selectable_value(&mut app.settings.jog_step_mm, s, format!("{s}"));
+                    }
+                });
+                if z_present {
+                    ui.label(small(tr("Step Z (mm)")));
+                    ui.horizontal_wrapped(|ui| {
+                        for s in [0.1, 1.0, 5.0, 10.0] {
+                            ui.selectable_value(&mut app.settings.z_step_mm, s, format!("{s}"));
+                        }
+                    });
+                }
+                let lbl = ui.label(small(tr("Speed")));
+                ui.add(
+                    DragValue::new(&mut app.settings.jog_feed_mm_min)
+                        .range(10.0..=20_000.0)
+                        .speed(10.0)
+                        .suffix(" mm/min"),
+                )
+                .labelled_by(lbl.id);
             });
         });
-        if let Some([x, y, z]) = app.status.position {
-            ui.add_space(4.0);
-            ui.label(
-                RichText::new(format!("X {x:.2}   Y {y:.2}   Z {z:.2}"))
-                    .monospace()
-                    .color(theme::muted()),
-            );
-        }
-        if connected
-            && app.settings.profile().firmware == Firmware::Grbl
-            && ui
-                .small_button(tr("Unlock ($X)"))
-                .on_hover_text(tr("Clear a GRBL alarm"))
+    });
+    if let Some([x, y, z]) = app.status.position {
+        ui.add_space(4.0);
+        let off = app.settings.profile().laser_offset_mm;
+        let text = if off == [0.0, 0.0] {
+            format!("X {x:.2}   Y {y:.2}   Z {z:.2}")
+        } else {
+            // The laser's spot, where the offset puts it.
+            format!("X {:.2}   Y {:.2}   Z {z:.2}", x + off[0], y + off[1])
+        };
+        ui.label(RichText::new(text).monospace().color(theme::muted()));
+    }
+}
+
+/// The head's movement and focus in one card: X/Y and Z, steps, homing,
+/// the laser test, the bed corner guide, and focusing.
+pub fn motion_card(app: &mut App, ui: &mut Ui) {
+    let connected = app.is_connected();
+    let firmware = app.settings.profile().firmware;
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        jog_pad(app, ui);
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(connected && !app.job_running, egui::Button::new(tr("Home all"))).clicked() {
+                app.run_now(if firmware == Firmware::Grbl { "$H".into() } else { "G28".into() });
+            }
+            if ui
+                .button(tr("Laser test…"))
+                .on_hover_text(tr("Fire the laser on purpose: a dot or a short line at a power you choose"))
                 .clicked()
-        {
-            app.machine.send(Command::Unlock);
-        }
+            {
+                crate::laser_test::open(app);
+            }
+            if ui
+                .button(tr("Find the bed corners…"))
+                .on_hover_text(tr("Step by step: move the laser to the bed's corners so Beamistry knows where the bed really is"))
+                .clicked()
+            {
+                crate::bed_cal::open(app);
+            }
+            if connected
+                && firmware == Firmware::Grbl
+                && ui.small_button(tr("Unlock ($X)")).on_hover_text(tr("Clear a GRBL alarm")).clicked()
+            {
+                app.machine.send(Command::Unlock);
+            }
+            if let Some(h) = &app.status.homed {
+                ui.label(
+                    RichText::new(tf("Homed: {}", &[&if h.is_empty() { tr("none") } else { h.as_str() }]))
+                        .color(theme::muted()),
+                );
+            }
+        });
+        ui.separator();
+        focus_section(app, ui);
     });
 }
 
@@ -197,16 +252,22 @@ pub fn console(app: &mut App, ui: &mut Ui) {
 }
 
 /// Material thickness, focus height and Z movement.
-pub fn z_card(app: &mut App, ui: &mut Ui) {
+/// Material thickness and focus (inside the motion card).
+fn focus_section(app: &mut App, ui: &mut Ui) {
     let connected = app.is_connected();
     let z = app.settings.profile().z.clone();
-    theme::card().show(ui, |ui| {
-        ui.set_width(ui.available_width());
+    {
         let mut t = app.thickness();
         ui.horizontal_wrapped(|ui| {
             let lbl = ui.label(tr("Material thickness"));
             if ui
-                .add(DragValue::new(&mut t).range(0.0..=100.0).speed(0.05).max_decimals(2).suffix(" mm"))
+                .add(
+                    DragValue::new(&mut t)
+                        .range(0.0..=100.0)
+                        .speed(0.05)
+                        .max_decimals(2)
+                        .suffix(" mm"),
+                )
                 .labelled_by(lbl.id)
                 .changed()
             {
@@ -227,7 +288,11 @@ pub fn z_card(app: &mut App, ui: &mut Ui) {
         ui.label(
             RichText::new(tf(
                 "Focus at Z {} mm  =  focus height {} + material {}",
-                &[&format!("{:.2}", z.focus_z(t)), &format!("{:.2}", z.focus_height_mm), &t],
+                &[
+                    &format!("{:.2}", z.focus_z(t)),
+                    &format!("{:.2}", z.focus_height_mm),
+                    &t,
+                ],
             ))
             .strong(),
         );
@@ -243,33 +308,22 @@ pub fn z_card(app: &mut App, ui: &mut Ui) {
         ui.add_space(4.0);
         ui.add_enabled_ui(connected && !app.job_running, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if icons::button(ui, Icon::Arrow(90), false, 30.0, "Z up").clicked() {
-                    app.jog_z(app.settings.z_step_mm);
-                }
-                if icons::button(ui, Icon::Arrow(270), false, 30.0, "Z down").clicked() {
-                    app.jog_z(-app.settings.z_step_mm);
-                }
-                for s in [0.1, 1.0, 5.0, 10.0] {
-                    ui.selectable_value(&mut app.settings.z_step_mm, s, format!("{s}"));
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
                 if ui.button(tr("Move to focus")).clicked() {
                     app.move_to_focus();
                 }
                 if ui
                     .button(tr("Focus is here"))
-                    .on_hover_text(
-                        tr("Jog Z until the dot is sharpest on the material, then press this: \
-                         Beamistry works out the focus height for you."),
-                    )
+                    .on_hover_text(tr(
+                        "Jog Z until the dot is sharpest on the material, then press this: \
+                         Beamistry works out the focus height for you.",
+                    ))
                     .clicked()
                 {
                     app.set_focus_here();
                 }
             });
         });
-    });
+    }
 }
 
 /// Buttons and sliders for fans, lights, air and switches.

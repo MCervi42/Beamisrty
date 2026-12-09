@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Small drawings that explain a choice at a glance, and the tiles that
 //! show them: a picture, a title and one line of explanation. Used where a
 //! new user has to pick between options whose names alone say little

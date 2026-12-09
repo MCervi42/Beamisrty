@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! The guided flow: the phase bar, status lights, Prepare and Run.
 //!
 //! Like a cockpit: the phase bar shows where you are in the job, status
@@ -513,14 +513,12 @@ fn prepare_panel(app: &mut App, ui: &mut Ui) {
     }
 
     ui.add_space(8.0);
-    theme::section_label(ui, tr("2  Position"));
-    controls::position_card(app, ui);
-    ui.add_space(4.0);
-    crate::position::placement_card(app, ui);
-    ui.add_space(8.0);
-    theme::section_label(ui, tr("3  Material and focus"));
-    controls::z_card(app, ui);
+    theme::section_label(ui, tr("2  Movement and focus"));
+    controls::motion_card(app, ui);
     focus_note(app, ui);
+    ui.add_space(8.0);
+    theme::section_label(ui, tr("3  Position"));
+    crate::position::placement_card(app, ui);
     if !app.settings.profile().devices.is_empty() || !app.settings.profile().macros.is_empty() {
         ui.add_space(8.0);
         theme::section_label(ui, tr("Devices and macros"));

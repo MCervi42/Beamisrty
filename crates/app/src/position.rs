@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Positioning: where the job runs, moving the laser to useful points,
 //! framing, and marking the material on the bed.
 

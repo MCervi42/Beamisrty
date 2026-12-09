@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! The macro builder: macros made of cards that read like sentences
 //! ("Move to X 10 Y 10", "Set Cooling fan to 60 %", "Wait 2 seconds"),
 //! picked from a palette, stacked top to bottom, and turned into G-code for
@@ -23,6 +23,9 @@ pub struct MacroEditor {
     pub cards: Vec<Card>,
     /// Where new cards go: the path to a Repeat card, or the top.
     pub target: Vec<usize>,
+    /// Editing the machine's start (true) or end (false) code instead of
+    /// a macro.
+    pub job_code: Option<bool>,
 }
 
 impl MacroEditor {
@@ -34,6 +37,22 @@ impl MacroEditor {
             confirm: false,
             cards: Vec::new(),
             target: Vec::new(),
+            job_code: None,
+        }
+    }
+
+    /// Edits the G-code that runs before (`start`) or after every job.
+    pub fn job(start: bool, cards: &[Card]) -> Self {
+        Self {
+            name: if start {
+                tr("Before every job")
+            } else {
+                tr("After every job")
+            }
+            .into(),
+            cards: cards.to_vec(),
+            job_code: Some(start),
+            ..Self::new()
         }
     }
 
@@ -54,6 +73,7 @@ impl MacroEditor {
             confirm: m.confirm,
             cards,
             target: Vec::new(),
+            job_code: None,
         }
     }
 }
@@ -535,7 +555,12 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     let mut action: Option<&str> = None;
     let code = cards::compile(&e.cards, &prof.card_target());
     let list_h = (ctx.content_rect().height() - 330.0).clamp(220.0, 460.0);
-    crate::theme::window(ctx, tr("Macro builder"))
+    let title = match e.job_code {
+        Some(true) => tr("Before every job"),
+        Some(false) => tr("After every job"),
+        None => tr("Macro builder"),
+    };
+    crate::theme::window(ctx, title)
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
@@ -543,6 +568,21 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
         .default_pos(ctx.content_rect().center())
         .show(ctx, |ui| {
             ui.set_width(crate::theme::fit_width(ui.ctx(), 860.0));
+            if let Some(start) = e.job_code {
+                ui.label(
+                    RichText::new(if start {
+                        tr("Runs at the start of every job, after the machine's own start (on Klipper: after OPENLASER_START, so the laser is ready and focused). Build it from cards, or add a G-code card for anything else, including your Klipper macros.")
+                    } else {
+                        tr("Runs at the end of every job, before the machine's own end. Build it from cards, or add a G-code card for anything else, including your Klipper macros.")
+                    })
+                    .color(theme::muted()),
+                );
+                ui.label(
+                    RichText::new(tr("Variables like {thickness} and {focus_z} work in G-code cards."))
+                        .size(11.5)
+                        .color(theme::muted()),
+                );
+            } else {
             ui.horizontal(|ui| {
                 let l = ui.label(tr("Name"));
                 ui.add(egui::TextEdit::singleline(&mut e.name).desired_width(200.0).font(egui::TextStyle::Heading)).labelled_by(l.id);
@@ -558,6 +598,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                     .labelled_by(l.id);
                 ui.checkbox(&mut e.confirm, tr("Ask before running"));
             });
+            }
             ui.add_space(6.0);
             ui.horizontal_top(|ui| {
                 // Palette.
@@ -650,6 +691,20 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
         confirm: e.confirm,
         cards: Some(e.cards.clone()),
     };
+    if let (Some(start), Some("save")) = (e.job_code, action) {
+        let p = app.settings.profile_mut();
+        if start {
+            p.job_start = e.cards.clone();
+        } else {
+            p.job_end = e.cards.clone();
+        }
+        app.info(if start {
+            tr("Saved: runs before every job.")
+        } else {
+            tr("Saved: runs after every job.")
+        });
+        return;
+    }
     match action {
         Some("save") => {
             let m = finished(&e);

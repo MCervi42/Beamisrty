@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Geometry, document model, undo history and machine profiles.
 //!
 //! Units: millimetres, Y axis pointing up (machine coordinates).

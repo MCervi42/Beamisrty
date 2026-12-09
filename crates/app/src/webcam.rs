@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! The printer's camera, shown on the Device page and while a job runs.
 //! Pictures are fetched a few times a second in the background, and only
 //! while the camera is on screen.

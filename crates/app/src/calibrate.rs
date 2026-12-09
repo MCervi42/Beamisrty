@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Laser offset calibration: where does the beam land compared with where
 //! the machine thinks it is? On a printer with a swapped-in laser head the
 //! answer is rarely "exactly where the nozzle was".

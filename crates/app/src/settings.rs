@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Settings: a page with sections on the left, a search box, and a reset
 //! button for each section.
 
@@ -782,15 +782,20 @@ fn machine(app: &mut App, ui: &mut Ui) {
             ui,
             t("Work area starts at"),
             |ui| {
-                ui.horizontal_wrapped(|ui| {
+                let r = ui.horizontal_wrapped(|ui| {
                     ui.label("X");
-                    ui.add(DragValue::new(&mut p.bed_x0_mm).range(-1000.0..=1000.0).speed(0.5).suffix(" mm"));
+                    let a = ui.add(DragValue::new(&mut p.bed_x0_mm).range(-1000.0..=1000.0).speed(0.5).suffix(" mm"));
                     ui.label("Y");
-                    ui.add(DragValue::new(&mut p.bed_y0_mm).range(-1000.0..=1000.0).speed(0.5).suffix(" mm"));
-                })
-                .response
+                    let b = ui.add(DragValue::new(&mut p.bed_y0_mm).range(-1000.0..=1000.0).speed(0.5).suffix(" mm"));
+                    a.changed() || b.changed()
+                });
+                // Typed in by hand: the printer's limits no longer replace it.
+                if r.inner {
+                    p.bed_calibrated = true;
+                }
+                r.response
             },
-            t("The lowest X and Y the head reaches. Negative when it goes past 0, like Klipper's position_min: the canvas and the bed checks then use the real coordinates."),
+            t("Where the bed's front-left corner is, in the laser's coordinates. Negative when the head goes past the bed at the endstops. Easiest to find with Device page › Find the bed corners."),
         );
         row(
             ui,
@@ -1389,6 +1394,105 @@ fn checklist_editor(app: &mut App, ui: &mut Ui) {
     }
 }
 
+/// The machine's start and end code: a summary of each, and the builder.
+fn job_code_editor(app: &mut App, ui: &mut Ui) {
+    theme::section_label(ui, t("Start and end of every job"));
+    ui.label(
+        RichText::new(t("Your own steps before and after every job, for this machine: moves, fans and lights, waits, messages, your Klipper macros, or any G-code you type. Built from cards, like macros."))
+            .color(theme::muted())
+            .size(11.5),
+    );
+    ui.add_space(4.0);
+    let prof = app.settings.profile().clone();
+    for start in [true, false] {
+        let cards = if start {
+            &prof.job_start
+        } else {
+            &prof.job_end
+        };
+        theme::card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(if start {
+                        t("Before every job")
+                    } else {
+                        t("After every job")
+                    })
+                    .strong(),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !cards.is_empty() && ui.small_button(t("Clear")).clicked() {
+                        let p = app.settings.profile_mut();
+                        if start {
+                            p.job_start.clear()
+                        } else {
+                            p.job_end.clear()
+                        }
+                    }
+                    if ui
+                        .button(if cards.is_empty() {
+                            t("Add steps…")
+                        } else {
+                            t("Edit…")
+                        })
+                        .clicked()
+                    {
+                        app.macro_editor =
+                            Some(crate::macro_builder::MacroEditor::job(start, cards));
+                    }
+                });
+            });
+            if cards.is_empty() {
+                ui.label(
+                    RichText::new(t("Nothing extra."))
+                        .color(theme::muted())
+                        .size(12.0),
+                );
+            } else {
+                let code = beamistry_core::cards::compile(cards, &prof.card_target());
+                let lines: Vec<&str> = code.lines().filter(|l| !l.trim().is_empty()).collect();
+                let shown: String = lines.iter().take(4).copied().collect::<Vec<_>>().join("\n");
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(shown)
+                            .monospace()
+                            .size(11.0)
+                            .color(theme::muted()),
+                    )
+                    .truncate(),
+                );
+                if lines.len() > 4 {
+                    ui.label(
+                        RichText::new(crate::i18n::tf(
+                            "… and {} more lines",
+                            &[&(lines.len() - 4)],
+                        ))
+                        .size(11.0)
+                        .color(theme::muted()),
+                    );
+                }
+            }
+        });
+        ui.add_space(4.0);
+    }
+    let triggered = prof
+        .macros
+        .iter()
+        .filter(|m| m.trigger != beamistry_core::devices::MacroTrigger::Manual)
+        .count();
+    if triggered > 0 {
+        ui.label(
+            RichText::new(crate::i18n::tf(
+                "Also runs: {} of your macros set to run at job start or end (Macros).",
+                &[&triggered],
+            ))
+            .size(11.5)
+            .color(theme::muted()),
+        );
+    }
+}
+
 fn jobs(app: &mut App, ui: &mut Ui) {
     let s = &mut app.settings;
     theme::section_label(ui, t("Safety"));
@@ -1403,6 +1507,8 @@ fn jobs(app: &mut App, ui: &mut Ui) {
     );
     ui.add_space(6.0);
     checklist_editor(app, ui);
+    ui.add_space(10.0);
+    job_code_editor(app, ui);
     let s = &mut app.settings;
     ui.add_space(10.0);
     theme::section_label(ui, t("Jogging"));
@@ -1497,7 +1603,7 @@ fn about(app: &mut App, ui: &mut Ui) {
         "Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers. GRBL lasers work too.",
     ));
     ui.label(t(
-        "Free and open-source. Licensed under the GNU GPL, version 3 or later.",
+        "Free and open-source. Licensed under the GNU Affero GPL (AGPL), version 3 or later: anything built from it, also when offered over a network, must stay open too.",
     ));
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {

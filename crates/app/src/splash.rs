@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! The boot screen, kept quiet: a thin beam drops onto a dark bed, traces
 //! the logo's arc, switches off with one soft pulse, and the name settles
 //! in. Click or press any key to skip.

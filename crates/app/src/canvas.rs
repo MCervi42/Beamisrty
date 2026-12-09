@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! The design canvas: the bed, the shapes, and mouse interaction.
 
 use beamistry_core::{hit_test, primitives, ShapeId};
@@ -663,6 +663,65 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
         lines(minor, theme::grid_minor());
         lines(major, theme::grid_major());
     }
+    // Below 0: shaded and hatched, so it's clear these coordinates are
+    // negative (often past the edge of the table).
+    let neg = |rx0: f64, ry0: f64, rx1: f64, ry1: f64, label: &str| {
+        if rx1 - rx0 <= 0.0 || ry1 - ry0 <= 0.0 {
+            return;
+        }
+        let rr = Rect::from_two_pos(
+            v.to_screen(r, Point::new(rx0, ry0)),
+            v.to_screen(r, Point::new(rx1, ry1)),
+        );
+        let tint = theme::warn();
+        bp.rect_filled(rr, 0.0, tint.gamma_multiply(0.10));
+        let hp = bp.with_clip_rect(rr.intersect(bp.clip_rect()));
+        let gap = 9.0;
+        let mut k = -rr.height();
+        while k < rr.width() {
+            let a = pos2(rr.left() + k, rr.bottom());
+            let b = pos2(rr.left() + k + rr.height(), rr.top());
+            hp.line_segment([a, b], Stroke::new(1.0, tint.gamma_multiply(0.18)));
+            k += gap;
+        }
+        if rr.width() > 30.0 && rr.height() > 16.0 {
+            hp.text(
+                rr.center(),
+                Align2::CENTER_CENTER,
+                label,
+                FontId::proportional(11.0),
+                tint.gamma_multiply(0.8),
+            );
+        }
+    };
+    if x0 < 0.0 {
+        neg(x0, y0, x1.min(0.0), y1, "X < 0");
+    }
+    if y0 < 0.0 {
+        neg(x0.max(0.0), y0, x1, y1.min(0.0), "Y < 0");
+    }
+    if x0 < 0.0 || y0 < 0.0 {
+        // The 0 lines themselves, clearly.
+        let zero = Stroke::new(1.2, theme::warn().gamma_multiply(0.55));
+        if x0 < 0.0 && x1 > 0.0 {
+            bp.line_segment(
+                [
+                    v.to_screen(r, Point::new(0.0, y0)),
+                    v.to_screen(r, Point::new(0.0, y1)),
+                ],
+                zero,
+            );
+        }
+        if y0 < 0.0 && y1 > 0.0 {
+            bp.line_segment(
+                [
+                    v.to_screen(r, Point::new(x0, 0.0)),
+                    v.to_screen(r, Point::new(x1, 0.0)),
+                ],
+                zero,
+            );
+        }
+    }
     p.rect_stroke(
         bed,
         2.0,
@@ -753,7 +812,11 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
     }
     // Bed size, top right.
     // The size always shows; a long machine name is cut short.
-    let size = format!("{w:.0} × {h:.0} mm");
+    let size = if x0 != 0.0 || y0 != 0.0 {
+        format!("{w:.0} × {h:.0} mm · X {x0:.0}…{x1:.0}  Y {y0:.0}…{y1:.0}")
+    } else {
+        format!("{w:.0} × {h:.0} mm")
+    };
     let size_r = theme::text_elided(
         p,
         bed.right_top() + vec2(0.0, -6.0),

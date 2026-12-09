@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Snapping (to the grid, other shapes, guides and the bed) and guide lines
 //! dragged out of the rulers.
 

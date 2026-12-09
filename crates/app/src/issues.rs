@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Problems with the design or the job, found before they waste material:
 //! shown as a chip on the canvas, as badges on shapes, and in a list that
 //! selects and zooms to what's wrong.

@@ -1,6 +1,6 @@
 # cargo-deny: run `cargo deny check` (CI runs it on every change).
 # Keeps every dependency, including indirect ones, under a licence that is
-# compatible with GPL-3.0-or-later, and flags known security advisories.
+# compatible with AGPL-3.0-or-later, and flags known security advisories.
 
 [graph]
 all-features = false
@@ -26,6 +26,7 @@ allow = [
     "LGPL-2.1-or-later",
     "LGPL-3.0-or-later",
     "GPL-3.0-or-later",
+    "AGPL-3.0-or-later",
     "CDLA-Permissive-2.0",
     # egui bundles the Ubuntu font; its licence allows redistribution.
     "Ubuntu-font-1.0",

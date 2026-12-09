@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! PCB mode: turns Gerber copper, outline and drill files into laser shapes.
 //!
 //! Diode lasers can't remove copper, but they remove paint or toner resist

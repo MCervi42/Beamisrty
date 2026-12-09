@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Machine profiles: what the machine is and how to reach it.
 
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,14 @@ pub struct MachineProfile {
     /// Negative when the head can go past 0 (Klipper's `position_min`).
     pub bed_x0_mm: f64,
     pub bed_y0_mm: f64,
+    /// The bed was measured by hand (bed corner guide or typed in): the
+    /// printer's travel limits no longer replace it.
+    pub bed_calibrated: bool,
+    /// Runs before every job (after the machine's own start), as cards:
+    /// moves, devices, waits, Klipper macros, typed G-code.
+    pub job_start: Vec<crate::cards::Card>,
+    /// Runs after every job, before the machine's own end.
+    pub job_end: Vec<crate::cards::Card>,
     /// S value that means 100 % power (GRBL `$30`; 1000 for the Klipper macros).
     pub s_max: f64,
     /// Speed for moves with the laser off, in mm/min.
@@ -151,6 +159,21 @@ impl MachineProfile {
             .filter(|d| d.during_job)
             .map(|d| d.command(if start { d.job_level.max(0.01) } else { 0.0 }))
             .collect();
+        // The machine's start or end code.
+        let cards = if start {
+            &self.job_start
+        } else {
+            &self.job_end
+        };
+        if !cards.is_empty() {
+            let code = crate::cards::compile(cards, &self.card_target());
+            out.extend(
+                expand_macro(&code, &vars)
+                    .lines()
+                    .map(|l| l.trim().to_string())
+                    .filter(|l| !l.is_empty()),
+            );
+        }
         let want = if start {
             MacroTrigger::JobStart
         } else {
@@ -347,6 +370,9 @@ impl Default for MachineProfile {
             bed_height_mm: 400.0,
             bed_x0_mm: 0.0,
             bed_y0_mm: 0.0,
+            bed_calibrated: false,
+            job_start: Vec::new(),
+            job_end: Vec::new(),
             s_max: 1000.0,
             travel_speed_mm_min: 6000.0,
             accel_mm_s2: 3000.0,
@@ -360,5 +386,33 @@ impl Default for MachineProfile {
             laser_offset_mm: [0.0, 0.0],
             camera_url: String::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod job_code_tests {
+    use super::*;
+    use crate::cards::Card;
+
+    #[test]
+    fn start_and_end_cards_run_with_the_job() {
+        let p = MachineProfile {
+            job_start: vec![
+                Card::Gcode {
+                    code: "M117 Cutting {thickness} mm".into(),
+                },
+                Card::RunMacro {
+                    name: "LIGHTS_ON".into(),
+                },
+            ],
+            job_end: vec![Card::Gcode {
+                code: "M117 Done".into(),
+            }],
+            ..Default::default()
+        };
+        let start = p.job_hooks(true, 3.0);
+        assert!(start.iter().any(|l| l == "M117 Cutting 3 mm"), "{start:?}");
+        assert!(start.iter().any(|l| l == "LIGHTS_ON"), "{start:?}");
+        assert_eq!(p.job_hooks(false, 3.0), ["M117 Done"]);
     }
 }

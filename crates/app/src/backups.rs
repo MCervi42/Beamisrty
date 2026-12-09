@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Restoring Klipper config files from the backups Beamistry makes before
 //! every change (install, mode switch).
 

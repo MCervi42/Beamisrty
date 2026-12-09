@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Saving and opening whole projects, and the Project info window (notes
 //! and what the file holds).
 

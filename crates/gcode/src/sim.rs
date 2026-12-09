@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Runs G-code the way the machine will, for the job preview: every move
 //! with where it goes, whether the laser is on and at what power, how fast
 //! the head really moves (acceleration and corners, like Klipper's

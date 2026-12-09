@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Arrange and shape commands: weld/subtract/intersect/exclude, offset,
 //! align and distribute, grid and circular arrays, and image tracing.
 

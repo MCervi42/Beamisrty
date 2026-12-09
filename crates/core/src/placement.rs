@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Where a job runs on the machine.
 //!
 //! Either exactly where the design sits on the bed, or with one of nine

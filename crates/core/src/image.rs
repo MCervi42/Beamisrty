@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Bitmap images for engraving.
 //!
 //! An image is a shape whose outline is its placement rectangle, so moving,

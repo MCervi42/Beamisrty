@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Exporting G-code: a summary of the job, a peek at the code, and where
 //! it goes: a file, the printer's file list (Klipper), or the clipboard.
 
