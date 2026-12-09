@@ -88,6 +88,8 @@ pub enum Event {
     /// laser mode, `Some(false)` in printer mode, `None` if the printer
     /// has no Beamistry mode file. Read even while Klipper is stopped.
     HeadMode(Option<bool>),
+    /// Where the head can go: X min, Y min, X max, Y max (Klipper).
+    AxisLimits([f64; 4]),
     /// A line for the console.
     Log(String),
     JobFinished,

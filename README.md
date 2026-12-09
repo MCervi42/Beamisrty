@@ -82,6 +82,10 @@ More in [`docs/screens/`](docs/screens/).
 - **Repair config files:** one button fixes what older versions got wrong
   and keeps everything else.
 - **Several machines:** add, edit, delete and switch. GRBL over USB too.
+- **Real coordinates:** the work area can start below 0 (a head that goes
+  past the endstop, Klipper's `position_min`); it's read from the printer.
+- **Laser test** (Device page or Tools): fire a dot for a set time or burn a
+  short line, at the power you pick, with the G-code shown before it's sent.
 - **Device page:** state, temperatures, homing, the printer's own macros,
   fans, lights, air assist and exhaust, console, camera, firmware restart,
   emergency stop, and a link to Mainsail or Fluidd.

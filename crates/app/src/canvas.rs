@@ -586,11 +586,16 @@ fn grid_step(zoom: f32) -> (f64, f64) {
 fn draw_bed(app: &App, p: &Painter, r: Rect) {
     let prof = app.settings.profile();
     let (w, h) = (prof.bed_width_mm, prof.bed_height_mm);
+    // The work area may start below 0 (a head that goes past the endstop).
+    let (x0, y0) = (prof.bed_x0_mm, prof.bed_y0_mm);
+    let (x1, y1) = (x0 + w, y0 + h);
+    // Grid and ruler lines on whole multiples of the step, so 0 lines up.
+    let first = |lo: f64, step: f64| (lo / step).ceil() * step;
     let v = &app.view;
     let look = theme::canvas_look();
     let bed = Rect::from_two_pos(
-        v.to_screen(r, Point::new(0.0, 0.0)),
-        v.to_screen(r, Point::new(w, h)),
+        v.to_screen(r, Point::new(x0, y0)),
+        v.to_screen(r, Point::new(x1, y1)),
     );
     // A soft shadow lifts the bed off the background.
     p.add(
@@ -608,13 +613,13 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
     if look.bed == theme::BedStyle::Wood {
         // Wavy grain, fixed to the bed so it moves with it.
         let grain = Color32::from_rgba_unmultiplied(140, 98, 50, 34);
-        let mut y = 3.0;
+        let mut y = y0 + 3.0;
         let mut k = 0u32;
-        while y < h {
+        while y < y1 {
             let seed = (k.wrapping_mul(2_654_435_761) >> 16) as f64 / 65_536.0;
             let pts: Vec<Pos2> = (0..=48)
                 .map(|i| {
-                    let x = w * i as f64 / 48.0;
+                    let x = x0 + w * i as f64 / 48.0;
                     let wob = (x / w * 7.0 + seed * 9.0).sin() * 1.6
                         + (x / w * 23.0 + seed * 3.0).sin() * 0.5;
                     v.to_screen(r, Point::new(x, y + wob))
@@ -639,17 +644,17 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
         if step * (v.zoom as f64) < 4.0 {
             return; // too dense to be useful
         }
-        let mut x = 0.0;
-        while x <= w + 1e-9 {
-            let a = v.to_screen(r, Point::new(x, 0.0));
-            let b = v.to_screen(r, Point::new(x, h));
+        let mut x = first(x0, step);
+        while x <= x1 + 1e-9 {
+            let a = v.to_screen(r, Point::new(x, y0));
+            let b = v.to_screen(r, Point::new(x, y1));
             bp.line_segment([a, b], Stroke::new(1.0, color));
             x += step;
         }
-        let mut y = 0.0;
-        while y <= h + 1e-9 {
-            let a = v.to_screen(r, Point::new(0.0, y));
-            let b = v.to_screen(r, Point::new(w, y));
+        let mut y = first(y0, step);
+        while y <= y1 + 1e-9 {
+            let a = v.to_screen(r, Point::new(x0, y));
+            let b = v.to_screen(r, Point::new(x1, y));
             bp.line_segment([a, b], Stroke::new(1.0, color));
             y += step;
         }
@@ -673,10 +678,10 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
         while step * (v.zoom as f64) < 5.0 {
             step *= 2.0;
         }
-        let mut x = 0.0;
+        let mut x = first(x0, step);
         let mut i = 0usize;
-        while x <= w + 1e-9 {
-            let s = v.to_screen(r, Point::new(x, 0.0));
+        while x <= x1 + 1e-9 {
+            let s = v.to_screen(r, Point::new(x, y0));
             let long = (x / major).fract().abs() < 1e-6 || (x / major).fract() > 1.0 - 1e-6;
             let len = if long {
                 7.0
@@ -692,10 +697,10 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
             x += step;
             i += 1;
         }
-        let mut y = 0.0;
+        let mut y = first(y0, step);
         i = 0;
-        while y <= h + 1e-9 {
-            let s = v.to_screen(r, Point::new(0.0, y));
+        while y <= y1 + 1e-9 {
+            let s = v.to_screen(r, Point::new(x0, y));
             let long = (y / major).fract().abs() < 1e-6 || (y / major).fract() > 1.0 - 1e-6;
             let len = if long {
                 7.0
@@ -713,10 +718,14 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
         }
     }
     let gap = if look.rulers { 10.0 } else { 6.0 };
-    // 0 is labelled by the origin marker.
-    let mut x = if look.origin_marker { major } else { 0.0 };
-    while x <= w + 1e-9 {
-        let s = v.to_screen(r, Point::new(x, 0.0));
+    let mut x = first(x0, major);
+    while x <= x1 + 1e-9 {
+        // 0 is labelled by the origin marker.
+        if look.origin_marker && x.abs() < 1e-9 {
+            x += major;
+            continue;
+        }
+        let s = v.to_screen(r, Point::new(x, y0));
         p.text(
             s + vec2(0.0, gap),
             Align2::CENTER_TOP,
@@ -726,9 +735,13 @@ fn draw_bed(app: &App, p: &Painter, r: Rect) {
         );
         x += major;
     }
-    let mut y = major;
-    while y <= h + 1e-9 {
-        let s = v.to_screen(r, Point::new(0.0, y));
+    let mut y = first(y0, major);
+    while y <= y1 + 1e-9 {
+        if y.abs() < 1e-9 {
+            y += major;
+            continue;
+        }
+        let s = v.to_screen(r, Point::new(x0, y));
         p.text(
             s - vec2(gap, 0.0),
             Align2::RIGHT_CENTER,

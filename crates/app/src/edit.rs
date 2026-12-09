@@ -175,7 +175,7 @@ pub fn align(app: &mut App, a: Align) {
     }
     let target = if ids.len() == 1 {
         let p = app.settings.profile();
-        Rect::new(0.0, 0.0, p.bed_width_mm, p.bed_height_mm)
+        p.bed_rect()
     } else {
         match app.doc.bounds_of(&ids) {
             Some(b) => b,
@@ -361,7 +361,7 @@ fn apply_nest(app: &mut App, d: &NestDialog) {
         }
     }
     let prof = app.settings.profile();
-    let bed = Rect::new(0.0, 0.0, prof.bed_width_mm, prof.bed_height_mm);
+    let bed = prof.bed_rect();
     let area = match (d.material, app.material_rect()) {
         (true, Some(m)) => m,
         _ => bed.inset(-d.gap),

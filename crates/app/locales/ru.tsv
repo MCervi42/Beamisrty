@@ -1551,3 +1551,33 @@ Laser off (overscan, gaps)	Лазер выключен (перебег, пром
 Focus moves (Z)	Ходы фокусировки (Z)
 Set to	Задано
 Below the set speed for {} of the laser-on time (corners, short moves): burns darker there unless the firmware scales power with speed.	Ниже заданной скорости {} времени работы лазера (углы, короткие ходы): там выжигается темнее, если прошивка не снижает мощность вместе со скоростью.
+Laser test…	Тест лазера…
+Laser test	Тест лазера
+back	сзади
+front (you)	спереди (вы)
+laser	лазер
+sensor	датчик
+probe	щуп
+The head reaches X {} and Y {}: the work area now uses the printer's real coordinates (Settings › Machine).	Голова доходит до X {} и Y {}: рабочая область теперь в реальных координатах принтера (Настройки › Станок).
+How the board makes the laser's power signal (PWM) on this pin. Hardware PWM is made by the chip itself: steadier and fine at high frequencies. Software PWM works on any pin but loads the board above 100 Hz. Turn it on only if the pin is a hardware PWM pin (a timer channel; see your board's pinout); otherwise Klipper refuses to start. Most lasers work fine with it off at 100 Hz or less.	Как плата формирует сигнал мощности лазера (ШИМ) на этом пине. Аппаратный ШИМ делает сам чип: он стабильнее и подходит для высоких частот. Программный работает на любом пине, но выше 100 Гц нагружает плату. Включайте, только если пин поддерживает аппаратный ШИМ (канал таймера; см. распиновку платы), иначе Klipper не запустится. Большинству лазеров хватает выключенного при 100 Гц и ниже.
+Seen from above. Measure from the laser spot to the middle of the sensor: right and towards the back are plus, left and towards you are minus.	Вид сверху. Измеряйте от лазерного пятна до середины датчика: вправо и назад — плюс, влево и к вам — минус.
+Fire the laser on purpose: a dot or a short line at a power you choose	Включить лазер намеренно: точка или короткая линия с выбранной мощностью
+Work area starts at	Рабочая область начинается с
+The lowest X and Y the head reaches. Negative when it goes past 0, like Klipper's position_min: the canvas and the bed checks then use the real coordinates.	Наименьшие X и Y, до которых доходит голова. Отрицательные, если она заходит за 0, как position_min в Klipper: тогда холст и проверки стола используют реальные координаты.
+Fire the laser on purpose to check it works, find the spot, or see how a material reacts. Start low.	Включите лазер намеренно, чтобы проверить его, найти пятно или посмотреть, как реагирует материал. Начинайте с малой мощности.
+Dot	Точка
+The head stays still; the laser fires briefly	Голова стоит, лазер включается ненадолго
+The head moves a little with the laser on	Голова немного проходит с включённым лазером
+S{} of {}	S{} из {}
+Length	Длина
+On during the test	Включён во время теста
+A job is running.	Идёт работа.
+The printer is in printer mode: switch it to laser mode first (Device page › Head).	Принтер в режиме печати: сначала переключите его в режим лазера (Устройство › Голова).
+Home X and Y first: Klipper only moves homed axes.	Сначала запаркуйте X и Y: Klipper двигает только запаркованные оси.
+I'm wearing laser glasses, and something safe to mark is under the head (focus at the material's height).	Я в защитных очках, а под головой то, что можно пометить (фокус на высоте материала).
+Fire {} for {} ms	Включить {} на {} мс
+Burn a {} mm line at {}	Прожечь линию {} мм при {}
+Tick the safety check first.	Сначала отметьте пункт о безопасности.
+Laser test sent.	Тест лазера отправлен.
+Sends M5 at once	Сразу отправляет M5
+G-code that will be sent	G-код, который будет отправлен

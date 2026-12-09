@@ -1551,3 +1551,33 @@ Laser off (overscan, gaps)	激光关（过冲、间隙）
 Focus moves (Z)	对焦移动 (Z)
 Set to	设定
 Below the set speed for {} of the laser-on time (corners, short moves): burns darker there unless the firmware scales power with speed.	激光开启时间中有 {} 低于设定速度（拐角、短移动）：除非固件随速度调整功率，否则这些地方会烧得更深。
+Laser test…	激光测试…
+Laser test	激光测试
+back	后
+front (you)	前（你）
+laser	激光
+sensor	传感器
+probe	探针
+The head reaches X {} and Y {}: the work area now uses the printer's real coordinates (Settings › Machine).	打印头可到达 X {} 和 Y {}：工作区域现已使用打印机的真实坐标（设置 › 机器）。
+How the board makes the laser's power signal (PWM) on this pin. Hardware PWM is made by the chip itself: steadier and fine at high frequencies. Software PWM works on any pin but loads the board above 100 Hz. Turn it on only if the pin is a hardware PWM pin (a timer channel; see your board's pinout); otherwise Klipper refuses to start. Most lasers work fine with it off at 100 Hz or less.	主板如何在此引脚上产生激光功率信号 (PWM)。硬件 PWM 由芯片本身产生：更稳定，适合高频。软件 PWM 可用于任何引脚，但高于 100 Hz 会加重主板负担。只有当该引脚支持硬件 PWM（定时器通道，见主板引脚图）时才开启，否则 Klipper 无法启动。大多数激光器关闭此项、使用 100 Hz 或更低即可。
+Seen from above. Measure from the laser spot to the middle of the sensor: right and towards the back are plus, left and towards you are minus.	俯视图。从激光光斑量到传感器中心：向右和向后为正，向左和朝向你为负。
+Fire the laser on purpose: a dot or a short line at a power you choose	主动开启激光：以所选功率打一个点或一条短线
+Work area starts at	工作区域起点
+The lowest X and Y the head reaches. Negative when it goes past 0, like Klipper's position_min: the canvas and the bed checks then use the real coordinates.	打印头可到达的最小 X 和 Y。越过 0 时为负值，如 Klipper 的 position_min：画布和工作台检查会使用真实坐标。
+Fire the laser on purpose to check it works, find the spot, or see how a material reacts. Start low.	主动开启激光，检查其是否工作、找到光斑或观察材料反应。从低功率开始。
+Dot	点
+The head stays still; the laser fires briefly	打印头不动，激光短暂发射
+The head moves a little with the laser on	激光开启时打印头移动一小段
+S{} of {}	S{} / {}
+Length	长度
+On during the test	测试时开启
+A job is running.	任务正在运行。
+The printer is in printer mode: switch it to laser mode first (Device page › Head).	打印机处于打印模式：请先切换到激光模式（设备页 › 打印头）。
+Home X and Y first: Klipper only moves homed axes.	请先对 X 和 Y 归零：Klipper 只移动已归零的轴。
+I'm wearing laser glasses, and something safe to mark is under the head (focus at the material's height).	我已戴好激光护目镜，打印头下方是可以标记的安全材料（焦点在材料高度）。
+Fire {} for {} ms	以 {} 发射 {} 毫秒
+Burn a {} mm line at {}	烧一条 {} mm 的线，功率 {}
+Tick the safety check first.	请先勾选安全确认。
+Laser test sent.	激光测试已发送。
+Sends M5 at once	立即发送 M5
+G-code that will be sent	将要发送的 G 代码

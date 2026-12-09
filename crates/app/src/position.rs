@@ -114,7 +114,7 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
         let job = app.doc.output_bounds();
         let bed = {
             let p = app.settings.profile();
-            kurbo::Rect::new(0.0, 0.0, p.bed_width_mm, p.bed_height_mm)
+            p.bed_rect()
         };
         let material = app.material_rect();
         let pl = &mut app.settings.placement;

@@ -780,6 +780,20 @@ fn machine(app: &mut App, ui: &mut Ui) {
         );
         row(
             ui,
+            t("Work area starts at"),
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("X");
+                    ui.add(DragValue::new(&mut p.bed_x0_mm).range(-1000.0..=1000.0).speed(0.5).suffix(" mm"));
+                    ui.label("Y");
+                    ui.add(DragValue::new(&mut p.bed_y0_mm).range(-1000.0..=1000.0).speed(0.5).suffix(" mm"));
+                })
+                .response
+            },
+            t("The lowest X and Y the head reaches. Negative when it goes past 0, like Klipper's position_min: the canvas and the bed checks then use the real coordinates."),
+        );
+        row(
+            ui,
             t("Laser power"),
             |ui| {
                 ui.add(

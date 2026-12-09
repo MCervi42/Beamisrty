@@ -213,7 +213,7 @@ pub fn problems_on_bed(app: &mut App, p: &Painter, r: Rect) {
         kurbo::Vec2::ZERO
     };
     let prof = app.settings.profile();
-    let bed = kurbo::Rect::new(0.0, 0.0, prof.bed_width_mm, prof.bed_height_mm);
+    let bed = prof.bed_rect();
     let v = app.view;
     let look = theme::canvas_look();
     let list = issues::current(app).to_vec();

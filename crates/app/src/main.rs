@@ -20,6 +20,7 @@ mod i18n;
 mod icons;
 mod illustrate;
 mod issues;
+mod laser_test;
 mod macro_builder;
 mod make_ui;
 mod materials_ui;

@@ -4,7 +4,7 @@
 //! selects and zooms to what's wrong.
 
 use beamistry_core::{LayerMode, ShapeId};
-use kurbo::{PathEl, Rect, Shape as _};
+use kurbo::{PathEl, Shape as _};
 
 use crate::app::{App, Phase};
 use crate::i18n::{tf, tr};
@@ -58,7 +58,7 @@ fn closed(path: &kurbo::BezPath) -> bool {
 pub fn collect(app: &App, families: Option<&[String]>) -> Vec<Issue> {
     let mut out = Vec::new();
     let prof = app.settings.profile();
-    let bed = Rect::new(0.0, 0.0, prof.bed_width_mm, prof.bed_height_mm);
+    let bed = prof.bed_rect();
     let placing = matches!(app.phase, Phase::Prepare | Phase::Run);
     let off = if placing {
         app.job_offset().unwrap_or_default()
@@ -268,6 +268,7 @@ pub type CacheKey = (u64, bool, Option<[u64; 2]>, u8, usize, bool, bool);
 mod tests {
     use super::*;
     use kurbo::BezPath;
+    use kurbo::Rect;
 
     #[test]
     fn open_and_closed_paths() {

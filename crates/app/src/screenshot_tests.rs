@@ -538,6 +538,11 @@ fn stress() {
             app.job_preview.fraction = Some(0.5);
             app.job_preview.legend_open_placing = true;
         }),
+        ("laser-test", |app| {
+            app.phase = Phase::Device;
+            app.link = Link::Connected("Klipper ready".into());
+            crate::laser_test::open(app);
+        }),
         ("device-connected", |app| {
             app.phase = Phase::Device;
             app.link = Link::Connected("Klipper ready".into());
@@ -998,6 +1003,24 @@ fn screenshots() {
         app.job_preview.scheme = crate::preview::Scheme::MoveType;
         app.job_preview.fraction = Some(0.55);
         app.job_preview.show_dark = true;
+    });
+    shoot("42-laser-test", |app| {
+        app.phase = Phase::Device;
+        app.link = Link::Connected("Klipper ready".into());
+        app.head_mode = Some(true);
+        crate::laser_test::open(app);
+        if let Some(t) = app.laser_test.as_mut() {
+            t.safe = true;
+            t.show_code = true;
+        }
+    });
+    shoot("43-negative-work-area", |app| {
+        app.phase = Phase::Design;
+        let p = app.settings.profile_mut();
+        p.bed_x0_mm = -13.0;
+        p.bed_y0_mm = -44.0;
+        p.bed_width_mm = 257.0;
+        p.bed_height_mm = 271.0;
     });
     shoot("4-prepare", |app| {
         app.selection.clear();

@@ -289,6 +289,8 @@ pub struct App {
     pub settings_tab: crate::settings::Tab,
     pub pcb: Option<crate::pcb_dialog::PcbDialog>,
     pub tools: Option<crate::tools::ToolDialog>,
+    /// The laser test window, when open.
+    pub laser_test: Option<crate::laser_test::LaserTest>,
     /// The Make window.
     pub make: Option<crate::make_ui::MakeDialog>,
     pub offset_cal: Option<crate::calibrate::OffsetCal>,
@@ -472,6 +474,7 @@ impl App {
             frame_pointer: true,
             focus_text: false,
             tools: None,
+            laser_test: None,
             printer_macros: Vec::new(),
             head_mode: None,
             machine_delete: None,
@@ -720,7 +723,8 @@ impl App {
         let b = self.placed_bounds()?;
         let p = self.settings.profile();
         let eps = 1e-6;
-        if b.x0 < -eps || b.y0 < -eps || b.x1 > p.bed_width_mm + eps || b.y1 > p.bed_height_mm + eps
+        let bed = p.bed_rect();
+        if b.x0 < bed.x0 - eps || b.y0 < bed.y0 - eps || b.x1 > bed.x1 + eps || b.y1 > bed.y1 + eps
         {
             Some(tf(
                 "The design reaches outside the {} × {} mm work area.",
@@ -1263,6 +1267,7 @@ impl App {
                 Event::Status(s) => self.status = s,
                 Event::Macros(m) => self.printer_macros = m,
                 Event::HeadMode(m) => self.head_mode = m,
+                Event::AxisLimits(l) => self.take_axis_limits(l),
                 Event::Log(l) => {
                     if let Some(z) = beamistry_drivers::moonraker::probe_z(&l) {
                         self.probe_result(z);
@@ -1616,7 +1621,7 @@ impl App {
     /// Fits the view to the design, or the bed if the design is empty.
     pub fn fit_target(&self) -> Rect {
         let p = self.settings.profile();
-        let bed = Rect::new(0.0, 0.0, p.bed_width_mm, p.bed_height_mm);
+        let bed = p.bed_rect();
         self.doc.bounds().map_or(bed, |b| b.union(bed))
     }
 
@@ -1687,6 +1692,24 @@ impl App {
     pub fn save_settings_now(&mut self) {
         if let Some(store) = &mut self.store {
             store.sync(&mut self.settings);
+        }
+    }
+
+    /// Klipper's travel limits: when the work area still starts at 0 but
+    /// the head goes below it, use the real range (once, and say so).
+    fn take_axis_limits(&mut self, [x0, y0, x1, y1]: [f64; 4]) {
+        let p = self.settings.profile_mut();
+        let below = x0 < -0.5 || y0 < -0.5;
+        let untouched = p.bed_x0_mm == 0.0 && p.bed_y0_mm == 0.0;
+        if below && untouched && x1 > x0 && y1 > y0 {
+            p.bed_x0_mm = x0;
+            p.bed_y0_mm = y0;
+            p.bed_width_mm = x1 - x0;
+            p.bed_height_mm = y1 - y0;
+            self.info(tf(
+                "The head reaches X {} and Y {}: the work area now uses the printer's real coordinates (Settings › Machine).",
+                &[&format!("{x0:.0}"), &format!("{y0:.0}")],
+            ));
         }
     }
 
@@ -1849,7 +1872,7 @@ impl App {
 
     pub fn world_center_of_bed(&self) -> Point {
         let p = self.settings.profile();
-        Point::new(p.bed_width_mm / 2.0, p.bed_height_mm / 2.0)
+        p.bed_rect().center()
     }
 }
 
@@ -1920,6 +1943,7 @@ impl eframe::App for App {
         crate::settings::window(self, &ctx);
         crate::pcb_dialog::window(self, &ctx);
         crate::tools::window(self, &ctx);
+        crate::laser_test::window(self, &ctx);
         crate::controls::head_confirm_dialog(self, &ctx);
         crate::materials_ui::editor_window(self, &ctx);
         crate::edit::windows(self, &ctx);

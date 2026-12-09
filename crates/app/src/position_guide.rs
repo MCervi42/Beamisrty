@@ -202,7 +202,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     let mut open = true;
     let bed = {
         let p = app.settings.profile();
-        Rect::new(0.0, 0.0, p.bed_width_mm, p.bed_height_mm)
+        p.bed_rect()
     };
     let job = job_rect(app);
     let connected = app.is_connected();
