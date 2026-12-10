@@ -49,7 +49,7 @@ impl OffsetCal {
 /// G-code that burns the target at (x, y) with no offset applied.
 fn target_gcode(app: &App, c: &OffsetCal) -> String {
     let mut doc = Document::new();
-    let l = doc.layer_for_color(PALETTE[1]);
+    let l = doc.layer_for_color(PALETTE[0]);
     if let Some(layer) = doc.layer_mut(l) {
         layer.mode = LayerMode::Line;
         layer.settings.power_pct = c.power;

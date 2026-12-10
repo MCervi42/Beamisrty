@@ -43,8 +43,7 @@ pub const FILE_FORMAT_VERSION: u32 = 1;
 pub const PROJECT_EXTENSION: &str = "olp";
 
 /// Layer colours offered in the palette. Each colour is one layer.
-pub const PALETTE: [[u8; 3]; 16] = [
-    [20, 20, 20],
+pub const PALETTE: [[u8; 3]; 15] = [
     [36, 99, 235],
     [220, 38, 38],
     [22, 163, 74],

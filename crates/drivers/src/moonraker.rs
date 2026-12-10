@@ -21,6 +21,7 @@ pub struct Moonraker {
     /// Macros to announce once after connecting.
     pending_macros: Option<Vec<String>>,
     pending_laser_macros: Option<Vec<String>>,
+    pending_printing: Option<Vec<String>>,
     /// The head mode to announce (read after connecting and restarts).
     pending_head: Option<Option<bool>>,
     /// The axis limits last announced.
@@ -46,6 +47,7 @@ impl Moonraker {
             sensors: Vec::new(),
             pending_macros: None,
             pending_laser_macros: None,
+            pending_printing: None,
             pending_head: None,
             limits: None,
             klippy: String::new(),
@@ -80,6 +82,23 @@ impl Moonraker {
                 .unwrap_or_default();
             let (sensors, macros) = classify_objects(&objects);
             self.sensors = sensors;
+            // Which macros are about printing: by name, and by what they do.
+            let bodies = self
+                .get("/printer/objects/query?configfile=settings")
+                .ok()
+                .map(|v| v["result"]["status"]["configfile"]["settings"].clone())
+                .unwrap_or_default();
+            let printing = macros
+                .iter()
+                .filter(|m| {
+                    let body = bodies[format!("gcode_macro {}", m.to_lowercase())]["gcode"]
+                        .as_str()
+                        .unwrap_or("");
+                    is_printing_macro(m, body)
+                })
+                .cloned()
+                .collect();
+            self.pending_printing = Some(printing);
             self.pending_macros = Some(macros);
             self.pending_laser_macros = Some(laser_macros(&objects));
         }
@@ -140,6 +159,9 @@ impl Machine for Moonraker {
         }
         if let Some(m) = self.pending_laser_macros.take() {
             events.push(Event::LaserMacros(m));
+        }
+        if let Some(m) = self.pending_printing.take() {
+            events.push(Event::PrintingMacros(m));
         }
         if let Some(mode) = self.pending_head.take() {
             events.push(Event::HeadMode(mode));
@@ -257,11 +279,6 @@ impl Machine for Moonraker {
     fn home(&mut self) -> Result<()> {
         // X and Y only: homing Z with a laser tool mounted can be unsafe.
         self.script("G28 X Y")
-    }
-
-    fn unlock(&mut self) -> Result<()> {
-        self.post("/printer/firmware_restart", json!({}))?;
-        Ok(())
     }
 
     fn jog(&mut self, dx: f64, dy: f64, feed: f64, keep_laser: bool) -> Result<()> {
@@ -409,6 +426,67 @@ pub fn classify_objects(objects: &[String]) -> (Vec<String>, Vec<String>) {
     sensors.truncate(12);
     macros.sort();
     (sensors, macros)
+}
+
+/// A printer macro that is about printing: its name says so (filament,
+/// purge, print start…) or it drives the extruder or heats the hotend.
+pub fn is_printing_macro(name: &str, body: &str) -> bool {
+    let n = name.to_uppercase();
+    const NAMES: [&str; 26] = [
+        "PRINT_START",
+        "START_PRINT",
+        "PRINT_END",
+        "END_PRINT",
+        "FILAMENT",
+        "PURGE",
+        "PRIME",
+        "NOZZLE",
+        "EXTRUDE",
+        "RETRACT",
+        "HOTEND",
+        "PREHEAT",
+        "HEAT_SOAK",
+        "BED_MESH",
+        "LOAD",
+        "M600",
+        "M109",
+        "M190",
+        "M104",
+        "M140",
+        "M106",
+        "M107",
+        "PID",
+        "PRESSURE_ADVANCE",
+        "SET_PA",
+        "SPOOL",
+    ];
+    if NAMES.iter().any(|k| n.contains(k)) {
+        return true;
+    }
+    let b = body.to_uppercase();
+    if b.contains("EXTRUDER")
+        || b.contains("M104")
+        || b.contains("M109")
+        || b.contains("M83")
+        || b.contains("M82")
+    {
+        return true;
+    }
+    // An extrusion move: G0/G1 with an E word.
+    b.lines().any(|l| {
+        let l = l.split(';').next().unwrap_or("").trim();
+        (l.starts_with("G1 ")
+            || l.starts_with("G0 ")
+            || l.starts_with("G1E")
+            || l.starts_with("G0E"))
+            && l.split_whitespace().skip(1).any(|w| {
+                w.starts_with('E')
+                    && w[1..]
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c.is_ascii_digit() || c == '-' || c == '{' || c == '.')
+            })
+    })
 }
 
 /// Beamistry's own macros among Klipper's objects, upper case.
@@ -700,5 +778,28 @@ mod laser_macro_tests {
             ]
         );
         assert!(super::classify_objects(&o).1 == vec!["PRINT_START".to_string()]);
+    }
+}
+
+#[cfg(test)]
+mod printing_macro_tests {
+    use super::is_printing_macro;
+
+    #[test]
+    fn printing_macros_are_spotted() {
+        assert!(is_printing_macro("PRINT_START", ""));
+        assert!(is_printing_macro("Load_Filament", ""));
+        assert!(is_printing_macro("CLEAN", "G1 X10 Y10\nG1 E-2 F1800"));
+        assert!(is_printing_macro(
+            "WARM",
+            "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=200"
+        ));
+        assert!(is_printing_macro("TIP", "M109 S{temp}"));
+        assert!(!is_printing_macro("PARK", "G90\nG1 X10 Y300 F6000"));
+        assert!(!is_printing_macro(
+            "LIGHTS_ON",
+            "SET_PIN PIN=caselight VALUE=1"
+        ));
+        assert!(!is_printing_macro("QUAD_GANTRY_LEVEL", ""));
     }
 }

@@ -2,12 +2,14 @@
 //! DXF import (ASCII DXF, as written by CAD programs and Inkscape).
 //!
 //! Reads LINE, LWPOLYLINE (with arcs), POLYLINE/VERTEX, CIRCLE, ARC, ELLIPSE
-//! and SPLINE from the ENTITIES section, in the units set by `$INSUNITS`.
-//! Blocks (INSERT) and text are not imported yet.
+//! and SPLINE from the ENTITIES section, in the units set by `$INSUNITS`,
+//! and follows INSERTs into blocks (position, scale, rotation, arrays,
+//! nested). Colours come from the entity or its layer. Text isn't imported.
 
 use crate::{nearest_palette, ImportError};
 use beamistry_core::Document;
-use kurbo::{BezPath, Point};
+use kurbo::{Affine, BezPath, Point};
+use std::collections::HashMap;
 use std::f64::consts::TAU;
 
 /// AutoCAD colour index → RGB for the basic colours; others count as black.
@@ -188,6 +190,240 @@ fn spline(degree: usize, knots: &[f64], ctrl: &[Point], closed: bool) -> BezPath
     p
 }
 
+/// Named blocks from the BLOCKS section: base point and entities.
+struct Block {
+    base: Point,
+    entities: Vec<Entity>,
+}
+
+/// Everything an entity list needs: units, layer colours and blocks.
+struct Ctx<'a> {
+    scale: f64,
+    layers: &'a HashMap<String, i32>,
+    blocks: &'a HashMap<String, Block>,
+}
+
+/// Splits a run of group-code pairs into entities (each starts at a 0).
+fn split_entities(pairs: &[(i32, String)]) -> Vec<Entity> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < pairs.len() {
+        if pairs[i].0 == 0 {
+            let mut e = Entity {
+                kind: pairs[i].1.trim().to_string(),
+                codes: Vec::new(),
+            };
+            i += 1;
+            while i < pairs.len() && pairs[i].0 != 0 {
+                e.codes.push(pairs[i].clone());
+                i += 1;
+            }
+            out.push(e);
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The sections of the file, by name.
+fn sections(pairs: &[(i32, String)]) -> HashMap<String, Vec<Entity>> {
+    let mut out: HashMap<String, Vec<Entity>> = HashMap::new();
+    let mut i = 0;
+    while i < pairs.len() {
+        if pairs[i].0 == 0
+            && pairs[i].1.trim() == "SECTION"
+            && i + 1 < pairs.len()
+            && pairs[i + 1].0 == 2
+        {
+            let name = pairs[i + 1].1.trim().to_string();
+            let start = i + 2;
+            let mut end = start;
+            while end < pairs.len() && !(pairs[end].0 == 0 && pairs[end].1.trim() == "ENDSEC") {
+                end += 1;
+            }
+            out.insert(name, split_entities(&pairs[start..end]));
+            i = end + 1;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The entity's colour: its own, or its layer's (BYLAYER, 256), or white.
+fn color_of(e: &Entity, ctx: &Ctx, inherited: i32) -> i32 {
+    match e.i(62) {
+        Some(0) => inherited, // BYBLOCK
+        Some(c) if c != 256 => c,
+        _ => e
+            .codes
+            .iter()
+            .find(|(c, _)| *c == 8)
+            .and_then(|(_, l)| ctx.layers.get(l.trim()).copied())
+            .map(|c| c.abs())
+            .unwrap_or(inherited),
+    }
+}
+
+/// One entity as a path (in mm), or None for kinds that draw nothing.
+fn entity_path(entities: &[Entity], k: &mut usize, scale: f64) -> Option<BezPath> {
+    let e = &entities[*k];
+    let pt = |x: f64, y: f64| Point::new(x * scale, y * scale);
+    match e.kind.as_str() {
+        "LINE" => {
+            let mut p = BezPath::new();
+            p.move_to(pt(e.f(10).unwrap_or(0.0), e.f(20).unwrap_or(0.0)));
+            p.line_to(pt(e.f(11).unwrap_or(0.0), e.f(21).unwrap_or(0.0)));
+            Some(p)
+        }
+        "LWPOLYLINE" => {
+            // Vertices are 10/20 pairs; a 42 bulge belongs to the vertex before it.
+            let mut pts = Vec::new();
+            let mut bulges = Vec::new();
+            let mut x = None;
+            for (c, v) in &e.codes {
+                let v: f64 = v.trim().parse().unwrap_or(0.0);
+                match c {
+                    10 => x = Some(v),
+                    20 => {
+                        if let Some(xx) = x.take() {
+                            pts.push(pt(xx, v));
+                            bulges.push(0.0);
+                        }
+                    }
+                    42 => {
+                        if let Some(b) = bulges.last_mut() {
+                            *b = v;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Some(polyline(&pts, &bulges, e.i(70).unwrap_or(0) & 1 == 1))
+        }
+        "POLYLINE" => {
+            let closed = e.i(70).unwrap_or(0) & 1 == 1;
+            let mut pts = Vec::new();
+            let mut bulges = Vec::new();
+            while *k + 1 < entities.len() && entities[*k + 1].kind == "VERTEX" {
+                *k += 1;
+                let v = &entities[*k];
+                pts.push(pt(v.f(10).unwrap_or(0.0), v.f(20).unwrap_or(0.0)));
+                bulges.push(v.f(42).unwrap_or(0.0));
+            }
+            Some(polyline(&pts, &bulges, closed))
+        }
+        "CIRCLE" => {
+            let c = pt(e.f(10).unwrap_or(0.0), e.f(20).unwrap_or(0.0));
+            let mut p = arc(c, e.f(40).unwrap_or(0.0) * scale, 0.0, TAU);
+            p.close_path();
+            Some(p)
+        }
+        "ARC" => {
+            let c = pt(e.f(10).unwrap_or(0.0), e.f(20).unwrap_or(0.0));
+            Some(arc(
+                c,
+                e.f(40).unwrap_or(0.0) * scale,
+                e.f(50).unwrap_or(0.0).to_radians(),
+                e.f(51).unwrap_or(360.0).to_radians(),
+            ))
+        }
+        "ELLIPSE" => {
+            let c = pt(e.f(10).unwrap_or(0.0), e.f(20).unwrap_or(0.0));
+            let major = kurbo::Vec2::new(e.f(11).unwrap_or(1.0), e.f(21).unwrap_or(0.0)) * scale;
+            let ratio = e.f(40).unwrap_or(1.0);
+            let (t0, mut t1) = (e.f(41).unwrap_or(0.0), e.f(42).unwrap_or(TAU));
+            while t1 <= t0 {
+                t1 += TAU;
+            }
+            let minor = kurbo::Vec2::new(-major.y, major.x) * ratio;
+            let steps = 256;
+            let mut p = BezPath::new();
+            for s in 0..=steps {
+                let t = t0 + (t1 - t0) * s as f64 / steps as f64;
+                let q = c + major * t.cos() + minor * t.sin();
+                if s == 0 {
+                    p.move_to(q);
+                } else {
+                    p.line_to(q);
+                }
+            }
+            if (t1 - t0 - TAU).abs() < 1e-6 {
+                p.close_path();
+            }
+            Some(p)
+        }
+        "SPLINE" => {
+            let degree = e.i(71).unwrap_or(3).max(1) as usize;
+            let knots = e.all(40);
+            let xs = e.all(10);
+            let ys = e.all(20);
+            let ctrl: Vec<Point> = xs.iter().zip(&ys).map(|(x, y)| pt(*x, *y)).collect();
+            let closed = e.i(70).unwrap_or(0) & 1 == 1;
+            Some(spline(degree, &knots, &ctrl, closed))
+        }
+        _ => None,
+    }
+}
+
+/// Draws a list of entities, following INSERTs into blocks (nested up to
+/// 16 deep) with their position, scale, rotation and arrays.
+fn emit(
+    entities: &[Entity],
+    ctx: &Ctx,
+    t: Affine,
+    color: i32,
+    depth: usize,
+    out: &mut Vec<([u8; 3], BezPath)>,
+) {
+    let mut k = 0;
+    while k < entities.len() {
+        let e = &entities[k];
+        let c = color_of(e, ctx, color);
+        if e.kind == "INSERT" {
+            if let Some(b) = e
+                .codes
+                .iter()
+                .find(|(c, _)| *c == 2)
+                .and_then(|(_, n)| ctx.blocks.get(n.trim()))
+            {
+                if depth < 16 {
+                    let s = ctx.scale;
+                    let at = Point::new(e.f(10).unwrap_or(0.0) * s, e.f(20).unwrap_or(0.0) * s);
+                    let (sx, sy) = (e.f(41).unwrap_or(1.0), e.f(42).unwrap_or(1.0));
+                    let rot = e.f(50).unwrap_or(0.0).to_radians();
+                    let cols = e.i(70).unwrap_or(1).max(1);
+                    let rows = e.i(71).unwrap_or(1).max(1);
+                    let (dx, dy) = (e.f(44).unwrap_or(0.0) * s, e.f(45).unwrap_or(0.0) * s);
+                    let base = Point::new(b.base.x * s, b.base.y * s);
+                    for r in 0..rows.min(1000) {
+                        for col in 0..cols.min(1000) {
+                            // Array spacing runs along the rotated axes.
+                            let off =
+                                Affine::rotate(rot) * Point::new(col as f64 * dx, r as f64 * dy);
+                            let place = Affine::translate(at.to_vec2() + off.to_vec2())
+                                * Affine::rotate(rot)
+                                * Affine::scale_non_uniform(sx, sy)
+                                * Affine::translate(-base.to_vec2());
+                            emit(&b.entities, ctx, t * place, c, depth + 1, out);
+                        }
+                    }
+                }
+            }
+            k += 1;
+            continue;
+        }
+        if let Some(mut p) =
+            entity_path(entities, &mut k, ctx.scale).filter(|p| !p.elements().is_empty())
+        {
+            p.apply_affine(t);
+            out.push((aci(c), p));
+        }
+        k += 1;
+    }
+}
+
 pub fn import_dxf(text: &str) -> Result<Document, ImportError> {
     let pairs = pairs(text);
     if !pairs.iter().any(|(c, v)| *c == 0 && v.trim() == "SECTION") {
@@ -204,141 +440,60 @@ pub fn import_dxf(text: &str) -> Result<Document, ImportError> {
             }
         }
     }
-    // Entities of the ENTITIES section.
-    let mut entities: Vec<Entity> = Vec::new();
-    let mut in_entities = false;
-    let mut i = 0;
-    while i < pairs.len() {
-        let (code, val) = (&pairs[i].0, pairs[i].1.trim());
-        if *code == 2 && i > 0 && pairs[i - 1].1.trim() == "SECTION" {
-            in_entities = val == "ENTITIES";
-        }
-        if *code == 0 && val == "ENDSEC" {
-            in_entities = false;
-        }
-        if in_entities && *code == 0 && val != "SECTION" {
-            let mut e = Entity {
-                kind: val.to_string(),
-                codes: Vec::new(),
-            };
-            i += 1;
-            while i < pairs.len() && pairs[i].0 != 0 {
-                e.codes.push(pairs[i].clone());
-                i += 1;
+    let secs = sections(&pairs);
+    // Layer colours (TABLES › LAYER): for entities drawn BYLAYER.
+    let mut layers = HashMap::new();
+    for e in secs.get("TABLES").map(Vec::as_slice).unwrap_or_default() {
+        if e.kind == "LAYER" {
+            if let (Some(name), Some(c)) = (e.codes.iter().find(|(c, _)| *c == 2), e.i(62)) {
+                layers.insert(name.1.trim().to_string(), c);
             }
-            entities.push(e);
-            continue;
         }
-        i += 1;
     }
-
+    // Blocks: BLOCK … ENDBLK.
+    let mut blocks = HashMap::new();
+    let mut cur: Option<(String, Block)> = None;
+    for e in secs.get("BLOCKS").map(Vec::as_slice).unwrap_or_default() {
+        match e.kind.as_str() {
+            "BLOCK" => {
+                let name = e
+                    .codes
+                    .iter()
+                    .find(|(c, _)| *c == 2)
+                    .map(|(_, n)| n.trim().to_string())
+                    .unwrap_or_default();
+                let base = Point::new(e.f(10).unwrap_or(0.0), e.f(20).unwrap_or(0.0));
+                cur = Some((
+                    name,
+                    Block {
+                        base,
+                        entities: Vec::new(),
+                    },
+                ));
+            }
+            "ENDBLK" => {
+                if let Some((n, b)) = cur.take() {
+                    blocks.insert(n, b);
+                }
+            }
+            _ => {
+                if let Some((_, b)) = cur.as_mut() {
+                    b.entities.push(Entity {
+                        kind: e.kind.clone(),
+                        codes: e.codes.clone(),
+                    });
+                }
+            }
+        }
+    }
+    let ctx = Ctx {
+        scale,
+        layers: &layers,
+        blocks: &blocks,
+    };
     let mut out: Vec<([u8; 3], BezPath)> = Vec::new();
-    let mut k = 0;
-    while k < entities.len() {
-        let e = &entities[k];
-        let color = aci(e.i(62).unwrap_or(7));
-        let pt = |x: f64, y: f64| Point::new(x * scale, y * scale);
-        let path = match e.kind.as_str() {
-            "LINE" => {
-                let mut p = BezPath::new();
-                p.move_to(pt(e.f(10).unwrap_or(0.0), e.f(20).unwrap_or(0.0)));
-                p.line_to(pt(e.f(11).unwrap_or(0.0), e.f(21).unwrap_or(0.0)));
-                Some(p)
-            }
-            "LWPOLYLINE" => {
-                // Vertices are 10/20 pairs; a 42 bulge belongs to the vertex before it.
-                let mut pts = Vec::new();
-                let mut bulges = Vec::new();
-                let mut x = None;
-                for (c, v) in &e.codes {
-                    let v: f64 = v.trim().parse().unwrap_or(0.0);
-                    match c {
-                        10 => x = Some(v),
-                        20 => {
-                            if let Some(xx) = x.take() {
-                                pts.push(pt(xx, v));
-                                bulges.push(0.0);
-                            }
-                        }
-                        42 => {
-                            if let Some(b) = bulges.last_mut() {
-                                *b = v;
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                Some(polyline(&pts, &bulges, e.i(70).unwrap_or(0) & 1 == 1))
-            }
-            "POLYLINE" => {
-                let closed = e.i(70).unwrap_or(0) & 1 == 1;
-                let mut pts = Vec::new();
-                let mut bulges = Vec::new();
-                while k + 1 < entities.len() && entities[k + 1].kind == "VERTEX" {
-                    k += 1;
-                    let v = &entities[k];
-                    pts.push(pt(v.f(10).unwrap_or(0.0), v.f(20).unwrap_or(0.0)));
-                    bulges.push(v.f(42).unwrap_or(0.0));
-                }
-                Some(polyline(&pts, &bulges, closed))
-            }
-            "CIRCLE" => {
-                let c = pt(e.f(10).unwrap_or(0.0), e.f(20).unwrap_or(0.0));
-                let mut p = arc(c, e.f(40).unwrap_or(0.0) * scale, 0.0, TAU);
-                p.close_path();
-                Some(p)
-            }
-            "ARC" => {
-                let c = pt(e.f(10).unwrap_or(0.0), e.f(20).unwrap_or(0.0));
-                Some(arc(
-                    c,
-                    e.f(40).unwrap_or(0.0) * scale,
-                    e.f(50).unwrap_or(0.0).to_radians(),
-                    e.f(51).unwrap_or(360.0).to_radians(),
-                ))
-            }
-            "ELLIPSE" => {
-                let c = pt(e.f(10).unwrap_or(0.0), e.f(20).unwrap_or(0.0));
-                let major =
-                    kurbo::Vec2::new(e.f(11).unwrap_or(1.0), e.f(21).unwrap_or(0.0)) * scale;
-                let ratio = e.f(40).unwrap_or(1.0);
-                let (t0, mut t1) = (e.f(41).unwrap_or(0.0), e.f(42).unwrap_or(TAU));
-                while t1 <= t0 {
-                    t1 += TAU;
-                }
-                let minor = kurbo::Vec2::new(-major.y, major.x) * ratio;
-                let steps = 256;
-                let mut p = BezPath::new();
-                for s in 0..=steps {
-                    let t = t0 + (t1 - t0) * s as f64 / steps as f64;
-                    let q = c + major * t.cos() + minor * t.sin();
-                    if s == 0 {
-                        p.move_to(q);
-                    } else {
-                        p.line_to(q);
-                    }
-                }
-                if (t1 - t0 - TAU).abs() < 1e-6 {
-                    p.close_path();
-                }
-                Some(p)
-            }
-            "SPLINE" => {
-                let degree = e.i(71).unwrap_or(3).max(1) as usize;
-                let knots = e.all(40);
-                let xs = e.all(10);
-                let ys = e.all(20);
-                let ctrl: Vec<Point> = xs.iter().zip(&ys).map(|(x, y)| pt(*x, *y)).collect();
-                let closed = e.i(70).unwrap_or(0) & 1 == 1;
-                Some(spline(degree, &knots, &ctrl, closed))
-            }
-            _ => None,
-        };
-        if let Some(p) = path.filter(|p| !p.elements().is_empty()) {
-            out.push((color, p));
-        }
-        k += 1;
-    }
+    let entities = secs.get("ENTITIES").map(Vec::as_slice).unwrap_or_default();
+    emit(entities, &ctx, Affine::IDENTITY, 7, 0, &mut out);
     if out.is_empty() {
         return Err(ImportError::Empty);
     }
@@ -406,5 +561,31 @@ mod tests {
     #[test]
     fn binary_or_garbage_is_rejected() {
         assert!(import_dxf("hello").is_err());
+    }
+
+    #[test]
+    fn blocks_are_inserted_with_scale_rotation_and_arrays() {
+        let tables = "0\nSECTION\n2\nTABLES\n0\nLAYER\n2\nCUT\n62\n1\n0\nENDSEC\n";
+        let blocks = "0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n2\nHOLE\n10\n0\n20\n0\n\
+                      0\nCIRCLE\n8\nCUT\n10\n0\n20\n0\n40\n1\n0\nENDBLK\n0\nENDSEC\n";
+        let ents = "0\nSECTION\n2\nENTITIES\n\
+                    0\nINSERT\n2\nHOLE\n10\n10\n20\n10\n41\n2\n42\n2\n70\n3\n71\n2\n44\n10\n45\n20\n0\nENDSEC\n";
+        let text = format!(
+            "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n{tables}{blocks}{ents}0\nEOF\n"
+        );
+        let doc = import_dxf(&text).unwrap();
+        // 3 columns × 2 rows of circles, radius 2 (scaled).
+        assert_eq!(doc.shape_count(), 6);
+        let b = doc.bounds().unwrap();
+        assert!(
+            (b.x0 - 8.0).abs() < 0.01 && (b.x1 - 32.0).abs() < 0.01,
+            "{b:?}"
+        );
+        assert!(
+            (b.y0 - 8.0).abs() < 0.01 && (b.y1 - 32.0).abs() < 0.01,
+            "{b:?}"
+        );
+        // BYLAYER: the CUT layer is red.
+        assert_eq!(doc.used_layers()[0].1.color, nearest_palette([255, 0, 0]));
     }
 }

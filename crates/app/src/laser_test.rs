@@ -11,8 +11,6 @@
 
 use egui::{vec2, RichText, Ui};
 
-use beamistry_core::Firmware;
-
 use crate::app::App;
 use crate::i18n::{tf, tr};
 use crate::theme;
@@ -92,24 +90,14 @@ pub fn pct_label(p: f64) -> String {
 }
 
 /// The pointer's G-code: laser on at a low power (stays on).
-pub fn pointer_on_gcode(power: f64, firmware: Firmware, s_max: f64) -> String {
+pub fn pointer_on_gcode(power: f64, s_max: f64) -> String {
     let s = s_value(power.clamp(0.1, MAX_POINTER_POWER), s_max);
-    if firmware == Firmware::Klipper {
-        format!("OPENLASER_POWER STATE=1\nM3 S{s}")
-    } else {
-        // GRBL: G1 mode; in laser mode ($32=1) some boards still only light
-        // it while moving.
-        format!("G1 F1000\nM3 S{s}")
-    }
+    format!("OPENLASER_POWER STATE=1\nM3 S{s}")
 }
 
 /// Turns the laser off: after a test, the pointer, or any time.
-pub fn off_gcode(firmware: Firmware) -> &'static str {
-    if firmware == Firmware::Klipper {
-        "M5\nOPENLASER_POWER STATE=0"
-    } else {
-        "M5"
-    }
+pub fn off_gcode() -> &'static str {
+    "M5\nOPENLASER_POWER STATE=0"
 }
 
 pub fn open(app: &mut App) {
@@ -119,38 +107,22 @@ pub fn open(app: &mut App) {
 }
 
 /// The G-code for one test.
-pub fn gcode(
-    t: &LaserTest,
-    firmware: Firmware,
-    s_max: f64,
-    air_on: &[String],
-    air_off: &[String],
-) -> String {
+pub fn gcode(t: &LaserTest, s_max: f64, air_on: &[String], air_off: &[String]) -> String {
     let s = s_value(t.power.clamp(0.0, 100.0), s_max);
     let mut g = Vec::<String>::new();
-    let klipper = firmware == Firmware::Klipper;
-    if klipper {
-        g.push("OPENLASER_POWER STATE=1".into());
-    }
+    g.push("OPENLASER_POWER STATE=1".into());
     if t.air {
         g.extend(air_on.iter().cloned());
     }
     match t.kind {
         Kind::Dot => {
             let ms = t.dot_ms.clamp(10.0, MAX_DOT_MS);
-            if klipper {
-                g.push(format!("M3 S{s}"));
-                g.push(format!("G4 P{ms:.0}"));
-            } else {
-                // GRBL: G1 mode so laser mode keeps the beam on; G4 in seconds.
-                g.push("G1 F1000".into());
-                g.push(format!("M3 S{s}"));
-                g.push(format!("G4 P{:.3}", ms / 1000.0));
-            }
+            g.push(format!("M3 S{s}"));
+            g.push(format!("G4 P{ms:.0}"));
             g.push("M5".into());
         }
         Kind::Pointer => {
-            return pointer_on_gcode(t.power, firmware, s_max);
+            return pointer_on_gcode(t.power, s_max);
         }
         Kind::Line => {
             let d = t.line_mm.clamp(1.0, 100.0);
@@ -173,9 +145,7 @@ pub fn gcode(
     if t.air {
         g.extend(air_off.iter().cloned());
     }
-    if klipper {
-        g.push("OPENLASER_POWER STATE=0".into());
-    }
+    g.push("OPENLASER_POWER STATE=0".into());
     g.join("\n")
 }
 
@@ -413,7 +383,6 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
             .homed
             .as_deref()
             .is_some_and(|h| !h.contains('x') || !h.contains('y'))
-        && prof.firmware == Firmware::Klipper
     {
         Some(tr("Home X and Y first: Klipper only moves homed axes."))
     } else {
@@ -431,7 +400,7 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
             );
         });
     ui.add_space(8.0);
-    let code = gcode(t, prof.firmware, prof.s_max, &opts.air_on, &opts.air_off);
+    let code = gcode(t, prof.s_max, &opts.air_on, &opts.air_off);
     ui.horizontal_wrapped(|ui| {
         let can = blocker.is_none() && t.safe;
         let label = match t.kind {
@@ -487,7 +456,7 @@ mod tests {
             dot_ms: 250.0,
             ..Default::default()
         };
-        let g = gcode(&t, Firmware::Klipper, 1000.0, &[], &[]);
+        let g = gcode(&t, 1000.0, &[], &[]);
         assert_eq!(
             g,
             "OPENLASER_POWER STATE=1\nM3 S100\nG4 P250\nM5\nOPENLASER_POWER STATE=0"
@@ -500,14 +469,17 @@ mod tests {
             air: true,
             ..Default::default()
         };
-        let g = gcode(&t, Firmware::Grbl, 1000.0, &["M8".into()], &["M9".into()]);
-        assert_eq!(g, "M8\nG91\nM3 S500\nG1 X0.000 Y-10.000 F600\nM5\nG90\nM9");
+        let g = gcode(&t, 1000.0, &["M8".into()], &["M9".into()]);
+        assert_eq!(
+            g,
+            "OPENLASER_POWER STATE=1\nM8\nG91\nM3 S500\nG1 X0.000 Y-10.000 F600\nM5\nG90\nM9\nOPENLASER_POWER STATE=0"
+        );
         // A dot never lasts longer than the limit.
         let t = LaserTest {
             dot_ms: 60_000.0,
             ..Default::default()
         };
-        assert!(gcode(&t, Firmware::Grbl, 1000.0, &[], &[]).contains("G4 P3.000"));
+        assert!(gcode(&t, 1000.0, &[], &[]).contains("G4 P3000"));
     }
 }
 
@@ -523,10 +495,7 @@ mod low_power_tests {
         assert_eq!(s_value(0.2, 255.0), "0.51");
         assert_eq!(s_value(0.5, 255.0), "1.28");
         assert_eq!(s_value(100.0, 255.0), "255");
-        assert!(pointer_on_gcode(0.2, Firmware::Klipper, 255.0).ends_with("M3 S0.51"));
-        assert_ne!(
-            pointer_on_gcode(0.2, Firmware::Klipper, 255.0),
-            pointer_on_gcode(0.5, Firmware::Klipper, 255.0)
-        );
+        assert!(pointer_on_gcode(0.2, 255.0).ends_with("M3 S0.51"));
+        assert_ne!(pointer_on_gcode(0.2, 255.0), pointer_on_gcode(0.5, 255.0));
     }
 }

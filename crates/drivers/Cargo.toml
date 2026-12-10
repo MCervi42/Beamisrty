@@ -9,7 +9,6 @@ publish = false
 
 [dependencies]
 beamistry-core.workspace = true
-serialport.workspace = true
 ureq.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

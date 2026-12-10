@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Machine setup assistant.
+//! Machine setup assistant (Klipper).
 //!
-//! GRBL: connection, then machine size and power.
-//! Klipper: connection › read the printer › how the laser head is fitted ›
+//! Connection › read the printer › how the laser head is fitted ›
 //! its wiring › focus › safety › review the generated config › install with
 //! backup › verify (or roll back) › the calibrations to do next.
 
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 
-use beamistry_core::{Connection, Firmware, KlipperSetup, MachineProfile};
+use beamistry_core::{Connection, KlipperSetup, MachineProfile};
 use beamistry_drivers::discover::Found;
 use beamistry_drivers::setup::{Installed, KlipperState, PrinterConfig, Setup};
 use beamistry_klipper::{self as kl, Level, PauseHooks, PrinterFacts};
@@ -22,7 +21,6 @@ use crate::{theme, workflow};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     Connection,
-    Machine,
     Analyse,
     Head,
     Laser,
@@ -37,7 +35,6 @@ impl Step {
     fn label(self) -> &'static str {
         match self {
             Step::Connection => "Connection",
-            Step::Machine => "Machine",
             Step::Analyse => "Printer",
             Step::Head => "Laser head",
             Step::Laser => "Wiring",
@@ -100,25 +97,19 @@ pub struct Wizard {
 }
 
 impl Wizard {
-    pub fn new_machine(kind: Firmware, ctx: egui::Context) -> Self {
+    pub fn new_machine(ctx: egui::Context) -> Self {
         let mut draft = MachineProfile {
-            firmware: kind,
+            name: "My Klipper printer".into(),
+            klipper: Some(KlipperSetup::default()),
             ..Default::default()
         };
-        if kind == Firmware::Klipper {
-            draft.name = "My Klipper printer".into();
-            draft.connection = Connection::Moonraker { url: String::new() };
-            draft.klipper = Some(KlipperSetup::default());
-            draft.z.present = true;
-        } else {
-            draft.name = "My laser".into();
-        }
+        draft.z.present = true;
         Self::make(None, draft, ctx)
     }
 
     pub fn edit(index: usize, profile: MachineProfile, ctx: egui::Context) -> Self {
         let mut draft = profile;
-        if draft.firmware == Firmware::Klipper && draft.klipper.is_none() {
+        if draft.klipper.is_none() {
             draft.klipper = Some(KlipperSetup::default());
         }
         Self::make(Some(index), draft, ctx)
@@ -150,27 +141,21 @@ impl Wizard {
     }
 
     fn steps(&self) -> &'static [Step] {
-        match self.draft.firmware {
-            Firmware::Grbl => &[Step::Connection, Step::Machine, Step::Done],
-            Firmware::Klipper => &[
-                Step::Connection,
-                Step::Analyse,
-                Step::Head,
-                Step::Laser,
-                Step::Focus,
-                Step::Safety,
-                Step::Review,
-                Step::Install,
-                Step::Done,
-            ],
-        }
+        &[
+            Step::Connection,
+            Step::Analyse,
+            Step::Head,
+            Step::Laser,
+            Step::Focus,
+            Step::Safety,
+            Step::Review,
+            Step::Install,
+            Step::Done,
+        ]
     }
 
     fn url(&self) -> String {
-        match &self.draft.connection {
-            Connection::Moonraker { url } => url.clone(),
-            Connection::Serial { .. } => String::new(),
-        }
+        self.draft.connection.url().to_string()
     }
 
     fn spawn(&mut self, label: &str, job: impl FnOnce() -> TaskResult + Send + 'static) {
@@ -367,7 +352,6 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
         match step {
             Step::Connection => connection_step(app, ui),
-            Step::Machine => machine_step(app, ui),
             Step::Analyse => analyse_step(app, ui),
             Step::Head => head_step(app, ui),
             Step::Laser => laser_step(app, ui),
@@ -444,48 +428,12 @@ pub const REPAIR_HELP: &str = "Fixes config files written by older Beamistry ver
 const SEARCH_LABEL: &str = "Looking for printers on the network…";
 
 fn connection_step(app: &mut App, ui: &mut Ui) {
-    let ports = app.serial_ports.clone();
-    let mut refresh = false;
     let Some(w) = app.wizard.as_mut() else { return };
-    let mut next = false;
     let mut search = false;
     let mut picked: Option<Found> = None;
     egui::Grid::new("wiz-conn").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
         field(ui, tr("Name"), |ui| ui.text_edit_singleline(&mut w.draft.name));
         match &mut w.draft.connection {
-            Connection::Serial { port, baud } => {
-                let lbl = ui.label(tr("USB port"));
-                ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt("wiz-port")
-                        .width(220.0)
-                        .selected_text(if port.is_empty() { "Choose…" } else { port.as_str() })
-                        .show_ui(ui, |ui| {
-                            if ports.is_empty() {
-                                ui.label(RichText::new(tr("No serial ports found. Is the laser plugged in?")).color(theme::muted()));
-                            }
-                            for p in &ports {
-                                ui.selectable_value(port, p.clone(), p);
-                            }
-                        })
-                        .response
-                        .labelled_by(lbl.id);
-                    if ui.small_button(tr("Refresh")).clicked() {
-                        refresh = true;
-                    }
-                });
-                ui.end_row();
-                let lbl = ui.label(tr("Baud rate"));
-                egui::ComboBox::from_id_salt("wiz-baud")
-                    .selected_text(baud.to_string())
-                    .show_ui(ui, |ui| {
-                        for b in [115_200, 250_000, 230_400, 57_600] {
-                            ui.selectable_value(baud, b, b.to_string());
-                        }
-                    })
-                    .response
-                    .labelled_by(lbl.id);
-                ui.end_row();
-            }
             Connection::Moonraker { url } => {
                 field(ui, tr("Printer address"), |ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -569,16 +517,8 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
         }
     }
     ui.add_space(6.0);
-    match w.draft.firmware {
-        Firmware::Grbl => {
-            if ui.add(theme::primary_button(tr("Next"))).clicked() {
-                next = true;
-            }
-            if next {
-                w.step = Step::Machine;
-            }
-        }
-        Firmware::Klipper => {
+    {
+        {
             ui.label(
                 RichText::new(
                     tr("Beamistry reads the printer's configuration to find free pins, tools, and how \
@@ -695,99 +635,6 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
         save(app);
         app.wizard = None;
     }
-    if refresh {
-        app.serial_ports = beamistry_drivers::list_serial_ports();
-    }
-}
-
-fn machine_step(app: &mut App, ui: &mut Ui) {
-    let Some(w) = app.wizard.as_mut() else { return };
-    egui::Grid::new("wiz-machine")
-        .num_columns(2)
-        .spacing(vec2(12.0, 8.0))
-        .show(ui, |ui| {
-            field(ui, tr("Work area width"), |ui| {
-                ui.add(
-                    DragValue::new(&mut w.draft.bed_width_mm)
-                        .range(10.0..=3000.0)
-                        .suffix(" mm"),
-                )
-            });
-            field(ui, tr("Work area height"), |ui| {
-                ui.add(
-                    DragValue::new(&mut w.draft.bed_height_mm)
-                        .range(10.0..=3000.0)
-                        .suffix(" mm"),
-                )
-            });
-            field(ui, tr("Max power S value"), |ui| {
-                ui.add(DragValue::new(&mut w.draft.s_max).range(1.0..=100_000.0))
-                    .on_hover_text(tr(
-                        "GRBL's $30 setting, usually 1000. Send $$ in the console to check.",
-                    ))
-            });
-            field(ui, tr("Travel speed"), |ui| {
-                ui.add(
-                    DragValue::new(&mut w.draft.travel_speed_mm_min)
-                        .range(10.0..=60_000.0)
-                        .speed(10.0)
-                        .suffix(" mm/min"),
-                )
-            });
-        });
-    ui.checkbox(
-        &mut w.draft.z.present,
-        tr("Has a motorised Z axis (Beamistry moves it to focus)"),
-    );
-    if w.draft.z.present {
-        ui.horizontal_wrapped(|ui| {
-            let l = ui.label(tr("Focus height"));
-            ui.add(
-                DragValue::new(&mut w.draft.z.focus_height_mm)
-                    .range(0.0..=300.0)
-                    .speed(0.1)
-                    .suffix(" mm"),
-            )
-            .labelled_by(l.id);
-        });
-    }
-    let air = beamistry_core::DeviceControl::GrblCoolant { mist: false };
-    let mut has_air = w.draft.devices.iter().any(|d| d.control == air);
-    if ui
-        .checkbox(
-            &mut has_air,
-            tr("Air assist pump on the coolant output (M8)"),
-        )
-        .changed()
-    {
-        if has_air {
-            w.draft.devices.push(beamistry_core::Device {
-                name: "Air assist".into(),
-                kind: beamistry_core::DeviceKind::AirAssist,
-                control: air,
-                during_job: true,
-                job_level: 1.0,
-            });
-        } else {
-            w.draft.devices.retain(|d| d.control != air);
-        }
-    }
-    ui.label(
-        RichText::new(tr(
-            "Make sure laser mode is on: send $32=1 once from the console.",
-        ))
-        .color(theme::muted())
-        .size(12.0),
-    );
-    ui.add_space(6.0);
-    ui.horizontal_wrapped(|ui| {
-        if ui.button(tr("Back")).clicked() {
-            w.step = Step::Connection;
-        }
-        if ui.add(theme::primary_button(tr("Save machine"))).clicked() {
-            w.step = Step::Done;
-        }
-    });
 }
 
 fn analyse_step(app: &mut App, ui: &mut Ui) {

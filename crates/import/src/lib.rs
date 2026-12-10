@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Importers. SVG today; DXF and bitmaps in Phase 1.
+//! Importers: SVG, DXF, HPGL, G-code, STL and bitmaps.
 
 use beamistry_core::{Document, PALETTE};
 use kurbo::{BezPath, Point};
@@ -9,7 +9,12 @@ use usvg::tiny_skia_path::PathSegment;
 const MM_PER_PX: f64 = 25.4 / 96.0;
 
 mod dxf;
+mod gcode;
+mod hpgl;
+pub mod stl;
 pub use dxf::import_dxf;
+pub use gcode::import_gcode;
+pub use hpgl::import_hpgl;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ImportError {

@@ -4,7 +4,7 @@
 //! the head really moves (acceleration and corners, like Klipper's
 //! planner), and what air assist, fans and other devices are doing.
 //!
-//! It reads the G-code Beamistry writes for GRBL and Klipper, and ordinary
+//! It reads the G-code Beamistry writes for Klipper, and ordinary
 //! G-code: G0/G1 with X Y Z F S, G90/G91, M3/M4/M5, M7/M8/M9, M106/M107,
 //! SET_FAN_SPEED, SET_PIN, SET_LED, and the job's start and end macros.
 
@@ -302,12 +302,7 @@ fn device_level(d: &Device, code: &str, words: &[&str]) -> Option<f64> {
                 .filter_map(|k| param(words, k).and_then(|v| v.parse::<f64>().ok()))
                 .fold(0.0, f64::max)
         }),
-        DeviceControl::GrblCoolant { mist } => match cmd.as_str() {
-            "M7" if *mist => Some(1.0),
-            "M8" if !*mist => Some(1.0),
-            "M9" => Some(0.0),
-            _ => None,
-        },
+        DeviceControl::Unsupported => None,
         DeviceControl::Gcode { .. } => {
             if code.eq_ignore_ascii_case(clean(&d.command(0.0))) {
                 Some(0.0)
@@ -343,7 +338,7 @@ pub fn simulate(gcode: &str, cfg: &SimConfig, op_lines: Option<&[u32]>) -> Sim {
     let mut absolute = true;
     let mut feed = cfg.travel_feed;
     let mut s = 0.0f64;
-    // M3/M4 on, M5 off. In GRBL laser mode the beam only fires on G1-G3.
+    // M3/M4 on, M5 off.
     let mut spindle = false;
     let mut air = false;
     let mut first_move = true;
@@ -461,11 +456,7 @@ pub fn simulate(gcode: &str, cfg: &SimConfig, op_lines: Option<&[u32]>) -> Sim {
                 } else {
                     MoveKind::Dark
                 };
-                let speed = if rapid && cfg.dialect == Dialect::Grbl {
-                    cfg.travel_feed
-                } else {
-                    feed
-                };
+                let speed = feed;
                 if state_changed || sim.states.last() != Some(&levels) {
                     sim.states.push(levels.clone());
                 }
@@ -706,9 +697,10 @@ mod tests {
     }
 
     #[test]
-    fn grbl_moves_power_and_air() {
+    fn plain_gcode_moves_power_and_air() {
+        // Ordinary G-code (S on G1, M8/M9 air) reads too.
         let g = "G90\nM4 S0\nG0 X10 Y0\nM8 ; air assist on\nG1 X20 Y0 S500 F600\nG1 X20 Y10 S0\nG0 X0 Y0\nM9\n";
-        let sim = simulate(g, &cfg(Dialect::Grbl), None);
+        let sim = simulate(g, &cfg(Dialect::Klipper), None);
         let kinds: Vec<_> = sim.moves.iter().map(|m| m.kind).collect();
         assert_eq!(
             kinds,
@@ -812,7 +804,8 @@ mod tests {
             ],
             ..Default::default()
         };
-        for dialect in [Dialect::Grbl, Dialect::Klipper] {
+        {
+            let dialect = Dialect::Klipper;
             let opts = GcodeOptions {
                 dialect,
                 ..Default::default()

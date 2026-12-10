@@ -239,3 +239,146 @@ pub fn build(files: &PcbFiles, s: &PcbSettings) -> Result<PcbResult, PcbError> {
 
 #[cfg(test)]
 mod tests;
+
+/// What a file from a PCB tool holds, from its Gerber X2 attributes or,
+/// failing that, its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileRole {
+    TopCopper,
+    BottomCopper,
+    Outline,
+    Drill,
+    TopSilk,
+    BottomSilk,
+    /// Masks, paste, fabrication notes: not used here.
+    Other,
+}
+
+/// Sorts a file: X2 `FileFunction` first (KiCad, Altium, EasyEDA write it),
+/// then the usual names and extensions (KiCad `-F_Cu`, Protel `.GTL`…).
+pub fn classify(name: &str, text: &str) -> FileRole {
+    let head: String = text.chars().take(20_000).collect();
+    if let Some(i) = head.find("FileFunction,") {
+        let f = head[i + 13..]
+            .split(['*', '\n', '%'])
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let bottom = f.contains(",bot");
+        if f.starts_with("copper") {
+            return if bottom {
+                FileRole::BottomCopper
+            } else {
+                FileRole::TopCopper
+            };
+        }
+        if f.starts_with("profile") {
+            return FileRole::Outline;
+        }
+        if f.starts_with("legend") {
+            return if bottom {
+                FileRole::BottomSilk
+            } else {
+                FileRole::TopSilk
+            };
+        }
+        if f.starts_with("plated") || f.starts_with("nonplated") || f.contains("drill") {
+            return FileRole::Drill;
+        }
+        return FileRole::Other;
+    }
+    let n = name.to_ascii_lowercase();
+    let ext = n.rsplit('.').next().unwrap_or("");
+    let has = |k: &[&str]| k.iter().any(|s| n.contains(s));
+    if has(&["mask", "paste", "fab", "courtyard", "adhes", "_user", "eco"]) {
+        return FileRole::Other;
+    }
+    if ext == "drl" || ext == "xln" || head.starts_with("M48") || head.contains("\nM48") {
+        return FileRole::Drill;
+    }
+    if has(&[
+        "edge_cuts",
+        "edge.cuts",
+        "outline",
+        "profile",
+        "boardoutline",
+    ]) || matches!(ext, "gko" | "gm1" | "gml" | "gm")
+    {
+        return FileRole::Outline;
+    }
+    if has(&[
+        "f_silk",
+        "f.silk",
+        "topsilk",
+        "top_silk",
+        "silkscreen_top",
+        "silk_top",
+    ]) || ext == "gto"
+    {
+        return FileRole::TopSilk;
+    }
+    if has(&[
+        "b_silk",
+        "b.silk",
+        "bottomsilk",
+        "bottom_silk",
+        "silkscreen_bot",
+        "silk_bot",
+    ]) || ext == "gbo"
+    {
+        return FileRole::BottomSilk;
+    }
+    if has(&[
+        "f_cu",
+        "f.cu",
+        "toplayer",
+        "top_layer",
+        "copper_top",
+        "top_copper",
+    ]) || matches!(ext, "gtl" | "cmp")
+    {
+        return FileRole::TopCopper;
+    }
+    if has(&[
+        "b_cu",
+        "b.cu",
+        "bottomlayer",
+        "bottom_layer",
+        "copper_bot",
+        "bottom_copper",
+    ]) || matches!(ext, "gbl" | "sol")
+    {
+        return FileRole::BottomCopper;
+    }
+    FileRole::Other
+}
+
+#[cfg(test)]
+mod classify_tests {
+    use super::*;
+
+    #[test]
+    fn files_are_sorted_by_attribute_or_name() {
+        let x2 = "%TF.FileFunction,Copper,L2,Bot*%\n%FSLAX46Y46*%";
+        assert_eq!(classify("whatever.gbr", x2), FileRole::BottomCopper);
+        assert_eq!(
+            classify("a.gbr", "%TF.FileFunction,Profile,NP*%"),
+            FileRole::Outline
+        );
+        assert_eq!(
+            classify("a.gbr", "%TF.FileFunction,Legend,Top*%"),
+            FileRole::TopSilk
+        );
+        assert_eq!(
+            classify("a.gbr", "%TF.FileFunction,Soldermask,Top*%"),
+            FileRole::Other
+        );
+        assert_eq!(classify("board-F_Cu.gbr", "G04*"), FileRole::TopCopper);
+        assert_eq!(classify("board-Edge_Cuts.gm1", "G04*"), FileRole::Outline);
+        assert_eq!(classify("BOARD.GTL", ""), FileRole::TopCopper);
+        assert_eq!(classify("BOARD.GBO", ""), FileRole::BottomSilk);
+        assert_eq!(classify("board.drl", ""), FileRole::Drill);
+        assert_eq!(classify("board-PTH.txt", "M48\nMETRIC"), FileRole::Drill);
+        assert_eq!(classify("board-F_Mask.gbr", ""), FileRole::Other);
+    }
+}

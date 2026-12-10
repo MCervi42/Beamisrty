@@ -4,7 +4,7 @@
 
 use std::sync::mpsc::{channel, Receiver};
 
-use beamistry_core::{Connection, Firmware};
+use beamistry_core::Connection;
 use egui::RichText;
 
 use crate::app::App;
@@ -72,14 +72,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
             ui.set_width(crate::theme::fit_width(ui.ctx(), 520.0));
             egui::Grid::new("export-sum").num_columns(2).spacing(egui::vec2(14.0, 6.0)).show(ui, |ui| {
                 ui.label(RichText::new(tr("Machine")).color(theme::muted()));
-                ui.label(format!(
-                    "{} · {}",
-                    prof.name,
-                    match prof.firmware {
-                        Firmware::Klipper => "Klipper",
-                        Firmware::Grbl => "GRBL",
-                    }
-                ));
+                ui.label(format!("{} · Klipper", prof.name));
                 ui.end_row();
                 ui.label(RichText::new(tr("Estimated time")).color(theme::muted()));
                 ui.label(crate::history::duration(d.est_s));
@@ -94,11 +87,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                 });
                 ui.end_row();
             });
-            if prof.firmware == Firmware::Klipper {
-                ui.label(RichText::new(tr("Made for Klipper with openlaser.cfg installed: it starts with OPENLASER_START and ends with OPENLASER_END, which handle the laser tool, focus and air.")).small().color(theme::muted()));
-            } else {
-                ui.label(RichText::new(tr("Made for GRBL in laser mode ($32=1): M4 dynamic power, S0–S$30.")).small().color(theme::muted()));
-            }
+            ui.label(RichText::new(tr("Made for Klipper with openlaser.cfg installed: it starts with OPENLASER_START and ends with OPENLASER_END, which handle the laser tool, focus and air.")).small().color(theme::muted()));
             ui.add_space(6.0);
             egui::CollapsingHeader::new(tr("Show the G-code")).id_salt("export-peek").show(ui, |ui| {
                 egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {

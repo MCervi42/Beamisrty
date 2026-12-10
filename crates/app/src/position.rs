@@ -3,7 +3,7 @@
 //! framing, and marking the material on the bed.
 
 use beamistry_core::placement::{Anchor, NamedPoint, PlaceMode};
-use beamistry_core::Firmware;
+
 use egui::{pos2, vec2, Color32, DragValue, Rect, RichText, Sense, Stroke, StrokeKind, Ui};
 use kurbo::Point;
 
@@ -80,7 +80,6 @@ fn fmt_point(p: Point) -> String {
 pub fn placement_card(app: &mut App, ui: &mut Ui) {
     let connected = app.is_connected();
     let laser = app.laser_xy();
-    let grbl = app.settings.profile().firmware == Firmware::Grbl;
     let saved = app.settings.profile().saved_points.clone();
     theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -243,30 +242,6 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
                     .color(theme::muted())
                     .size(11.5),
             );
-            if grbl {
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .button(tr("Moved by hand: start here"))
-                        .on_hover_text(
-                            tr("For machines without homing: push the head to where the job should start, \
-                             then press this. The laser's spot becomes X0 Y0 (G92) and the job's \
-                             anchor goes there."),
-                        )
-                        .clicked()
-                    {
-                        app.run_now("G92 X0 Y0".into());
-                        app.settings.placement.mode = PlaceMode::AtPoint;
-                        app.settings.placement.point = Some([0.0, 0.0]);
-                    }
-                    if ui
-                        .small_button(tr("Clear (G92.1)"))
-                        .on_hover_text(tr("Back to the machine's own coordinates."))
-                        .clicked()
-                    {
-                        app.run_now("G92.1".into());
-                    }
-                });
-            }
         });
     });
 }

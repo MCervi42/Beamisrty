@@ -48,10 +48,12 @@ pub enum DeviceControl {
     KlipperPin { name: String, pwm: bool },
     /// Klipper `[led]`, `[neopixel]`, `[dotstar]`…: `SET_LED`.
     KlipperLed { name: String },
-    /// GRBL coolant outputs: `M7` (mist) or `M8` (flood), off with `M9`.
-    GrblCoolant { mist: bool },
     /// Any G-code. `{level}` is 0–1, `{percent}` 0–100, `{s255}` 0–255.
     Gcode { on: String, off: String },
+    /// A kind this version can't drive (older profiles' GRBL coolant):
+    /// does nothing, and is dropped when the profile loads.
+    #[serde(other)]
+    Unsupported,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -73,7 +75,7 @@ impl Device {
             | DeviceControl::KlipperPartFan
             | DeviceControl::KlipperLed { .. } => true,
             DeviceControl::KlipperPin { pwm, .. } => *pwm,
-            DeviceControl::GrblCoolant { .. } => false,
+            DeviceControl::Unsupported => false,
             DeviceControl::Gcode { on, .. } => {
                 on.contains("{level}") || on.contains("{percent}") || on.contains("{s255}")
             }
@@ -103,13 +105,7 @@ impl Device {
             DeviceControl::KlipperLed { name } => {
                 format!("SET_LED LED={name} RED={v} GREEN={v} BLUE={v}")
             }
-            DeviceControl::GrblCoolant { mist } => {
-                if level > 0.0 {
-                    if *mist { "M7" } else { "M8" }.into()
-                } else {
-                    "M9".into()
-                }
-            }
+            DeviceControl::Unsupported => String::new(),
             DeviceControl::Gcode { on, off } => {
                 if level > 0.0 {
                     on.replace("{level}", &v)
@@ -290,10 +286,13 @@ mod tests {
     }
 
     #[test]
-    fn grbl_and_custom_commands() {
-        let air = dev(DeviceControl::GrblCoolant { mist: false });
-        assert_eq!(air.command(1.0), "M8");
-        assert_eq!(air.command(0.0), "M9");
+    fn old_and_custom_commands() {
+        // A GRBL coolant output from an older profile loads as unsupported.
+        let old: DeviceControl =
+            serde_json::from_str(r#"{"type":"grbl_coolant","mist":false}"#).unwrap();
+        assert_eq!(old, DeviceControl::Unsupported);
+        let air = dev(old);
+        assert_eq!(air.command(1.0), "");
         assert!(!air.dimmable());
         let c = dev(DeviceControl::Gcode {
             on: "M106 P1 S{s255}".into(),

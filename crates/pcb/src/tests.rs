@@ -218,3 +218,52 @@ fn missing_copper_is_an_error() {
     };
     assert!(build(&f, &PcbSettings::default()).is_err());
 }
+
+#[test]
+fn step_repeat_blocks_quadrants_and_aperture_transforms() {
+    // A 1 mm square flashed in a 3 × 2 step and repeat, 5 mm apart.
+    let sr = "%FSLAX46Y46*%\n%MOMM*%\n%ADD10R,1X1*%\n%SRX3Y2I5J5*%\nD10*\nX0Y0D03*\n%SR*%\nM02*\n";
+    let l = gerber::parse(sr).unwrap();
+    assert_eq!(l.prims.len(), 6);
+    let b = l.bounds().unwrap();
+    assert!(
+        (b.x1 - 10.5).abs() < 1e-9 && (b.y1 - 5.5).abs() < 1e-9,
+        "{b:?}"
+    );
+
+    // A block aperture (two circles) flashed twice.
+    let ab =
+        "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1*%\n%ABD20*%\nD10*\nX0Y0D03*\nX2000000Y0D03*\n%AB*%\n\
+              D20*\nX10000000Y0D03*\nX20000000Y0D03*\nM02*\n";
+    let l = gerber::parse(ab).unwrap();
+    assert_eq!(l.prims.len(), 4, "the block itself doesn't draw");
+    let b = l.bounds().unwrap();
+    assert!(
+        (b.x0 - 9.5).abs() < 1e-9 && (b.x1 - 22.5).abs() < 1e-9,
+        "{b:?}"
+    );
+
+    // G74: a quarter circle with unsigned I/J.
+    let q = "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.1*%\nD10*\nG74*\nX10000000Y0D02*\nG03X0Y10000000I10000000J0D01*\nM02*\n";
+    let l = gerber::parse(q).unwrap();
+    let b = l.bounds().unwrap();
+    assert!(
+        b.x0 > -0.1 && b.y0 > -0.1 && (b.x1 - 10.05).abs() < 0.01,
+        "centre at 0,0: {b:?}"
+    );
+
+    // LR rotates a 2 × 1 rectangle to stand up.
+    let lr = "%FSLAX46Y46*%\n%MOMM*%\n%ADD10R,2X1*%\n%LR90*%\nD10*\nX0Y0D03*\nM02*\n";
+    let b = gerber::parse(lr).unwrap().bounds().unwrap();
+    assert!(
+        (b.width() - 1.0).abs() < 1e-9 && (b.height() - 2.0).abs() < 1e-9,
+        "{b:?}"
+    );
+
+    // A thermal macro: four quarters.
+    let th =
+        "%FSLAX46Y46*%\n%MOMM*%\n%AMTH*\n7,0,0,2,1,0.2,0*%\n%ADD11TH*%\nD11*\nX0Y0D03*\nM02*\n";
+    let l = gerber::parse(th).unwrap();
+    assert_eq!(l.prims.len(), 4);
+    assert!((l.bounds().unwrap().width() - 2.0).abs() < 0.05);
+}

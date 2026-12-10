@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Full-page steps: choosing the machine and the material.
 
-use beamistry_core::{Connection, Firmware};
 use egui::{vec2, Align, CornerRadius, Layout, Margin, RichText, Sense, Stroke, Ui};
 
 use crate::app::{App, Phase};
@@ -102,9 +101,9 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
         let mut use_idx = None;
         let mut edit_idx = None;
         let mut delete_idx = None;
-        let mut add_kind = None;
+        let mut add_new = false;
         let n = app.settings.profiles.len();
-        let rows = (n + 2).div_ceil(cols); // profiles, then the two "add" cards
+        let rows = (n + 1).div_ceil(cols); // profiles, then the "add" card
         let mut i = 0;
         for _ in 0..rows {
             ui.horizontal(|ui| {
@@ -143,16 +142,7 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                                 ))
                                 .color(theme::muted()),
                             );
-                            let conn = match &p.connection {
-                                Connection::Serial { port, .. } => {
-                                    if port.is_empty() {
-                                        tr("USB port not set").into()
-                                    } else {
-                                        port.clone()
-                                    }
-                                }
-                                Connection::Moonraker { url } => url.clone(),
-                            };
+                            let conn = p.connection.url().to_string();
                             theme::label_fit(ui, RichText::new(conn).color(theme::muted()).size(12.0), 0.0);
                             if let Some((mode, laser)) = head {
                                 {
@@ -164,7 +154,7 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                                     );
                                 }
                             }
-                            if p.firmware == Firmware::Klipper && p.klipper.is_none() {
+                            if p.klipper.is_none() {
                                 ui.label(
                                     RichText::new(tr("Laser not set up yet"))
                                         .color(theme::warn())
@@ -195,22 +185,12 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                         && add_card(
                             ui,
                             card_w,
-                            tr("Add a Klipper machine (recommended)"),
+                            tr("Add a Klipper machine"),
                             tr("Printer, toolchanger or laser running Klipper, through Moonraker. Full setup assistant, safety in the firmware, camera, macros."),
                         )
                         .clicked()
                     {
-                        add_kind = Some(Firmware::Klipper);
-                    } else if i == n + 1
-                        && add_card(
-                            ui,
-                            card_w,
-                            tr("Add a GRBL laser"),
-                            tr("Diode laser engravers on GRBL, over USB"),
-                        )
-                        .clicked()
-                    {
-                        add_kind = Some(Firmware::Grbl);
+                        add_new = true;
                     }
                     i += 1;
                 }
@@ -235,8 +215,8 @@ pub fn machine_page(app: &mut App, ui: &mut Ui) {
                 ui.ctx().clone(),
             ));
         }
-        if let Some(kind) = add_kind {
-            app.wizard = Some(Wizard::new_machine(kind, ui.ctx().clone()));
+        if add_new {
+            app.wizard = Some(Wizard::new_machine(ui.ctx().clone()));
         }
 
         if app.settings.has_machine() {
@@ -266,7 +246,7 @@ fn intro(app: &mut App, ui: &mut Ui) {
     }
     use crate::illustrate as il;
     let steps: [(il::Draw, &str, &str); 4] = [
-        (&il::step_machine, tr("1  Machine"), tr("Add your Klipper printer or GRBL laser once. Beamistry sets the laser up in Klipper for you.")),
+        (&il::step_machine, tr("1  Machine"), tr("Add your Klipper printer once. Beamistry sets the laser up in Klipper for you.")),
         (&il::step_material, tr("2  Material"), tr("Pick what you're cutting: power, speed and passes for each kind of line come with it.")),
         (&il::step_design, tr("3  Design"), tr("Import SVG, DXF or images, draw, write text, or make boxes and gears from the Make menu.")),
         (&il::step_run, tr("4  Prepare and run"), tr("Place the job on the bed, frame it, go through the checklist, and start.")),

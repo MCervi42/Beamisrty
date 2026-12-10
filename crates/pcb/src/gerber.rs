@@ -3,8 +3,10 @@
 //!
 //! Supports what PCB tools such as KiCad, EasyEDA and Altium export for
 //! copper: standard apertures (C, R, O, P), aperture macros with expressions
-//! (primitives 1, 4, 5, 20, 21), linear and circular interpolation, regions,
-//! and dark/clear polarity. Everything becomes three simple primitives in
+//! (primitives 1, 4, 5, 7, 20, 21), block apertures (AB), step and repeat
+//! (SR), linear and circular interpolation (multi and single quadrant),
+//! regions, dark/clear polarity and aperture mirroring, rotation and
+//! scaling (LM, LR, LS). Everything becomes three simple primitives in
 //! millimetres: circles, capsules and polygons.
 
 use kurbo::Point;
@@ -33,6 +35,20 @@ pub enum Prim {
 }
 
 impl Prim {
+    /// Through any affine map that keeps circles round (mirror, rotate,
+    /// uniform scale, move): `k` scales the radii.
+    fn map(&self, m: impl Fn(Point) -> Point, k: f64) -> Prim {
+        match self {
+            Prim::Circle { c, r } => Prim::Circle { c: m(*c), r: r * k },
+            Prim::Capsule { a, b, r } => Prim::Capsule {
+                a: m(*a),
+                b: m(*b),
+                r: r * k,
+            },
+            Prim::Polygon(p) => Prim::Polygon(p.iter().map(|q| m(*q)).collect()),
+        }
+    }
+
     fn translate(&self, d: kurbo::Vec2) -> Prim {
         match self {
             Prim::Circle { c, r } => Prim::Circle { c: *c + d, r: *r },
@@ -133,6 +149,16 @@ struct State {
     polarity: Polarity,
     region: Option<Vec<Vec<Point>>>,
     out: Layer,
+    /// G74: arcs within one quadrant, I and J without signs.
+    single_quadrant: bool,
+    /// Open step and repeat: where it starts, copies in X and Y, spacing.
+    step_repeat: Option<(usize, u32, u32, f64, f64)>,
+    /// Open block apertures: D code and where their drawing starts.
+    blocks: Vec<(u32, usize)>,
+    /// Aperture mirroring (X, Y), rotation (degrees) and scale (LM, LR, LS).
+    ap_mirror: (bool, bool),
+    ap_rot: f64,
+    ap_scale: f64,
 }
 
 /// Reads a Gerber file.
@@ -150,6 +176,12 @@ pub fn parse(text: &str) -> Result<Layer, GerberError> {
         polarity: Polarity::Dark,
         region: None,
         out: Layer::default(),
+        single_quadrant: false,
+        step_repeat: None,
+        blocks: Vec::new(),
+        ap_mirror: (false, false),
+        ap_rot: 0.0,
+        ap_scale: 1.0,
     };
     let _ = st.int_digits_x;
     let mut rest = text;
@@ -184,6 +216,7 @@ pub fn parse(text: &str) -> Result<Layer, GerberError> {
     if !saw_any {
         return Err(GerberError::Format("no Gerber commands found".into()));
     }
+    close_step_repeat(&mut st);
     if st.out.prims.is_empty() {
         return Err(GerberError::Empty);
     }
@@ -229,6 +262,53 @@ fn extended(st: &mut State, block: &str) -> Result<(), GerberError> {
         st.macros.insert(name, body);
     } else if let Some(ad) = block.strip_prefix("AD") {
         aperture_def(st, ad.trim_end_matches('*'))?;
+    } else if let Some(sr) = block.strip_prefix("SR") {
+        close_step_repeat(st);
+        let sr = sr.trim_end_matches('*');
+        let val = |k: char| -> Option<f64> {
+            let i = sr.find(k)?;
+            let rest = &sr[i + 1..];
+            let end = rest
+                .find(|c: char| c.is_ascii_alphabetic())
+                .unwrap_or(rest.len());
+            rest[..end].parse().ok()
+        };
+        let (nx, ny) = (
+            val('X').unwrap_or(1.0) as u32,
+            val('Y').unwrap_or(1.0) as u32,
+        );
+        if nx > 1 || ny > 1 {
+            st.step_repeat = Some((
+                st.out.prims.len(),
+                nx.min(500),
+                ny.min(500),
+                val('I').unwrap_or(0.0) * st.scale,
+                val('J').unwrap_or(0.0) * st.scale,
+            ));
+        }
+    } else if let Some(ab) = block.strip_prefix("AB") {
+        let ab = ab.trim_end_matches('*').trim();
+        match ab.strip_prefix('D').and_then(|n| n.parse().ok()) {
+            Some(n) => st.blocks.push((n, st.out.prims.len())),
+            None => {
+                if let Some((n, start)) = st.blocks.pop() {
+                    let prims: Vec<(Prim, Polarity)> = st.out.prims.drain(start..).collect();
+                    st.apertures.insert(n, Aperture::Macro(prims));
+                }
+            }
+        }
+    } else if let Some(lm) = block.strip_prefix("LM") {
+        let lm = lm.trim_end_matches('*');
+        st.ap_mirror = match lm {
+            "X" => (true, false),
+            "Y" => (false, true),
+            "XY" => (true, true),
+            _ => (false, false),
+        };
+    } else if let Some(lr) = block.strip_prefix("LR") {
+        st.ap_rot = lr.trim_end_matches('*').parse().unwrap_or(0.0);
+    } else if let Some(ls) = block.strip_prefix("LS") {
+        st.ap_scale = ls.trim_end_matches('*').parse().unwrap_or(1.0);
     }
     // Attributes (TF, TA, TO, TD), image settings and others don't change geometry.
     Ok(())
@@ -315,6 +395,8 @@ fn command(st: &mut State, word: &str) -> Result<(), GerberError> {
                 3 => st.interp = Interp::Ccw,
                 36 => st.region = Some(Vec::new()),
                 37 => finish_region(st),
+                74 => st.single_quadrant = true,
+                75 => st.single_quadrant = false,
                 _ => {}
             },
             'X' => target.x = coord(v, st.dec_x, st.scale).unwrap_or(target.x),
@@ -374,8 +456,17 @@ fn draw(st: &mut State, to: Point, off: (f64, f64)) -> Result<(), GerberError> {
     let pts = match st.interp {
         Interp::Linear => vec![to],
         Interp::Cw | Interp::Ccw => {
-            let center = Point::new(from.x + off.0, from.y + off.1);
-            arc_points(from, to, center, st.interp == Interp::Cw)
+            let cw = st.interp == Interp::Cw;
+            let center = if st.single_quadrant {
+                single_quadrant_center(from, to, off, cw)
+            } else {
+                Point::new(from.x + off.0, from.y + off.1)
+            };
+            if st.single_quadrant && from.distance(to) < 1e-9 {
+                vec![to]
+            } else {
+                arc_points(from, to, center, cw)
+            }
         }
     };
     st.pos = to;
@@ -426,7 +517,81 @@ fn stroke(st: &mut State, ap: &Aperture, a: Point, b: Point) {
     }
 }
 
+/// G74: I and J have no signs. The centre is the one of the four choices
+/// that is the same distance from both ends with a sweep of 90° or less.
+fn single_quadrant_center(from: Point, to: Point, off: (f64, f64), cw: bool) -> Point {
+    let (i, j) = (off.0.abs(), off.1.abs());
+    let mut best = (f64::INFINITY, Point::new(from.x + i, from.y + j));
+    for (sx, sy) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+        let c = Point::new(from.x + sx * i, from.y + sy * j);
+        let a0 = (from.y - c.y).atan2(from.x - c.x);
+        let a1 = (to.y - c.y).atan2(to.x - c.x);
+        let mut sweep = a1 - a0;
+        if cw {
+            while sweep > 0.0 {
+                sweep -= TAU;
+            }
+        } else {
+            while sweep < 0.0 {
+                sweep += TAU;
+            }
+        }
+        if sweep.abs() > TAU / 4.0 + 1e-6 {
+            continue;
+        }
+        let err = (from.distance(c) - to.distance(c)).abs();
+        if err < best.0 {
+            best = (err, c);
+        }
+    }
+    best.1
+}
+
+/// Ends a step and repeat: copies what was drawn since it started.
+fn close_step_repeat(st: &mut State) {
+    let Some((start, nx, ny, dx, dy)) = st.step_repeat.take() else {
+        return;
+    };
+    let base: Vec<(Prim, Polarity)> = st.out.prims[start..].to_vec();
+    for y in 0..ny {
+        for x in 0..nx {
+            if x == 0 && y == 0 {
+                continue;
+            }
+            let d = kurbo::Vec2::new(x as f64 * dx, y as f64 * dy);
+            st.out
+                .prims
+                .extend(base.iter().map(|(p, pol)| (p.translate(d), *pol)));
+        }
+    }
+}
+
 fn flash(st: &mut State, at: Point) -> Result<(), GerberError> {
+    let before = st.out.prims.len();
+    flash_plain(st, at)?;
+    // LM / LR / LS turn the flashed aperture about its centre.
+    let (mx, my) = st.ap_mirror;
+    if mx || my || st.ap_rot != 0.0 || st.ap_scale != 1.0 {
+        let (rot, k) = (st.ap_rot, st.ap_scale);
+        let m = |p: Point| {
+            let mut v = p - at;
+            if mx {
+                v.x = -v.x;
+            }
+            if my {
+                v.y = -v.y;
+            }
+            let v = rotate(Point::new(v.x * k, v.y * k), rot);
+            at + v.to_vec2()
+        };
+        for (p, _) in &mut st.out.prims[before..] {
+            *p = p.map(m, k);
+        }
+    }
+    Ok(())
+}
+
+fn flash_plain(st: &mut State, at: Point) -> Result<(), GerberError> {
     let n = st.current.ok_or(GerberError::UnknownAperture(0))?;
     let ap = st
         .apertures
@@ -611,7 +776,43 @@ fn eval_macro(body: &[String], params: &[f64], scale: f64) -> Vec<(Prim, Polarit
                 let pts = rect(p(g(4), g(5)), g(2) * scale, g(3) * scale);
                 Prim::Polygon(pts.into_iter().map(|q| rotate(q, g(6))).collect())
             }
-            _ => continue, // thermals (7) and unknown primitives
+            7 => {
+                // Thermal: a ring cut by a cross. Four ring quarters.
+                let c = p(g(1), g(2));
+                let (ro, ri, gap, rot) =
+                    (g(3) * scale / 2.0, g(4) * scale / 2.0, g(5) * scale, g(6));
+                if ro <= ri || ri < 0.0 {
+                    continue;
+                }
+                for q in 0..4 {
+                    let (a_in, a_out) = (
+                        ((gap / 2.0) / ri.max(1e-9)).min(1.0).asin(),
+                        ((gap / 2.0) / ro).min(1.0).asin(),
+                    );
+                    let base = TAU / 4.0 * q as f64;
+                    let steps = 16;
+                    let mut pts = Vec::new();
+                    for s in 0..=steps {
+                        let a = base + a_out + (TAU / 4.0 - 2.0 * a_out) * s as f64 / steps as f64;
+                        pts.push(Point::new(ro * a.cos(), ro * a.sin()));
+                    }
+                    for s in (0..=steps).rev() {
+                        let a = base + a_in + (TAU / 4.0 - 2.0 * a_in) * s as f64 / steps as f64;
+                        pts.push(Point::new(ri * a.cos(), ri * a.sin()));
+                    }
+                    // Thermals are always dark.
+                    out.push((
+                        Prim::Polygon(
+                            pts.into_iter()
+                                .map(|q| rotate(q + c.to_vec2(), rot))
+                                .collect(),
+                        ),
+                        Polarity::Dark,
+                    ));
+                }
+                continue;
+            }
+            _ => continue, // unknown primitives
         };
         out.push((prim, pol));
     }

@@ -147,8 +147,80 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+/// Opens PCB mode with files sorted into copper, outline, drills and
+/// silkscreen (Gerber X2 attributes or the usual names).
+pub fn open_with(app: &mut App, paths: &[PathBuf]) {
+    let d = app.pcb.get_or_insert_with(Default::default);
+    sort_files(d, paths);
+}
+
+/// Puts each file where it belongs. Only the bottom copper: bottom side.
+fn sort_files(d: &mut PcbDialog, paths: &[PathBuf]) {
+    use beamistry_pcb::FileRole as R;
+    let mut found: Vec<(R, PathBuf)> = Vec::new();
+    for p in paths {
+        let text = std::fs::read(p)
+            .map(|b| String::from_utf8_lossy(&b[..b.len().min(64_000)]).into_owned())
+            .unwrap_or_default();
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        found.push((beamistry_pcb::classify(&name, &text), p.clone()));
+    }
+    let get = |r: R| found.iter().find(|(f, _)| *f == r).map(|(_, p)| p.clone());
+    let (top, bottom) = (get(R::TopCopper), get(R::BottomCopper));
+    if top.is_some() || bottom.is_some() {
+        d.bottom = top.is_none();
+        d.copper = top.or(bottom);
+    }
+    if let Some(p) = get(R::Outline) {
+        d.outline = Some(p);
+    }
+    if let Some(p) = get(R::Drill) {
+        d.drills = Some(p);
+    }
+    let silk = if d.bottom {
+        get(R::BottomSilk)
+    } else {
+        get(R::TopSilk)
+    };
+    if let Some(p) = silk {
+        d.silkscreen = Some(p);
+    }
+    // A single file of unknown kind: most likely the copper.
+    if paths.len() == 1 && d.copper.is_none() && found[0].0 == R::Other {
+        d.copper = Some(paths[0].clone());
+    }
+    d.result = None;
+}
+
 fn form(d: &mut PcbDialog, ui: &mut Ui) {
     theme::section_label(ui, tr("Files from your PCB tool"));
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add(theme::primary_button(tr("Choose all the files…")))
+            .on_hover_text(tr("Select the whole set your PCB tool exported (or its folder): Beamistry sorts out copper, outline, drills and silkscreen"))
+            .clicked()
+        {
+            if let Some(files) = rfd::FileDialog::new()
+                .add_filter("PCB files", &["gbr", "ger", "gtl", "gbl", "gko", "gm1", "gto", "gbo", "drl", "xln", "txt"])
+                .add_filter("All files", &["*"])
+                .pick_files()
+            {
+                sort_files(d, &files);
+            }
+        }
+        if ui.button(tr("Folder…")).clicked() {
+            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                let files: Vec<PathBuf> = std::fs::read_dir(dir)
+                    .map(|r| r.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file()).collect())
+                    .unwrap_or_default();
+                sort_files(d, &files);
+            }
+        }
+    });
+    ui.add_space(4.0);
     let row =
         |ui: &mut Ui, label: &str, path: &mut Option<PathBuf>, filters: &[&str], hint: &str| {
             ui.horizontal_wrapped(|ui| {
@@ -411,7 +483,7 @@ fn add_to_design(app: &mut App) {
     };
     add_layer(
         app,
-        PALETTE[10],
+        PALETTE[9],
         "PCB clear",
         LayerMode::Fill,
         beamistry_core::Operation::Engrave,
@@ -421,7 +493,7 @@ fn add_to_design(app: &mut App) {
     if edge_pass {
         add_layer(
             app,
-            PALETTE[11],
+            PALETTE[10],
             "PCB edges",
             LayerMode::Line,
             beamistry_core::Operation::Score,
@@ -432,7 +504,7 @@ fn add_to_design(app: &mut App) {
     if reference {
         add_layer(
             app,
-            PALETTE[13],
+            PALETTE[12],
             "PCB copper (reference)",
             LayerMode::Line,
             beamistry_core::Operation::Score,
@@ -443,7 +515,7 @@ fn add_to_design(app: &mut App) {
     if !silk.is_empty() {
         add_layer(
             app,
-            PALETTE[6],
+            PALETTE[5],
             "PCB silkscreen",
             LayerMode::Fill,
             beamistry_core::Operation::Engrave,

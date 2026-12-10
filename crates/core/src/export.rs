@@ -188,7 +188,7 @@ mod tests {
 
     fn doc() -> Document {
         let mut d = Document::new();
-        let l = d.layer_for_color(PALETTE[2]);
+        let l = d.layer_for_color(PALETTE[1]);
         d.add_shape(l, primitives::rect(Rect::new(10.0, 10.0, 30.0, 20.0)))
             .unwrap();
         d

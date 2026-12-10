@@ -28,7 +28,25 @@ pub enum Tool {
     Text,
     /// Edit the points of a shape.
     Node,
+    /// Straight lines and polylines: drag for one line, click point by point.
+    Line,
+    /// Regular polygons and stars, dragged out like an ellipse.
+    Polygon,
+    /// Measure a distance and angle; draws nothing.
+    Measure,
 }
+
+/// Every file kind the Import command opens.
+pub const IMPORT_EXTS: &[&str] = &[
+    "svg", "dxf", "plt", "hpgl", "hgl", "nc", "gcode", "ngc", "tap", "cnc", "gc", "stl", "gbr",
+    "ger", "gtl", "gbl", "gko", "gm1", "gto", "gbo", "drl", "xln", "png", "jpg", "jpeg", "bmp",
+    "gif",
+];
+
+/// Gerber and drill files: opened in PCB mode.
+pub const PCB_EXTS: &[&str] = &[
+    "gbr", "ger", "gtl", "gbl", "gko", "gm1", "gto", "gbo", "drl", "xln",
+];
 
 /// The steps of a job, left to right in the phase bar. Users can jump to
 /// any of them at any time; the order is a guide, not a lock.
@@ -99,9 +117,21 @@ pub struct Settings {
     pub jog_step_mm: f64,
     /// Corner radius for new rectangles, mm.
     pub rect_radius_mm: f64,
+    /// Corners of new polygons, and whether they're stars (with the inner
+    /// points at `star_inner` of the outer radius).
+    pub poly_sides: u32,
+    pub poly_star: bool,
+    pub star_inner: f64,
     pub jog_feed_mm_min: f64,
     /// Require the pre-start checklist before every job.
     pub confirm_start: bool,
+    /// The pre-start checklist and the safety reminders before a job.
+    /// Off: Start starts at once.
+    pub safety_prompts: bool,
+    /// Show the printer's printing macros (extruder, filament…) too.
+    pub show_print_macros: bool,
+    /// The machine controls panel over the canvas is open.
+    pub dock_open: bool,
     /// Skip the welcome steps and open straight into Design.
     pub start_in_design: bool,
     /// The user's own pre-start checklist; `None` for the built-in one.
@@ -135,8 +165,14 @@ impl Default for Settings {
             active_profile: 0,
             jog_step_mm: 10.0,
             rect_radius_mm: 0.0,
+            poly_sides: 6,
+            poly_star: false,
+            star_inner: 0.5,
             jog_feed_mm_min: 3000.0,
             confirm_start: true,
+            safety_prompts: true,
+            show_print_macros: false,
+            dock_open: true,
             start_in_design: false,
             checklist_items: None,
             appearance: theme::Appearance::default(),
@@ -297,6 +333,13 @@ pub struct App {
     /// Where the head really is after moving past the limits in the bed
     /// guide (Klipper's own position is shifted then).
     pub free_pos: Option<[f64; 2]>,
+    /// Motors were turned off to move the head by hand: these axes must be
+    /// homed before anything moves ("xy" or "xyz").
+    pub must_home: Option<&'static str>,
+    /// The motors-off question is open.
+    pub motors_off_ask: bool,
+    /// An STL waiting for its outline-or-section choice.
+    pub stl: Option<crate::stl_ui::StlImport>,
     /// The power-by-direction window, when open.
     pub beam_dir: Option<crate::beam_dir::BeamDir>,
     /// The bed corner guide, when open.
@@ -326,6 +369,9 @@ pub struct App {
     pub history_open: Option<crate::history::JobRecord>,
     /// Macros reported by the printer (Klipper).
     pub printer_macros: Vec<String>,
+    /// Every macro the printer has, and the ones about printing.
+    pub all_macros: Vec<String>,
+    pub printing_macros: Vec<String>,
     /// Beamistry's own macros on the printer (None: not known yet).
     pub laser_macros: Option<Vec<String>>,
     /// A swappable head's mode as the printer's files say (see
@@ -365,7 +411,6 @@ pub struct App {
     pub paused: bool,
     pub console: VecDeque<String>,
     pub console_input: String,
-    pub serial_ports: Vec<String>,
 
     pub notice: Option<(String, NoticeKind, Instant)>,
     pub confirm_job_open: bool,
@@ -493,7 +538,12 @@ impl App {
             beam_dir: None,
             pointer: None,
             free_pos: None,
+            must_home: None,
+            motors_off_ask: false,
+            stl: None,
             printer_macros: Vec::new(),
+            all_macros: Vec::new(),
+            printing_macros: Vec::new(),
             laser_macros: None,
             head_mode: None,
             machine_delete: None,
@@ -518,7 +568,6 @@ impl App {
             paused: false,
             console: VecDeque::new(),
             console_input: String::new(),
-            serial_ports: beamistry_drivers::list_serial_ports(),
             notice: None,
             confirm_job_open: false,
             about_open: false,
@@ -713,22 +762,18 @@ impl App {
         if !self.is_connected() {
             return self.error(tr("Connect to the machine first."));
         }
+        if self.blocked_by_motors_off() {
+            return;
+        }
         if self.job_running {
             return self.error(tr("Wait for the job to finish before moving the laser."));
         }
         let prof = self.settings.profile();
         let f = prof.travel_speed_mm_min;
         let [ox, oy] = prof.laser_offset_mm;
-        // GRBL turns the beam off on G0 in laser mode: with the pointer on,
-        // move with G1 so it stays visible.
-        let g = if self.pointer.is_some() && prof.firmware == beamistry_core::Firmware::Grbl {
-            "G1"
-        } else {
-            "G0"
-        };
         self.keep_pointer();
         self.machine.send(Command::RunLines(format!(
-            "G90\n{g} X{:.3} Y{:.3} F{:.0}",
+            "G90\nG0 X{:.3} Y{:.3} F{:.0}",
             p.x - ox,
             p.y - oy,
             f
@@ -822,13 +867,11 @@ impl App {
 
     /// Moves Z by `dz` mm.
     pub fn jog_z(&mut self, dz: f64) {
+        if self.must_home == Some("xyz") && self.blocked_by_motors_off() {
+            return;
+        }
         let z = &self.settings.profile().z;
-        let g = match self.settings.profile().firmware {
-            beamistry_core::Firmware::Grbl => format!("$J=G91 G21 Z{dz:.3} F{:.0}", z.feed_mm_min),
-            beamistry_core::Firmware::Klipper => {
-                format!("G91\nG0 Z{dz:.3} F{:.0}\nG90", z.feed_mm_min)
-            }
-        };
+        let g = format!("G91\nG0 Z{dz:.3} F{:.0}\nG90", z.feed_mm_min);
         self.run_now(g);
     }
 
@@ -988,11 +1031,15 @@ impl App {
 
     pub fn import(&mut self) {
         let Some(path) = rfd::FileDialog::new()
+            .add_filter("Everything Beamistry reads", IMPORT_EXTS)
+            .add_filter("Vector drawing (SVG, DXF)", &["svg", "dxf"])
+            .add_filter("Plotter / cutter (HPGL)", &["plt", "hpgl", "hgl"])
             .add_filter(
-                "Drawings and images",
-                &["svg", "dxf", "png", "jpg", "jpeg", "bmp", "gif"],
+                "Toolpath (G-code)",
+                &["nc", "gcode", "ngc", "tap", "cnc", "gc"],
             )
-            .add_filter("Vector drawing", &["svg", "dxf"])
+            .add_filter("3D part (STL)", &["stl"])
+            .add_filter("PCB (Gerber, drill)", PCB_EXTS)
             .add_filter("Image", &["png", "jpg", "jpeg", "bmp", "gif"])
             .pick_file()
         else {
@@ -1011,8 +1058,25 @@ impl App {
             .extension()
             .map(|e| e.to_string_lossy().to_lowercase())
             .unwrap_or_default();
+        if PCB_EXTS.contains(&ext.as_str()) {
+            // Gerber and drill files go to PCB mode, sorted by what they are.
+            crate::pcb_dialog::open_with(self, &[path.to_path_buf()]);
+            return;
+        }
+        if ext == "stl" {
+            match beamistry_import::stl::parse_stl(&data) {
+                Ok(mesh) => crate::stl_ui::open(self, mesh, path),
+                Err(e) => self.error(tf("Could not import: {}", &[&e])),
+            }
+            return;
+        }
+        let text = || String::from_utf8_lossy(&data).into_owned();
         let result = match ext.as_str() {
-            "dxf" => beamistry_import::import_dxf(&String::from_utf8_lossy(&data)),
+            "dxf" => beamistry_import::import_dxf(&text()),
+            "plt" | "hpgl" | "hgl" => beamistry_import::import_hpgl(&text()),
+            "nc" | "gcode" | "ngc" | "tap" | "cnc" | "gc" => {
+                beamistry_import::import_gcode(&text())
+            }
             "png" | "jpg" | "jpeg" | "bmp" | "gif" => {
                 match beamistry_import::import_image(&data) {
                     Ok((img, w, h)) => {
@@ -1052,7 +1116,20 @@ impl App {
         };
         match result {
             Ok(imported) => {
-                let keep = ext != "svg" && ext != "dxf";
+                let keep = !matches!(
+                    ext.as_str(),
+                    "svg"
+                        | "dxf"
+                        | "plt"
+                        | "hpgl"
+                        | "hgl"
+                        | "nc"
+                        | "gcode"
+                        | "ngc"
+                        | "tap"
+                        | "cnc"
+                        | "gc"
+                );
                 self.merge_doc(imported, keep);
             }
             Err(e) => self.error(tf("Could not import: {}", &[&e])),
@@ -1178,9 +1255,13 @@ impl App {
         if let Some(problem) = self.bounds_problem() {
             return self.error(problem);
         }
+        if self.blocked_by_motors_off() {
+            return;
+        }
         // With the checklist on, Start is only enabled once it is complete,
         // so the checklist itself is the confirmation.
-        if self.settings.confirm_start || self.checklist_complete() {
+        if !self.settings.safety_prompts || self.settings.confirm_start || self.checklist_complete()
+        {
             self.start_job();
         } else {
             self.confirm_job_open = true;
@@ -1261,15 +1342,16 @@ impl App {
         if !self.is_connected() {
             return self.error(tr("Connect to the machine first."));
         }
+        if self.blocked_by_motors_off() {
+            return;
+        }
         let opts = self.gcode_options();
         let mut g = beamistry_gcode::write(&tp, &opts);
         // Framing ends with the laser off: light the pointer again after it.
         if let Some((_, power)) = self.pointer {
             let p = self.settings.profile();
             g.push('\n');
-            g.push_str(&crate::laser_test::pointer_on_gcode(
-                power, p.firmware, p.s_max,
-            ));
+            g.push_str(&crate::laser_test::pointer_on_gcode(power, p.s_max));
             self.keep_pointer();
         }
         self.machine.send(Command::RunLines(g));
@@ -1278,6 +1360,9 @@ impl App {
     }
 
     pub fn jog(&mut self, dx: f64, dy: f64) {
+        if self.blocked_by_motors_off() {
+            return;
+        }
         let s = self.settings.jog_step_mm;
         // With the pointer on (finding points), moving must not turn it off.
         let keep_laser = self.pointer.is_some();
@@ -1309,7 +1394,14 @@ impl App {
                     self.status = MachineStatus::default();
                 }
                 Event::Status(s) => self.status = s,
-                Event::Macros(m) => self.printer_macros = m,
+                Event::Macros(m) => {
+                    self.all_macros = m;
+                    self.filter_macros();
+                }
+                Event::PrintingMacros(m) => {
+                    self.printing_macros = m;
+                    self.filter_macros();
+                }
                 Event::LaserMacros(m) => self.laser_macros = Some(m),
                 Event::HeadMode(m) => self.head_mode = m,
                 Event::AxisLimits(l) => self.take_axis_limits(l),
@@ -1592,11 +1684,28 @@ impl App {
                     k(Key::ArrowDown),
                     k(Key::T),
                     k(Key::N),
+                    k(Key::L),
+                    k(Key::G),
+                    k(Key::M),
+                    k(Key::J),
                 ],
                 i.modifiers.shift,
             )
         });
-        let [v, r, e, p, f, del, esc, left, right, up, down, t_key, n_key] = keys;
+        let [v, r, e, p, f, del, esc, left, right, up, down, t_key, n_key, l_key, g_key, m_key, j_key] =
+            keys;
+        if j_key {
+            self.settings.dock_open = !self.settings.dock_open;
+        }
+        if l_key {
+            self.tool = Tool::Line;
+        }
+        if g_key {
+            self.tool = Tool::Polygon;
+        }
+        if m_key {
+            self.tool = Tool::Measure;
+        }
         if v {
             self.tool = Tool::Select;
         }
@@ -1765,13 +1874,76 @@ impl App {
     /// Turns the laser on at a low power until turned off (or `minutes`).
     pub fn pointer_on(&mut self, power: f64, minutes: f64) {
         let p = self.settings.profile();
-        let g = crate::laser_test::pointer_on_gcode(power, p.firmware, p.s_max);
+        let g = crate::laser_test::pointer_on_gcode(power, p.s_max);
         self.run_now(g);
         if self.is_connected() {
             let until = Instant::now()
                 + std::time::Duration::from_secs_f64(minutes.clamp(0.5, 30.0) * 60.0);
             self.pointer = Some((until, power));
         }
+    }
+
+    /// Homes every axis (G28). Clears the motors-off lock.
+    pub fn home_all(&mut self) {
+        self.run_now("G28".into());
+        self.must_home = None;
+    }
+
+    /// Homes X and Y. Clears the motors-off lock when only X and Y were off.
+    pub fn home_xy(&mut self) {
+        self.machine.send(Command::Home);
+        if self.must_home == Some("xy") {
+            self.must_home = None;
+        }
+    }
+
+    /// Turns motors off so the head can be moved by hand. X and Y only, or
+    /// all (Z may drop on some printers). Homing is needed afterwards.
+    pub fn motors_off(&mut self, all: bool) {
+        if !self.is_connected() || self.job_running {
+            return;
+        }
+        if self.pointer.is_some() {
+            self.laser_off_now();
+        }
+        if all {
+            self.run_now("M5\nM84".into());
+            self.must_home = Some("xyz");
+        } else {
+            self.run_now(
+                "M5\nSET_STEPPER_ENABLE STEPPER=stepper_x ENABLE=0\nSET_STEPPER_ENABLE STEPPER=stepper_y ENABLE=0"
+                    .into(),
+            );
+            if self.must_home.is_none() {
+                self.must_home = Some("xy");
+            }
+        }
+        self.info(tr(
+            "Motors off: move the head by hand. Home before the next move or job.",
+        ));
+    }
+
+    /// Refuses to move while motors were off and not homed since.
+    fn blocked_by_motors_off(&mut self) -> bool {
+        if self.must_home.is_some() {
+            self.error(tr(
+                "The motors were off: home first, so the position is right.",
+            ));
+            return true;
+        }
+        false
+    }
+
+    /// The macros shown as buttons: printing ones (extruder, filament,
+    /// heaters) left out unless the settings say otherwise.
+    pub fn filter_macros(&mut self) {
+        let hide = !self.settings.show_print_macros;
+        self.printer_macros = self
+            .all_macros
+            .iter()
+            .filter(|m| !(hide && self.printing_macros.contains(m)))
+            .cloned()
+            .collect();
     }
 
     /// Moving the head counts as using the pointer: it stays on for at
@@ -1786,7 +1958,7 @@ impl App {
     /// Laser off at once (the pointer too).
     pub fn laser_off_now(&mut self) {
         self.pointer = None;
-        let off = crate::laser_test::off_gcode(self.settings.profile().firmware);
+        let off = crate::laser_test::off_gcode();
         self.run_now(off.into());
     }
 
@@ -1890,11 +2062,10 @@ impl App {
     /// Switches a swappable head between printer and laser mode, in the
     /// background. Klipper restarts.
     pub fn switch_head(&mut self, laser: bool) {
-        let beamistry_core::Connection::Moonraker { url } =
-            self.settings.profile().connection.clone()
-        else {
+        let url = self.settings.profile().connection.url().to_string();
+        if url.is_empty() {
             return;
-        };
+        }
         if self.job_running || self.head_task.is_some() {
             return;
         }
@@ -1923,11 +2094,10 @@ impl App {
     /// (Klipper: "Option 'z_offset' in section 'probe' must be specified",
     /// or "'maximum_mcu_duration' … must have maximum of 3.0").
     pub fn repair_head(&mut self) {
-        let beamistry_core::Connection::Moonraker { url } =
-            self.settings.profile().connection.clone()
-        else {
+        let url = self.settings.profile().connection.url().to_string();
+        if url.is_empty() {
             return;
-        };
+        }
         self.repair_at(url);
     }
 
@@ -2044,7 +2214,11 @@ impl eframe::App for App {
                 panels::status_bar(self, ui);
                 panels::toolbar(self, ui);
                 panels::right_panel(self, ui);
-                egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
+                let area = egui::CentralPanel::no_frame()
+                    .show(ui, |ui| canvas::show(self, ui))
+                    .response
+                    .rect;
+                crate::dock::show(self, &ctx, area);
             }
             Phase::Device => {
                 egui::CentralPanel::no_frame().show(ui, |ui| {
@@ -2055,7 +2229,11 @@ impl eframe::App for App {
             Phase::Prepare | Phase::Run => {
                 self.preview = true;
                 workflow::side_panel(self, ui);
-                egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(self, ui));
+                let area = egui::CentralPanel::no_frame()
+                    .show(ui, |ui| canvas::show(self, ui))
+                    .response
+                    .rect;
+                crate::dock::show(self, &ctx, area);
             }
         }
         panels::dialogs(self, &ctx);
@@ -2064,6 +2242,7 @@ impl eframe::App for App {
         crate::tools::window(self, &ctx);
         crate::laser_test::window(self, &ctx);
         crate::bed_cal::window(self, &ctx);
+        crate::stl_ui::window(self, &ctx);
         crate::beam_dir::window(self, &ctx);
         self.check_pointer(&ctx);
         crate::controls::head_confirm_dialog(self, &ctx);
@@ -2092,6 +2271,18 @@ impl eframe::App for App {
                 .map(|f| f.path().to_path_buf())
                 .collect()
         });
+        // Gerber and drill files dropped together: one PCB set.
+        let (pcb, dropped): (Vec<_>, Vec<_>) = dropped.into_iter().partition(|p| {
+            let ext = p
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            PCB_EXTS.contains(&ext.as_str())
+        });
+        if !pcb.is_empty() {
+            self.phase = Phase::Design;
+            crate::pcb_dialog::open_with(self, &pcb);
+        }
         for path in dropped {
             let ext = path
                 .extension()

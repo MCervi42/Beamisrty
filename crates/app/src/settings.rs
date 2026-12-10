@@ -110,14 +110,9 @@ impl Tab {
                 "speed",
                 "travel",
                 "s max",
-                "$30",
-                "port",
-                "baud",
-                "serial",
                 "url",
                 "moonraker",
                 "klipper",
-                "grbl",
                 "z",
                 "focus",
                 "height",
@@ -261,6 +256,8 @@ fn reset(app: &mut App, tab: Tab) {
         Tab::Appearance => s.appearance = d.appearance,
         Tab::Jobs => {
             s.confirm_start = d.confirm_start;
+            s.safety_prompts = d.safety_prompts;
+            s.show_print_macros = d.show_print_macros;
             s.jog_step_mm = d.jog_step_mm;
             s.jog_feed_mm_min = d.jog_feed_mm_min;
             s.z_step_mm = d.z_step_mm;
@@ -750,9 +747,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
         return;
     }
     let i = app.settings.active_profile;
-    let ports = app.serial_ports.clone();
     let p = &mut app.settings.profiles[i];
-    let fw = p.firmware;
     ui.add_space(10.0);
     theme::section_label(ui, t("Machine"));
     grid(ui, "machine-basic", |ui| {
@@ -761,20 +756,6 @@ fn machine(app: &mut App, ui: &mut Ui) {
             t("Name"),
             |ui| ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(220.0)),
             "",
-        );
-        row(
-            ui,
-            t("Firmware"),
-            |ui| {
-                ui.label(
-                    RichText::new(match fw {
-                        Firmware::Grbl => "GRBL",
-                        Firmware::Klipper => "Klipper",
-                    })
-                    .strong(),
-                )
-            },
-            t("Change it with the setup assistant."),
         );
         row(
             ui,
@@ -877,16 +858,8 @@ fn machine(app: &mut App, ui: &mut Ui) {
                         .suffix(" mm/s²"),
                 )
             },
-            t("How fast the head speeds up: Klipper's max_accel, GRBL's $120. Makes job times and the preview match the machine."),
+            t("How fast the head speeds up: Klipper's max_accel. Makes job times and the preview match the machine."),
         );
-        if fw == Firmware::Grbl {
-            row(
-                ui,
-                t("Max power S value"),
-                |ui| ui.add(DragValue::new(&mut p.s_max).range(1.0..=100_000.0)),
-                t("Must match GRBL's $30 (usually 1000)."),
-            );
-        }
     });
 
     ui.add_space(10.0);
@@ -916,42 +889,6 @@ fn machine(app: &mut App, ui: &mut Ui) {
             t("A camera picture address (JPEG snapshot). Leave empty to use the printer's camera (Moonraker)."),
         );
         match &mut p.connection {
-            Connection::Serial { port, baud } => {
-                row(
-                    ui,
-                    t("Port"),
-                    |ui| {
-                        egui::ComboBox::from_id_salt("set-port")
-                            .selected_text(if port.is_empty() {
-                                t("Choose…").to_string()
-                            } else {
-                                port.clone()
-                            })
-                            .show_ui(ui, |ui| {
-                                for pt in &ports {
-                                    ui.selectable_value(port, pt.clone(), pt);
-                                }
-                            })
-                            .response
-                    },
-                    "",
-                );
-                row(
-                    ui,
-                    t("Speed (baud)"),
-                    |ui| {
-                        egui::ComboBox::from_id_salt("set-baud")
-                            .selected_text(baud.to_string())
-                            .show_ui(ui, |ui| {
-                                for b in [9600u32, 57_600, 115_200, 230_400, 250_000] {
-                                    ui.selectable_value(baud, b, b.to_string());
-                                }
-                            })
-                            .response
-                    },
-                    t("115200 for almost every GRBL board."),
-                );
-            }
             Connection::Moonraker { url } => {
                 row(
                     ui,
@@ -995,16 +932,14 @@ fn machine(app: &mut App, ui: &mut Ui) {
                 );
             });
         });
-        if fw == Firmware::Klipper {
-            ui.label(
-                RichText::new(t("Klipper reads the focus height from each job, so changes apply without reinstalling."))
-                    .color(theme::muted())
-                    .size(12.0),
-            );
-        }
+        ui.label(
+            RichText::new(t("Klipper reads the focus height from each job, so changes apply without reinstalling."))
+                .color(theme::muted())
+                .size(12.0),
+        );
     }
     let mut calibrate_probe = false;
-    if fw == Firmware::Klipper {
+    {
         ui.add_space(10.0);
         theme::section_label(ui, t("Probe on the laser head (BLTouch)"));
         let z = &mut p.z;
@@ -1197,22 +1132,6 @@ fn devices(app: &mut App, ui: &mut Ui) {
                     );
                 }
             }
-            Firmware::Grbl => {
-                if ui.button(tr("Air assist (M8, flood)")).clicked() {
-                    add(
-                        "Air assist",
-                        DeviceKind::AirAssist,
-                        DeviceControl::GrblCoolant { mist: false },
-                    );
-                }
-                if ui.button(tr("Second output (M7, mist)")).clicked() {
-                    add(
-                        "Exhaust",
-                        DeviceKind::Exhaust,
-                        DeviceControl::GrblCoolant { mist: true },
-                    );
-                }
-            }
         }
         if ui.button(tr("Custom G-code")).clicked() {
             add(
@@ -1247,15 +1166,8 @@ fn control_editor(ui: &mut Ui, n: usize, c: &mut DeviceControl) {
             ui.checkbox(pwm, tr("PWM (dimmable)"));
         }
         DeviceControl::KlipperLed { name } => text_field(ui, tr("[led] name"), name, "led"),
-        DeviceControl::GrblCoolant { mist } => {
-            ui.label(
-                RichText::new(if *mist {
-                    "GRBL M7 / M9"
-                } else {
-                    "GRBL M8 / M9"
-                })
-                .color(theme::muted()),
-            );
+        DeviceControl::Unsupported => {
+            ui.label(RichText::new(tr("Not supported any more: delete it")).color(theme::warn()));
         }
         DeviceControl::Gcode { on, off } => {
             ui.vertical(|ui| {
@@ -1572,16 +1484,43 @@ fn jobs(app: &mut App, ui: &mut Ui) {
     let s = &mut app.settings;
     theme::section_label(ui, t("Safety"));
     ui.checkbox(
-        &mut s.confirm_start,
-        t("Require the pre-start checklist before every job"),
-    );
-    ui.label(
-        RichText::new(t("When off, Start asks for a confirmation instead."))
-            .color(theme::muted())
+        &mut s.safety_prompts,
+        t("Pre-start checklist and safety reminders"),
+    )
+    .on_hover_text(t("Off: no checklist in Prepare and no reminder before a job. Start starts the job at once. Klipper's own safety (door, flame, temperature) stays on."));
+    if s.safety_prompts {
+        ui.checkbox(
+            &mut s.confirm_start,
+            t("Require the pre-start checklist before every job"),
+        );
+        ui.label(
+            RichText::new(t("When off, Start asks for a confirmation instead."))
+                .color(theme::muted())
+                .size(11.5),
+        );
+        ui.add_space(6.0);
+        checklist_editor(app, ui);
+    } else {
+        ui.label(
+            RichText::new(t(
+                "Jobs start without a checklist or reminder. Stay with the machine while it runs.",
+            ))
+            .color(theme::warn())
             .size(11.5),
-    );
+        );
+    }
     ui.add_space(6.0);
-    checklist_editor(app, ui);
+    let s = &mut app.settings;
+    if ui
+        .checkbox(
+            &mut s.show_print_macros,
+            t("Show the printer's printing macros too"),
+        )
+        .on_hover_text(t("Macros about printing (extruder, filament, purge, heaters) are hidden from the macro buttons: they rarely make sense with a laser."))
+        .changed()
+    {
+        app.filter_macros();
+    }
     ui.add_space(10.0);
     job_code_editor(app, ui);
     let s = &mut app.settings;
@@ -1675,7 +1614,7 @@ fn about(app: &mut App, ui: &mut Ui) {
             .strong(),
     );
     ui.label(t(
-        "Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers. GRBL lasers work too.",
+        "Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers.",
     ));
     ui.label(t(
         "Free and open-source. Licensed under the GNU Affero GPL (AGPL), version 3 or later: anything built from it, also when offered over a network, must stay open too.",

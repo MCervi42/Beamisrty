@@ -174,11 +174,10 @@ pub fn built(app: &mut App) -> Option<Arc<Built>> {
     let opts = app.gcode_options();
     let prof = app.settings.profile();
     let accel = prof.accel_mm_s2;
-    let start_air = prof.firmware == beamistry_core::Firmware::Klipper
-        && prof
-            .klipper
-            .as_ref()
-            .is_some_and(|k| !k.air_assist_pin.trim().is_empty());
+    let start_air = prof
+        .klipper
+        .as_ref()
+        .is_some_and(|k| !k.air_assist_pin.trim().is_empty());
     let key = hash_of(&(
         rev,
         offset.map(|o| (o.x.to_bits(), o.y.to_bits())),

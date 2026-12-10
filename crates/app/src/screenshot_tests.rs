@@ -68,11 +68,9 @@ pub(crate) fn machines(app: &mut App) {
             ..Default::default()
         },
         MachineProfile {
-            name: "Desk engraver".into(),
-            firmware: Firmware::Grbl,
-            connection: Connection::Serial {
-                port: "/dev/cu.usbserial-1410".into(),
-                baud: 115_200,
+            name: "Ender laser".into(),
+            connection: Connection::Moonraker {
+                url: "http://ender.local".into(),
             },
             bed_width_mm: 400.0,
             bed_height_mm: 400.0,
@@ -91,11 +89,11 @@ pub(crate) fn sample(app: &mut App) {
     let ids = app.selection.clone();
     app.doc
         .transform(&ids, Affine::translate((40.0, 150.0)) * Affine::scale(3.0));
-    app.current_color = PALETTE[3];
+    app.current_color = PALETTE[2];
     app.add_shape(primitives::rect(Rect::new(230.0, 60.0, 320.0, 120.0)));
-    app.current_color = PALETTE[4];
+    app.current_color = PALETTE[3];
     app.add_shape(primitives::ellipse(Rect::new(40.0, 40.0, 180.0, 120.0)));
-    let fill = app.doc.layer_for_color(PALETTE[4]);
+    let fill = app.doc.layer_for_color(PALETTE[3]);
     if let Some(l) = app.doc.layer_mut(fill) {
         l.mode = LayerMode::Fill;
     }
@@ -749,6 +747,29 @@ fn screenshots() {
         app.settings.rect_radius_mm = 6.0;
         app.add_rect(kurbo::Rect::new(40.0, 40.0, 140.0, 100.0));
     });
+    shoot("48-machine-dock", |app| {
+        app.phase = Phase::Design;
+        app.link = Link::Connected("Klipper ready".into());
+        app.status.position = Some([120.0, 80.0, 12.0]);
+        app.status.homed = Some("xyz".into());
+        app.settings.dock_open = true;
+        app.all_macros = vec!["PARK".into(), "PRINT_START".into(), "LIGHTS_ON".into()];
+        app.printing_macros = vec!["PRINT_START".into()];
+        app.filter_macros();
+    });
+    shoot("49-tools", |app| {
+        app.phase = Phase::Design;
+        app.settings.dock_open = false;
+        app.tool = crate::app::Tool::Polygon;
+        app.settings.poly_star = true;
+        app.settings.poly_sides = 5;
+        app.add_shape(crate::canvas::polygon_path(
+            kurbo::Rect::new(40.0, 40.0, 120.0, 120.0),
+            5,
+            true,
+            0.45,
+        ));
+    });
     shoot("2-material", |app| app.phase = Phase::Material);
     shoot("2b-material-editor", |app| {
         app.phase = Phase::Material;
@@ -771,7 +792,7 @@ fn screenshots() {
         let green = app
             .doc
             .shapes()
-            .find(|(_, s)| app.doc.layer(s.layer).map(|l| l.color) == Some(PALETTE[3]))
+            .find(|(_, s)| app.doc.layer(s.layer).map(|l| l.color) == Some(PALETTE[2]))
             .map(|(id, _)| id)
             .unwrap();
         app.doc.transform(&[green], Affine::translate((80.0, 0.0)));
@@ -817,7 +838,7 @@ fn screenshots() {
         let id = app
             .doc
             .shapes()
-            .find(|(_, s)| app.doc.layer(s.layer).map(|l| l.color) == Some(PALETTE[2]))
+            .find(|(_, s)| app.doc.layer(s.layer).map(|l| l.color) == Some(PALETTE[1]))
             .map(|(id, _)| id)
             .unwrap();
         app.tool = Tool::Node;
@@ -866,7 +887,7 @@ fn screenshots() {
     });
     shoot("22-cut-options", |app| {
         app.phase = Phase::Design;
-        let red = app.doc.layer_for_color(PALETTE[2]);
+        let red = app.doc.layer_for_color(PALETTE[1]);
         if let Some(l) = app.doc.layer_mut(red) {
             l.cut.tabs = 4;
             l.cut.tab_width_mm = 3.0;
@@ -1026,7 +1047,7 @@ fn screenshots() {
         use beamistry_drivers::discover::Found;
         use std::net::Ipv4Addr;
         app.phase = Phase::Machine;
-        let mut w = Wizard::new_machine(Firmware::Klipper, egui::Context::default());
+        let mut w = Wizard::new_machine(egui::Context::default());
         w.searched = true;
         w.draft.connection = Connection::Moonraker {
             url: "192.168.1.50".into(),
@@ -1050,7 +1071,7 @@ fn screenshots() {
     });
     shoot("37-printer-in-laser-mode", |app| {
         app.phase = Phase::Machine;
-        let mut w = Wizard::new_machine(Firmware::Klipper, egui::Context::default());
+        let mut w = Wizard::new_machine(egui::Context::default());
         w.searched = true;
         w.draft.connection = Connection::Moonraker {
             url: "voron.local".into(),
@@ -1195,7 +1216,7 @@ fn screenshots() {
         use beamistry_core::placement::{Anchor, NamedPoint, PlaceMode};
         app.selection.clear();
         app.phase = Phase::Prepare;
-        app.link = Link::Connected("GRBL 1.1h".into());
+        app.link = Link::Connected("Klipper ready".into());
         app.status.position = Some([250.0, 120.0, 0.0]);
         app.settings.placement.mode = PlaceMode::AtPoint;
         app.settings.placement.anchor = Anchor::Center;
@@ -1318,7 +1339,7 @@ fn screenshots() {
         while app.fonts.is_scanning() {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        app.current_color = PALETTE[2];
+        app.current_color = PALETTE[1];
         app.add_text_at(kurbo::Point::new(60.0, 60.0));
         let id = app.selection[0];
         let mut t = app.doc.shape(id).unwrap().text.clone().unwrap();
@@ -1326,7 +1347,7 @@ fn screenshots() {
         t.height_mm = 24.0;
         app.edit_text(id, t);
         app.focus_text = false;
-        let fill = app.doc.layer_for_color(PALETTE[2]);
+        let fill = app.doc.layer_for_color(PALETTE[1]);
         if let Some(l) = app.doc.layer_mut(fill) {
             l.mode = LayerMode::Fill;
             l.fill.angle_deg = 45.0;

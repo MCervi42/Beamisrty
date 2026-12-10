@@ -3,7 +3,8 @@
 //!
 //! Each driver implements [`Machine`]. [`MachineHandle`] runs one driver on a
 //! background thread: the UI sends [`Command`]s and receives [`Event`]s, so a
-//! slow serial port or network never freezes the interface.
+//! slow network never freezes the interface. Beamistry drives Klipper
+//! through Moonraker.
 
 use beamistry_core::Connection;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
@@ -11,7 +12,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 pub mod discover;
-pub mod grbl;
 pub mod moonraker;
 pub mod setup;
 
@@ -45,8 +45,6 @@ pub enum Command {
     Connect(Connection),
     Disconnect,
     Home,
-    /// Clear an alarm (GRBL `$X`).
-    Unlock,
     /// Relative move, with the laser off unless `keep_laser` (the
     /// low-power pointer stays on while finding points).
     Jog {
@@ -89,6 +87,9 @@ pub enum Event {
     /// Beamistry's own macros on the printer (OPENLASER_*), upper case:
     /// tells which version of the laser config is installed.
     LaserMacros(Vec<String>),
+    /// Printer macros that are about printing (extruder, filament,
+    /// heaters): hidden in the laser's macro buttons.
+    PrintingMacros(Vec<String>),
     /// A swappable head's mode from the printer's files: `Some(true)` in
     /// laser mode, `Some(false)` in printer mode, `None` if the printer
     /// has no Beamistry mode file. Read even while Klipper is stopped.
@@ -103,8 +104,6 @@ pub enum Event {
 
 #[derive(Debug, thiserror::Error)]
 pub enum DriverError {
-    #[error("serial port: {0}")]
-    Serial(#[from] serialport::Error),
     #[error("I/O: {0}")]
     Io(#[from] std::io::Error),
     #[error("network: {0}")]
@@ -120,7 +119,6 @@ pub trait Machine: Send {
     /// Called about every 20 ms: read replies, keep streaming, report status.
     fn poll(&mut self, events: &mut Vec<Event>) -> Result<()>;
     fn home(&mut self) -> Result<()>;
-    fn unlock(&mut self) -> Result<()>;
     fn jog(&mut self, dx: f64, dy: f64, feed: f64, keep_laser: bool) -> Result<()>;
     fn run_job(&mut self, name: &str, gcode: &str) -> Result<()>;
     fn pause(&mut self) -> Result<()>;
@@ -155,28 +153,11 @@ pub trait Machine: Send {
 /// Opens a connection of the given kind.
 pub fn connect(conn: &Connection) -> Result<(Box<dyn Machine>, String)> {
     match conn {
-        Connection::Serial { port, baud } => {
-            let m = grbl::Grbl::open(port, *baud)?;
-            Ok((Box::new(m), format!("GRBL on {port}")))
-        }
         Connection::Moonraker { url } => {
             let (m, info) = moonraker::Moonraker::connect(url)?;
             Ok((Box::new(m), info))
         }
     }
-}
-
-/// Serial ports that look like machines, for the port picker.
-pub fn list_serial_ports() -> Vec<String> {
-    let mut ports: Vec<String> = serialport::available_ports()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|p| p.port_name)
-        // On macOS each device shows up twice; the /dev/cu.* one is right for us.
-        .filter(|n| !n.starts_with("/dev/tty."))
-        .collect();
-    ports.sort();
-    ports
 }
 
 /// The UI's side of the machine thread.
@@ -241,7 +222,7 @@ fn machine_thread(rx: Receiver<Command>, tx: Sender<Event>, wake: impl Fn()) {
             wake();
         }
         let started = Instant::now();
-        // Short sleep while connected keeps the GRBL buffer full.
+        // Short sleep while connected keeps status fresh.
         let nap = if machine.is_some() { 5 } else { 50 };
         while started.elapsed() < Duration::from_millis(nap) {
             thread::sleep(Duration::from_millis(1));
@@ -276,7 +257,6 @@ fn handle(cmd: Command, machine: &mut Option<Box<dyn Machine>>, events: &mut Vec
             };
             let result = match other {
                 Command::Home => m.home(),
-                Command::Unlock => m.unlock(),
                 Command::Jog {
                     dx,
                     dy,

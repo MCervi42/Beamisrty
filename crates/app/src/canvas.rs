@@ -127,6 +127,10 @@ pub struct CanvasState {
     /// Snap lines to show while dragging.
     pub snap_hints: Vec<crate::snap::Hint>,
     pub guide_drag: Option<crate::snap::GuideDrag>,
+    /// The line tool's points so far (click by click).
+    pub line_pts: Vec<Point>,
+    /// The last measurement, shown until the next one.
+    pub measure: Option<(Point, Point)>,
 }
 
 impl CanvasState {
@@ -305,10 +309,14 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
         let origin = press_origin.unwrap_or_default();
         let w = app.view.to_world(r, origin);
         app.canvas.drag = match app.tool {
-            Tool::Rect | Tool::Ellipse => Drag::Create {
+            Tool::Rect | Tool::Ellipse | Tool::Polygon | Tool::Measure => Drag::Create {
                 start: crate::snap::snap_point(app, w, &[], &[], snap_off).0,
             },
-            Tool::Text | Tool::Node => Drag::None,
+            // A drag draws one straight line, unless points are being clicked.
+            Tool::Line if app.canvas.line_pts.is_empty() => Drag::Create {
+                start: crate::snap::snap_point(app, w, &[], &[], snap_off).0,
+            },
+            Tool::Text | Tool::Node | Tool::Line => Drag::None,
             Tool::Select => start_select_drag(app, r, origin, w, shift),
         };
         if matches!(app.canvas.drag, Drag::Move { .. } | Drag::Scale { .. }) {
@@ -396,6 +404,12 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
         app.canvas.snap_hints.clear();
     }
 
+    if app.tool == Tool::Line {
+        line_clicks(app, ui, resp, r, snap_off);
+    } else if !app.canvas.line_pts.is_empty() {
+        app.canvas.line_pts.clear();
+    }
+
     if resp.clicked_by(PointerButton::Primary) && app.tool == Tool::Text {
         let w = app
             .view
@@ -429,7 +443,9 @@ fn handle_pointer(app: &mut App, ui: &Ui, resp: &egui::Response) {
 
     // Cursor feedback.
     let cursor = match app.tool {
-        Tool::Rect | Tool::Ellipse => CursorIcon::Crosshair,
+        Tool::Rect | Tool::Ellipse | Tool::Polygon | Tool::Line | Tool::Measure => {
+            CursorIcon::Crosshair
+        }
         Tool::Text => CursorIcon::Text,
         Tool::Node => CursorIcon::Default,
         Tool::Select => match resp.hover_pos() {
@@ -545,7 +561,124 @@ fn finish_marquee(app: &mut App, start: Point, end: Point, shift: bool) {
     app.selection = app.doc.with_groups(&app.selection);
 }
 
+/// The line tool, point by point: a click adds a point, a click on the
+/// first point closes the shape, a double-click or Enter finishes it, Esc
+/// drops it.
+fn line_clicks(app: &mut App, ui: &Ui, resp: &egui::Response, r: Rect, snap_off: bool) {
+    let (enter, esc) = ui.input(|i| {
+        (
+            i.key_pressed(egui::Key::Enter),
+            i.key_pressed(egui::Key::Escape),
+        )
+    });
+    if esc {
+        app.canvas.line_pts.clear();
+        return;
+    }
+    let finish = |app: &mut App, close: bool| {
+        let pts = std::mem::take(&mut app.canvas.line_pts);
+        if pts.len() >= 2 {
+            let mut p = kurbo::BezPath::new();
+            p.move_to(pts[0]);
+            for q in &pts[1..] {
+                p.line_to(*q);
+            }
+            if close && pts.len() >= 3 {
+                p.close_path();
+            }
+            app.add_shape(p);
+        }
+    };
+    if enter {
+        finish(app, false);
+        return;
+    }
+    if resp.double_clicked_by(PointerButton::Primary) {
+        // The double-click's first click added the last point already.
+        finish(app, false);
+        return;
+    }
+    if resp.clicked_by(PointerButton::Primary) {
+        let Some(pos) = resp.interact_pointer_pos() else {
+            return;
+        };
+        let mut w = crate::snap::snap_point(app, app.view.to_world(r, pos), &[], &[], snap_off).0;
+        let shift = ui.input(|i| i.modifiers.shift);
+        if let (true, Some(&last)) = (shift, app.canvas.line_pts.last()) {
+            w = angle_snap(last, w);
+        }
+        // Clicking the first point again closes the shape.
+        if let Some(&first) = app.canvas.line_pts.first() {
+            let near = app.view.to_screen(r, first).distance(pos) < 8.0;
+            if near && app.canvas.line_pts.len() >= 3 {
+                finish(app, true);
+                return;
+            }
+        }
+        if app
+            .canvas
+            .line_pts
+            .last()
+            .is_none_or(|l| l.distance(w) > 1e-6)
+        {
+            app.canvas.line_pts.push(w);
+        }
+    }
+}
+
+/// Holds a line to 15° steps (Shift).
+fn angle_snap(from: Point, to: Point) -> Point {
+    let d = to - from;
+    let step = std::f64::consts::PI / 12.0;
+    let a = (d.y.atan2(d.x) / step).round() * step;
+    let len = d.hypot();
+    Point::new(from.x + len * a.cos(), from.y + len * a.sin())
+}
+
+/// A regular polygon or star filling `rect` (corners on the ellipse that
+/// fits it), first corner at the top.
+pub fn polygon_path(rect: kurbo::Rect, sides: u32, star: bool, inner: f64) -> kurbo::BezPath {
+    let n = sides.clamp(3, 64) as usize;
+    let c = rect.center();
+    let (rx, ry) = (rect.width() / 2.0, rect.height() / 2.0);
+    let count = if star { n * 2 } else { n };
+    let mut p = kurbo::BezPath::new();
+    for i in 0..count {
+        let a = std::f64::consts::FRAC_PI_2 + std::f64::consts::TAU * i as f64 / count as f64;
+        let k = if star && i % 2 == 1 {
+            inner.clamp(0.05, 0.95)
+        } else {
+            1.0
+        };
+        let q = Point::new(c.x + rx * k * a.cos(), c.y + ry * k * a.sin());
+        if i == 0 {
+            p.move_to(q);
+        } else {
+            p.line_to(q);
+        }
+    }
+    p.close_path();
+    p
+}
+
 fn finish_create(app: &mut App, start: Point, end: Point, shift: bool) {
+    match app.tool {
+        Tool::Measure => {
+            app.canvas.measure = (start.distance(end) > 1e-6).then_some((start, end));
+            return;
+        }
+        Tool::Line => {
+            let end = if shift { angle_snap(start, end) } else { end };
+            if start.distance(end) >= 0.5 {
+                let mut p = kurbo::BezPath::new();
+                p.move_to(start);
+                p.line_to(end);
+                app.add_shape(p);
+            }
+            return;
+        }
+        _ => {}
+    }
     let mut end = end;
     if shift {
         let d = (end.x - start.x).abs().max((end.y - start.y).abs());
@@ -560,6 +693,12 @@ fn finish_create(app: &mut App, start: Point, end: Point, shift: bool) {
     }
     match app.tool {
         Tool::Ellipse => app.add_shape(primitives::ellipse(rect)),
+        Tool::Polygon => app.add_shape(polygon_path(
+            rect,
+            app.settings.poly_sides,
+            app.settings.poly_star,
+            app.settings.star_inner,
+        )),
         _ => app.add_rect(rect),
     }
 }
@@ -1105,7 +1244,80 @@ fn draw_selection(app: &App, p: &Painter, r: Rect) {
     );
 }
 
+/// A measurement: the line, its length, X and Y distances and angle.
+fn draw_measure(p: &Painter, v: &View, r: Rect, a: Point, b: Point) {
+    let (sa, sb) = (v.to_screen(r, a), v.to_screen(r, b));
+    let col = theme::accent();
+    p.line_segment([sa, sb], Stroke::new(1.5, col));
+    for q in [sa, sb] {
+        p.circle_filled(q, 3.0, col);
+    }
+    // The X and Y legs, dashed.
+    let corner = v.to_screen(r, Point::new(b.x, a.y));
+    for (x, y) in [(sa, corner), (corner, sb)] {
+        p.extend(Shape::dashed_line(
+            &[x, y],
+            Stroke::new(1.0, theme::muted()),
+            4.0,
+            3.0,
+        ));
+    }
+    let d = b - a;
+    let ang = d.y.atan2(d.x).to_degrees();
+    let text = format!(
+        "{:.2} mm\nX {:.2}  Y {:.2}\n{:.1}°",
+        d.hypot(),
+        d.x.abs(),
+        d.y.abs(),
+        ang
+    );
+    let at = sb + vec2(12.0, 12.0);
+    let galley = p.layout_no_wrap(text, FontId::monospace(11.5), theme::text());
+    let bg = Rect::from_min_size(at, galley.size()).expand(5.0);
+    p.rect_filled(bg, 5.0, theme::surface().gamma_multiply(0.95));
+    p.rect_stroke(bg, 5.0, Stroke::new(1.0, col), StrokeKind::Inside);
+    p.galley(at, galley, theme::text());
+}
+
+/// The line tool's points so far, with a rubber band to the pointer, and
+/// the last measurement.
+fn draw_tool_extras(app: &App, p: &Painter, r: Rect, ui: &Ui) {
+    let v = &app.view;
+    if app.tool == Tool::Measure {
+        if let (Some((a, b)), Drag::None) = (app.canvas.measure, app.canvas.drag) {
+            draw_measure(p, v, r, a, b);
+        }
+    }
+    if app.tool != Tool::Line || app.canvas.line_pts.is_empty() {
+        return;
+    }
+    let col = theme::color32(app.current_color);
+    let pts: Vec<Pos2> = app
+        .canvas
+        .line_pts
+        .iter()
+        .map(|q| v.to_screen(r, *q))
+        .collect();
+    p.add(Shape::line(pts.clone(), Stroke::new(1.5, col)));
+    for q in &pts {
+        p.circle_filled(*q, 3.0, col);
+    }
+    if let Some(pos) = ui.input(|i| i.pointer.latest_pos()) {
+        let last = *pts.last().expect("not empty");
+        p.extend(Shape::dashed_line(
+            &[last, pos],
+            Stroke::new(1.0, col),
+            5.0,
+            3.0,
+        ));
+        if pts.len() >= 3 && pts[0].distance(pos) < 8.0 {
+            p.circle_stroke(pts[0], 7.0, Stroke::new(1.5, theme::accent()));
+        }
+    }
+}
+
 fn draw_drag_feedback(app: &App, p: &Painter, r: Rect, ui: &Ui) {
+    draw_tool_extras(app, p, r, ui);
     let Some(pos) = ui.input(|i| i.pointer.latest_pos()) else {
         return;
     };
@@ -1139,10 +1351,45 @@ fn draw_drag_feedback(app: &App, p: &Painter, r: Rect, ui: &Ui) {
                 );
             }
         }
+        Drag::Create { start } if matches!(app.tool, Tool::Measure | Tool::Line) => {
+            let shift = ui.input(|i| i.modifiers.shift);
+            let end = if app.tool == Tool::Line && shift {
+                angle_snap(start, cur)
+            } else {
+                cur
+            };
+            if app.tool == Tool::Measure {
+                draw_measure(p, v, r, start, end);
+            } else {
+                let mut path = kurbo::BezPath::new();
+                path.move_to(start);
+                path.line_to(end);
+                draw_path(
+                    p,
+                    v,
+                    r,
+                    &path,
+                    Stroke::new(1.5, theme::color32(app.current_color)),
+                );
+                p.text(
+                    pos + vec2(12.0, 12.0),
+                    Align2::LEFT_TOP,
+                    format!("{:.1} mm", start.distance(end)),
+                    FontId::proportional(11.0),
+                    theme::grid_label(),
+                );
+            }
+        }
         Drag::Create { start } => {
             let rect = kurbo::Rect::from_points(start, cur);
             let path = match app.tool {
                 Tool::Ellipse => primitives::ellipse(rect),
+                Tool::Polygon => polygon_path(
+                    rect,
+                    app.settings.poly_sides,
+                    app.settings.poly_star,
+                    app.settings.star_inner,
+                ),
                 _ if rect.width() > 0.0 && rect.height() > 0.0 => {
                     beamistry_core::RectData::new(rect, app.settings.rect_radius_mm).path()
                 }

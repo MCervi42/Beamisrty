@@ -20,6 +20,12 @@ pub enum Icon {
     Home,
     /// Two overlapping sheets: duplicate.
     Copy,
+    /// A zig-zag line with points: the line tool.
+    Line,
+    /// A hexagon: the polygon and star tool.
+    Polygon,
+    /// A ruler: measuring.
+    Measure,
 }
 
 /// Paints `icon` centred in `rect`.
@@ -68,6 +74,38 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         }
         Icon::Ellipse => {
             p.add(Shape::ellipse_stroke(c, vec2(s * 0.72, s * 0.55), stroke));
+        }
+        Icon::Line => {
+            let pts = vec![
+                at(-0.65, 0.5),
+                at(-0.15, -0.45),
+                at(0.2, 0.3),
+                at(0.65, -0.55),
+            ];
+            p.add(Shape::line(pts.clone(), stroke));
+            for q in pts {
+                p.circle_filled(q, 2.2, color);
+            }
+        }
+        Icon::Polygon => {
+            let pts: Vec<egui::Pos2> = (0..6)
+                .map(|i| {
+                    let a = std::f32::consts::TAU * i as f32 / 6.0 + std::f32::consts::FRAC_PI_6;
+                    at(0.68 * a.cos(), 0.68 * a.sin())
+                })
+                .collect();
+            p.add(Shape::closed_line(pts, stroke));
+        }
+        Icon::Measure => {
+            let (a, b) = (at(-0.7, 0.35), at(0.7, -0.35));
+            let d = (b - a).normalized();
+            let n = vec2(-d.y, d.x);
+            p.line_segment([a, b], stroke);
+            for k in 0..=4 {
+                let q = a + (b - a) * (k as f32 / 4.0);
+                let len = if k % 2 == 0 { 0.28 } else { 0.16 };
+                p.line_segment([q, q + n * s * len], Stroke::new(1.2, color));
+            }
         }
         Icon::Node => {
             let (a, b) = (at(-0.65, 0.5), at(0.65, -0.45));

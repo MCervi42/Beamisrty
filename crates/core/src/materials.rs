@@ -330,9 +330,14 @@ impl UserMaterial {
         self.ops.iter_mut().find(|o| o.id == id)
     }
 
-    /// The operation playing a built-in part, if it's usable.
+    /// The operation playing a built-in part, if it's usable. When the
+    /// built-in one was deleted, the first usable one of the same kind
+    /// (outline or fill) stands in.
     pub fn op(&self, op: Operation) -> Option<&MaterialOp> {
-        self.op_by_id(op.id()).filter(|o| o.enabled)
+        match self.op_by_id(op.id()) {
+            Some(o) => Some(o).filter(|o| o.enabled),
+            None => self.ops_for(op.mode()).next(),
+        }
     }
 
     /// Layer settings for a built-in part, if the material has it.
@@ -479,5 +484,30 @@ mod tests {
         back.take_from(&layer);
         assert_eq!(back.outputs, op.outputs);
         assert_eq!(back.air, AirMode::Off);
+    }
+}
+
+#[cfg(test)]
+mod delete_tests {
+    use super::*;
+
+    #[test]
+    fn built_in_ops_can_be_deleted() {
+        let mut m = UserMaterial::default();
+        m.ops.retain(|o| o.id != "cut");
+        let mut own = MaterialOp {
+            name: "Slow cut".into(),
+            ..Default::default()
+        };
+        own.speed_mm_min = 200.0;
+        m.ops.push(own);
+        // Score is the first outline left, so it plays the cut's part.
+        assert_eq!(m.op(Operation::Cut).unwrap().id, "score");
+        m.ops.retain(|o| o.id == "engrave");
+        assert!(m.op(Operation::Cut).is_none());
+        // Saved and loaded, an emptied material stays empty.
+        m.ops.clear();
+        let back: UserMaterial = serde_json::from_str(&serde_json::to_string(&m).unwrap()).unwrap();
+        assert!(back.ops.is_empty());
     }
 }
