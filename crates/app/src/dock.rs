@@ -101,6 +101,33 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
             );
         }
     });
+    if app.swappable_head() {
+        let laser = app.laser_config_loaded();
+        ui.horizontal_wrapped(|ui| {
+            if app.head_task.is_some() {
+                ui.spinner();
+                ui.label(tr("Switching modes…"));
+                return;
+            }
+            ui.label(
+                RichText::new(if laser {
+                    tr("Laser mode")
+                } else {
+                    tr("Printer mode")
+                })
+                .size(12.0)
+                .color(if laser { theme::accent() } else { theme::ok() }),
+            );
+            let label = if laser {
+                tr("Back to printer mode…")
+            } else {
+                tr("Switch to laser mode…")
+            };
+            if ui.add_enabled(can, egui::Button::new(label)).clicked() {
+                app.head_confirm = Some(!laser);
+            }
+        });
+    }
     let prof = app.settings.profile();
     let has_devices = !prof.devices.is_empty();
     let has_macros = !prof.macros.is_empty() || !app.printer_macros.is_empty();

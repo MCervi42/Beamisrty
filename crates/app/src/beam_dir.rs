@@ -140,14 +140,14 @@ fn body(app: &mut App, b: &mut BeamDir, ui: &mut Ui) -> bool {
             ui.label(tr("Power from"));
             ui.horizontal(|ui| {
                 ui.add(
-                    egui::DragValue::new(&mut b.from)
+                    crate::calc::drag(&mut b.from)
                         .range(0.5..=100.0)
                         .speed(0.5)
                         .suffix(" %"),
                 );
                 ui.label(tr("to"));
                 ui.add(
-                    egui::DragValue::new(&mut b.to)
+                    crate::calc::drag(&mut b.to)
                         .range(0.5..=100.0)
                         .speed(0.5)
                         .suffix(" %"),
@@ -155,18 +155,18 @@ fn body(app: &mut App, b: &mut BeamDir, ui: &mut Ui) -> bool {
             });
             ui.end_row();
             ui.label(tr("Squares"));
-            ui.add(egui::DragValue::new(&mut b.steps).range(2..=15));
+            ui.add(crate::calc::drag(&mut b.steps).range(2..=15));
             ui.end_row();
             ui.label(tr("Speed"));
             ui.add(
-                egui::DragValue::new(&mut b.speed)
+                crate::calc::drag(&mut b.speed)
                     .range(10.0..=20_000.0)
                     .speed(10.0)
                     .suffix(" mm/min"),
             );
             ui.end_row();
             ui.label(tr("Passes"));
-            ui.add(egui::DragValue::new(&mut b.passes).range(1..=20));
+            ui.add(crate::calc::drag(&mut b.passes).range(1..=20));
             ui.end_row();
         });
     let list = powers(b);
@@ -213,7 +213,7 @@ fn body(app: &mut App, b: &mut BeamDir, ui: &mut Ui) -> bool {
         .show(ui, |ui| {
             ui.label(tr("Along X (top and bottom)"));
             ui.add(
-                egui::DragValue::new(&mut b.x_pct)
+                crate::calc::drag(&mut b.x_pct)
                     .range(0.1..=100.0)
                     .speed(0.1)
                     .max_decimals(1)
@@ -222,7 +222,7 @@ fn body(app: &mut App, b: &mut BeamDir, ui: &mut Ui) -> bool {
             ui.end_row();
             ui.label(tr("Along Y (sides)"));
             ui.add(
-                egui::DragValue::new(&mut b.y_pct)
+                crate::calc::drag(&mut b.y_pct)
                     .range(0.1..=100.0)
                     .speed(0.1)
                     .max_decimals(1)

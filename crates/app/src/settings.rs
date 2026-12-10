@@ -7,7 +7,7 @@ use beamistry_core::placement::{Anchor, PlaceMode};
 use beamistry_core::{
     Connection, Device, DeviceControl, DeviceKind, Firmware, MacroTrigger, UserMacro,
 };
-use egui::{vec2, Color32, DragValue, RichText, Sense, Stroke, Ui};
+use egui::{vec2, Color32, RichText, Sense, Stroke, Ui};
 
 use crate::app::{App, Phase};
 use crate::i18n::tr;
@@ -762,7 +762,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
             t("Laser power"),
             |ui| {
                 ui.add(
-                    DragValue::new(&mut p.laser_watts)
+                    crate::calc::drag(&mut p.laser_watts)
                         .range(0.5..=200.0)
                         .speed(0.1)
                         .suffix(" W"),
@@ -781,13 +781,13 @@ fn machine(app: &mut App, ui: &mut Ui) {
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.add(
-                        DragValue::new(&mut p.bed_width_mm)
+                        crate::calc::drag(&mut p.bed_width_mm)
                             .range(10.0..=3000.0)
                             .suffix(" mm"),
                     );
                     ui.label("×");
                     ui.add(
-                        DragValue::new(&mut p.bed_height_mm)
+                        crate::calc::drag(&mut p.bed_height_mm)
                             .range(10.0..=3000.0)
                             .suffix(" mm"),
                     );
@@ -802,9 +802,9 @@ fn machine(app: &mut App, ui: &mut Ui) {
             |ui| {
                 let r = ui.horizontal_wrapped(|ui| {
                     ui.label("X");
-                    let a = ui.add(DragValue::new(&mut p.bed_x0_mm).range(-1000.0..=1000.0).speed(0.5).suffix(" mm"));
+                    let a = ui.add(crate::calc::drag(&mut p.bed_x0_mm).range(-1000.0..=1000.0).speed(0.5).suffix(" mm"));
                     ui.label("Y");
-                    let b = ui.add(DragValue::new(&mut p.bed_y0_mm).range(-1000.0..=1000.0).speed(0.5).suffix(" mm"));
+                    let b = ui.add(crate::calc::drag(&mut p.bed_y0_mm).range(-1000.0..=1000.0).speed(0.5).suffix(" mm"));
                     a.changed() || b.changed()
                 });
                 // Typed in by hand: the printer's limits no longer replace it.
@@ -821,9 +821,9 @@ fn machine(app: &mut App, ui: &mut Ui) {
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("X");
-                    ui.add(DragValue::new(&mut p.laser_offset_mm[0]).range(-200.0..=200.0).speed(0.05).suffix(" mm"));
+                    ui.add(crate::calc::drag(&mut p.laser_offset_mm[0]).range(-200.0..=200.0).speed(0.05).suffix(" mm"));
                     ui.label("Y");
-                    ui.add(DragValue::new(&mut p.laser_offset_mm[1]).range(-200.0..=200.0).speed(0.05).suffix(" mm"))
+                    ui.add(crate::calc::drag(&mut p.laser_offset_mm[1]).range(-200.0..=200.0).speed(0.05).suffix(" mm"))
                 })
                 .inner
             },
@@ -839,7 +839,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
             t("Travel speed"),
             |ui| {
                 ui.add(
-                    DragValue::new(&mut p.travel_speed_mm_min)
+                    crate::calc::drag(&mut p.travel_speed_mm_min)
                         .range(100.0..=60_000.0)
                         .speed(10.0)
                         .suffix(" mm/min"),
@@ -852,7 +852,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
             t("Acceleration"),
             |ui| {
                 ui.add(
-                    DragValue::new(&mut p.accel_mm_s2)
+                    crate::calc::drag(&mut p.accel_mm_s2)
                         .range(50.0..=50_000.0)
                         .speed(10.0)
                         .suffix(" mm/s²"),
@@ -868,13 +868,13 @@ fn machine(app: &mut App, ui: &mut Ui) {
         row(
             ui,
             t("Pointer power"),
-            |ui| ui.add(DragValue::new(&mut p.pointer_power_pct).range(0.0..=5.0).speed(0.05).suffix(" %")),
+            |ui| ui.add(crate::calc::drag(&mut p.pointer_power_pct).range(0.0..=5.0).speed(0.05).suffix(" %")),
             t("Framing with the laser on at this power makes the path visible. 0 = laser off. Diode lasers show a dot at about 0.5–2 %."),
         );
         row(
             ui,
             t("Framing speed"),
-            |ui| ui.add(DragValue::new(&mut p.frame_speed_mm_min).range(60.0..=30_000.0).speed(20.0).suffix(" mm/min")),
+            |ui| ui.add(crate::calc::drag(&mut p.frame_speed_mm_min).range(60.0..=30_000.0).speed(20.0).suffix(" mm/min")),
             t("How fast the head goes round the job while framing, with the pointer or with the laser off."),
         );
     });
@@ -919,15 +919,15 @@ fn machine(app: &mut App, ui: &mut Ui) {
                 row(
                     ui,
                     t("Focus height"),
-                    |ui| ui.add(DragValue::new(&mut z.focus_height_mm).range(0.0..=500.0).speed(0.1).suffix(" mm")),
+                    |ui| ui.add(crate::calc::drag(&mut z.focus_height_mm).range(0.0..=500.0).speed(0.1).suffix(" mm")),
                     t("Z where the laser is sharpest on the bare bed. Material thickness is added."),
                 );
                 row(ui, t("Focus at job start"), |ui| ui.checkbox(&mut z.auto_focus, t("Move Z automatically")), "");
-                row(ui, t("Lift after job"), |ui| ui.add(DragValue::new(&mut z.end_lift_mm).range(0.0..=100.0).suffix(" mm")), "");
+                row(ui, t("Lift after job"), |ui| ui.add(crate::calc::drag(&mut z.end_lift_mm).range(0.0..=100.0).suffix(" mm")), "");
                 row(
                     ui,
                     t("Z speed"),
-                    |ui| ui.add(DragValue::new(&mut z.feed_mm_min).range(10.0..=6000.0).speed(10.0).suffix(" mm/min")),
+                    |ui| ui.add(crate::calc::drag(&mut z.feed_mm_min).range(10.0..=6000.0).speed(10.0).suffix(" mm/min")),
                     "",
                 );
             });
@@ -954,7 +954,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
                     let l = ui.label(t("Probe offset"));
                     let mut off = z.probe_offset_mm.unwrap_or(0.0);
                     if ui
-                        .add(DragValue::new(&mut off).range(-100.0..=100.0).speed(0.01).suffix(" mm"))
+                        .add(crate::calc::drag(&mut off).range(-100.0..=100.0).speed(0.01).suffix(" mm"))
                         .labelled_by(l.id)
                         .on_hover_text(t("Focus height minus the height where the probe triggers, both on the bare bed."))
                         .changed()
@@ -1017,9 +1017,9 @@ fn direction_power(app: &mut App, ui: &mut Ui) {
                 ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut d.enabled, t("On"));
                     ui.label(t("Along X"));
-                    ui.add(DragValue::new(&mut d.x_pct).range(0.1..=100.0).speed(0.1).max_decimals(1).suffix(" %"));
+                    ui.add(crate::calc::drag(&mut d.x_pct).range(0.1..=100.0).speed(0.1).max_decimals(1).suffix(" %"));
                     ui.label(t("Along Y"));
-                    ui.add(DragValue::new(&mut d.y_pct).range(0.1..=100.0).speed(0.1).max_decimals(1).suffix(" %"));
+                    ui.add(crate::calc::drag(&mut d.y_pct).range(0.1..=100.0).speed(0.1).max_decimals(1).suffix(" %"));
                 });
                 if let Some([fx, fy]) = d.factors() {
                     ui.label(RichText::new(crate::i18n::tf("X gets {}, Y gets {} of each layer's power.", &[&format!("{:.0} %", fx * 100.0), &format!("{:.0} %", fy * 100.0)])).size(12.0));
@@ -1074,7 +1074,7 @@ fn devices(app: &mut App, ui: &mut Ui) {
                     let mut pct = d.job_level * 100.0;
                     let l = ui.label(tr("at"));
                     if ui
-                        .add(DragValue::new(&mut pct).range(1.0..=100.0).suffix(" %"))
+                        .add(crate::calc::drag(&mut pct).range(1.0..=100.0).suffix(" %"))
                         .labelled_by(l.id)
                         .changed()
                     {
@@ -1532,7 +1532,7 @@ fn jobs(app: &mut App, ui: &mut Ui) {
             t("Jog speed"),
             |ui| {
                 ui.add(
-                    DragValue::new(&mut s.jog_feed_mm_min)
+                    crate::calc::drag(&mut s.jog_feed_mm_min)
                         .range(10.0..=20_000.0)
                         .speed(10.0)
                         .suffix(" mm/min"),
@@ -1558,7 +1558,7 @@ fn jobs(app: &mut App, ui: &mut Ui) {
             t("Z step"),
             |ui| {
                 ui.add(
-                    DragValue::new(&mut s.z_step_mm)
+                    crate::calc::drag(&mut s.z_step_mm)
                         .range(0.01..=50.0)
                         .speed(0.05)
                         .suffix(" mm"),

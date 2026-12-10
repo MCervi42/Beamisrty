@@ -7,7 +7,7 @@
 
 use beamistry_core::cards::{self, Axes, Card, Spot};
 use beamistry_core::devices::{MacroTrigger, UserMacro};
-use egui::{pos2, vec2, Color32, DragValue, Painter, Rect, RichText, Stroke, Ui};
+use egui::{pos2, vec2, Color32, Painter, Rect, RichText, Stroke, Ui};
 
 use crate::app::App;
 use crate::i18n::{tf, tr};
@@ -229,7 +229,7 @@ fn optional_num(ui: &mut Ui, label: &str, v: &mut Option<f64>) {
         *v = if on { Some(0.0) } else { None };
     }
     if let Some(x) = v {
-        ui.add(DragValue::new(x).speed(0.5).suffix(" mm"));
+        ui.add(crate::calc::drag(x).speed(0.5).suffix(" mm"));
     }
 }
 
@@ -273,7 +273,7 @@ fn sentence(ui: &mut Ui, card: &mut Card, devices: &[String], printer_macros: &[
             optional_num(ui, "Z", z);
             ui.label(tr("at"));
             ui.add(
-                DragValue::new(speed)
+                crate::calc::drag(speed)
                     .range(10.0..=60_000.0)
                     .speed(10.0)
                     .suffix(" mm/min"),
@@ -293,7 +293,7 @@ fn sentence(ui: &mut Ui, card: &mut Card, devices: &[String], printer_macros: &[
             small(ui, tr("Go to focus height"));
             ui.label("+");
             ui.add(
-                DragValue::new(offset)
+                crate::calc::drag(offset)
                     .range(-30.0..=30.0)
                     .speed(0.1)
                     .suffix(" mm"),
@@ -324,7 +324,7 @@ fn sentence(ui: &mut Ui, card: &mut Card, devices: &[String], printer_macros: &[
         }
         Card::Wait { seconds } => {
             small(ui, tr("Wait"));
-            ui.add(DragValue::new(seconds).range(0.0..=3600.0).speed(0.1));
+            ui.add(crate::calc::drag(seconds).range(0.0..=3600.0).speed(0.1));
             ui.label(tr("seconds"));
         }
         Card::Finish => small(ui, tr("Wait until all moves are done")),
@@ -340,7 +340,7 @@ fn sentence(ui: &mut Ui, card: &mut Card, devices: &[String], printer_macros: &[
                     .hint_text("extruder"),
             );
             ui.label(tr("to"));
-            ui.add(DragValue::new(target).range(0.0..=400.0).suffix(" °C"));
+            ui.add(crate::calc::drag(target).range(0.0..=400.0).suffix(" °C"));
             ui.checkbox(wait, tr("and wait"));
         }
         Card::WaitTemp {
@@ -353,7 +353,7 @@ fn sentence(ui: &mut Ui, card: &mut Card, devices: &[String], printer_macros: &[
             ui.label(tr("is"));
             ui.selectable_value(below, true, tr("below"));
             ui.selectable_value(below, false, tr("above"));
-            ui.add(DragValue::new(value).range(-20.0..=400.0).suffix(" °C"));
+            ui.add(crate::calc::drag(value).range(-20.0..=400.0).suffix(" °C"));
         }
         Card::Message { text } => {
             small(ui, tr("Show"));
@@ -367,7 +367,7 @@ fn sentence(ui: &mut Ui, card: &mut Card, devices: &[String], printer_macros: &[
         }
         Card::Repeat { times, .. } => {
             small(ui, tr("Repeat"));
-            ui.add(DragValue::new(times).range(1..=100));
+            ui.add(crate::calc::drag(times).range(1..=100));
             ui.label(tr("times:"));
         }
         Card::RunMacro { name } => {

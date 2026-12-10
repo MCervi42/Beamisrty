@@ -854,6 +854,44 @@ impl Document {
             .collect()
     }
 
+    /// Copies of shapes with their layers, for the clipboard.
+    pub fn copy_out(&self, ids: &[ShapeId]) -> Vec<(Shape, Layer)> {
+        ids.iter()
+            .filter_map(|&id| {
+                let s = self.shapes.get(id)?;
+                Some((s.clone(), self.layers.get(s.layer)?.clone()))
+            })
+            .collect()
+    }
+
+    /// Puts copied shapes in, moved by (dx, dy). A layer of the same colour
+    /// is used if there is one; otherwise the copied layer comes too.
+    /// Groups among them become new groups.
+    pub fn paste(&mut self, items: &[(Shape, Layer)], dx: f64, dy: f64) -> Vec<ShapeId> {
+        let t = Affine::translate((dx, dy));
+        let mut groups = std::collections::HashMap::new();
+        let mut next = self.next_group();
+        items
+            .iter()
+            .map(|(shape, layer)| {
+                let id = match self.layers.iter().find(|(_, l)| l.color == layer.color) {
+                    Some((id, _)) => id,
+                    None => self.add_layer(layer.clone()),
+                };
+                let mut s = shape.clone();
+                s.layer = id;
+                s.apply(t);
+                s.group = s.group.map(|g| {
+                    *groups.entry(g).or_insert_with(|| {
+                        next += 1;
+                        next - 1
+                    })
+                });
+                self.shapes.insert(s)
+            })
+            .collect()
+    }
+
     /// Bounding box of all shapes, or `None` for an empty document.
     pub fn bounds(&self) -> Option<Rect> {
         self.bounds_of(&self.shape_ids())
@@ -1126,6 +1164,28 @@ mod tests {
             doc.bounds_of(&copies),
             Some(Rect::new(5.0, 5.0, 15.0, 15.0))
         );
+    }
+
+    #[test]
+    fn paste_into_another_document() {
+        let mut a = Document::new();
+        let l = a.layer_for_color(PALETTE[2]);
+        let s1 = a.add_shape(l, square(10.0)).unwrap();
+        let s2 = a.add_shape(l, square(4.0)).unwrap();
+        a.group(&[s1, s2]);
+        let items = a.copy_out(&[s1, s2]);
+        let mut b = Document::new();
+        let ids = b.paste(&items, 20.0, 0.0);
+        assert_eq!(b.shape_count(), 2);
+        assert_eq!(b.bounds_of(&ids), Some(Rect::new(20.0, 0.0, 30.0, 10.0)));
+        // The layer came along, and the pasted shapes are a group again.
+        let sh = b.shape(ids[0]).unwrap();
+        assert_eq!(b.layer(sh.layer).unwrap().color, PALETTE[2]);
+        assert!(sh.group.is_some() && sh.group == b.shape(ids[1]).unwrap().group);
+        let first = sh.group;
+        // Pasting again in the same document makes a separate group.
+        let again = b.paste(&items, 40.0, 0.0);
+        assert_ne!(b.shape(again[0]).unwrap().group, first);
     }
 
     #[test]

@@ -87,6 +87,9 @@ pub enum Event {
     /// Beamistry's own macros on the printer (OPENLASER_*), upper case:
     /// tells which version of the laser config is installed.
     LaserMacros(Vec<String>),
+    /// A mode button on the printer asked for printer mode (false) or
+    /// laser mode (true).
+    SwitchRequest(bool),
     /// Printer macros that are about printing (extruder, filament,
     /// heaters): hidden in the laser's macro buttons.
     PrintingMacros(Vec<String>),
@@ -189,9 +192,16 @@ impl MachineHandle {
     }
 }
 
+/// How long polling may fail before the connection counts as lost: long
+/// enough for Klipper to restart.
+const DROP_AFTER: Duration = Duration::from_secs(45);
+
 fn machine_thread(rx: Receiver<Command>, tx: Sender<Event>, wake: impl Fn()) {
     let mut machine: Option<Box<dyn Machine>> = None;
     let mut events = Vec::new();
+    // A restart (install, mode switch) makes Moonraker answer with errors
+    // for a while: the connection only drops after this long of them.
+    let mut failing_since: Option<Instant> = None;
     loop {
         // Handle every waiting command, then poll the machine.
         loop {
@@ -208,12 +218,28 @@ fn machine_thread(rx: Receiver<Command>, tx: Sender<Event>, wake: impl Fn()) {
             handle(cmd, &mut machine, &mut events);
         }
         if let Some(m) = machine.as_mut() {
-            if let Err(e) = m.poll(&mut events) {
-                machine = None;
-                events.push(Event::Disconnected {
-                    reason: Some(e.to_string()),
-                });
+            match m.poll(&mut events) {
+                Ok(()) => {
+                    if failing_since.take().is_some() {
+                        events.push(Event::Log("Connection back".into()));
+                    }
+                }
+                Err(e) => {
+                    let since = *failing_since.get_or_insert_with(|| {
+                        events.push(Event::Log(format!("Connection trouble, retrying: {e}")));
+                        Instant::now()
+                    });
+                    if since.elapsed() > DROP_AFTER {
+                        machine = None;
+                        failing_since = None;
+                        events.push(Event::Disconnected {
+                            reason: Some(e.to_string()),
+                        });
+                    }
+                }
             }
+        } else {
+            failing_since = None;
         }
         if !events.is_empty() {
             for e in events.drain(..) {

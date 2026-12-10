@@ -214,8 +214,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         crate::preview::overlays(app, ui, r);
     }
 
-    // Right-click menu: move the laser, place the job, mark the material.
-    if placing {
+    // Right-click menu: copy and paste in Design; move the laser, place
+    // the job, mark the material.
+    if placing || app.phase == crate::app::Phase::Design {
         if resp.secondary_clicked() {
             app.canvas.menu_at = resp.interact_pointer_pos().map(|p| app.view.to_world(r, p));
         }

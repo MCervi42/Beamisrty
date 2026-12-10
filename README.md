@@ -73,8 +73,10 @@ More in [`docs/screens/`](docs/screens/).
   timeout. Inverted lasers, and a spare output that powers the laser supply
   only during jobs, are supported.
 - **Swappable heads that share pins:** printer mode and laser mode, switched
-  from the Device page or Prepare. Files are backed up on every switch, a
-  failed restart is rolled back, and `SAVE_CONFIG` is blocked in laser mode
+  from the Device page, the Machine panel or Tools, or from the printer's own
+  screen: the `OPENLASER_PRINTER_MODE` and `OPENLASER_LASER_MODE` macros ask
+  Beamistry (while it's connected) to switch. A failed restart is rolled
+  back, and `SAVE_CONFIG` is blocked in laser mode
   so saved values aren't lost. The mode is read from the printer's files, so
   it shows even while Klipper is stopped.
 - **Clean laser mode:** laser mode can keep only the boards, motors, drivers
@@ -99,7 +101,11 @@ More in [`docs/screens/`](docs/screens/).
   limits if needed, then the bed's four corners. Beamistry writes the laser's
   own coordinates to Klipper: X 0 Y 0 on the bed's front-left corner, the
   whole travel usable, the area outside the bed below 0 (shaded on the
-  canvas). Without a laser mode it uses the corners as the work area.
+  canvas). Without a laser mode it uses the corners as the work area. Home X
+  and Home Y are a click away if the head runs into an end; once the axis
+  ends are measured they stop the moves while you find the corners. Every
+  point can be typed in instead of driven to, and if you know the bed's size,
+  one corner is enough: Beamistry works out the other three.
 - **Framing at your speed,** with the pointer or with the laser off.
 - **Power by direction:** diode lasers with a rectangular spot cut deeper
   along one axis. A test (a square at each power) finds what each direction
@@ -123,12 +129,16 @@ More in [`docs/screens/`](docs/screens/).
 ### Design
 
 - **Canvas:** select, move, scale (free or proportional), rotate, flip,
-  group, undo; rulers, guides, snapping, four bed looks.
+  group, cut, copy and paste (right-click too), undo; rulers, guides,
+  snapping, four bed looks.
+- **Sums in number boxes:** type `90-20.3`, `3*25+2` or `(200-10)/4` in any
+  size, position or setting box.
 - **Import** SVG, DXF (with blocks and layer colours), HPGL/PLT, G-code
   toolpaths, STL parts (outline from above or a cross-section at a height),
   Gerber and drill files, and images, or drop files on the window. A whole
   Gerber set is sorted into copper, outline, drills and silkscreen by itself.
-  **Text** with any font or a single-line font for fast scoring.
+  **Text** with any font (type to search) or a single-line font for fast
+  scoring.
 - **Drawing tools:** rectangle (editable corner radius), ellipse, polygon and
   star, line and polyline, text, point editing, and a measuring tool.
 - **Layer colours** in the Layers panel: pick one to draw on it or move the
@@ -142,7 +152,9 @@ More in [`docs/screens/`](docs/screens/).
   ordered), grayscale or threshold, brightness, contrast, gamma, and a view of
   how it will burn.
 - **Tools:** edit points, weld / subtract / intersect / exclude, offset,
-  align and distribute, arrays, nesting, image tracing.
+  align and distribute, a matrix of copies (3 × 3, 10 × 2, or as many as
+  fit), arranging parts on the material with copies of each or as many as
+  fit, image tracing.
 - **Cuts that fit:** kerf compensation, inner holes first, tabs, lead-ins,
   overcut.
 - **Make menu:**
@@ -253,7 +265,10 @@ The app can update itself from Settings › About.
 - **Restoring:** every config file is backed up before it changes
   (`<file>.openlaser-backup-<time>`). The Device page and the setup assistant
   list the backups; Restore puts all files of that moment back and restarts
-  Klipper. The oldest is your config from before Beamistry changed anything.
+  Klipper. The oldest is your config from before Beamistry changed anything
+  and is always kept; of the rest, the newest 10 are kept (change it, or
+  delete backups, on the Device page). A mode switch that works deletes its
+  own copies, as switching back undoes it.
 
 All repairs back up first, keep the current mode, and restart Klipper.
 
@@ -298,6 +313,7 @@ cargo run -p beamistry-cli -- test-grid -o grid.olp
 | F | Zoom to fit |
 | Arrows (Shift: 10 mm) | Nudge the selection 1 mm |
 | ⌘Z / ⇧⌘Z | Undo / redo |
+| ⌘C / ⌘X / ⌘V | Copy / cut / paste shapes |
 | ⌘D | Duplicate |
 | ⌘G / ⇧⌘G | Group / ungroup |
 | Delete | Delete the selection |

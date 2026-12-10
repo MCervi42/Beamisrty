@@ -7,7 +7,7 @@
 
 use beamistry_core::{testgen, LayerMode, Operation};
 use beamistry_drivers::Command;
-use egui::{vec2, DragValue, RichText, Ui};
+use egui::{vec2, RichText, Ui};
 
 use crate::app::{App, Phase};
 use crate::i18n::tr;
@@ -114,14 +114,20 @@ fn row(
     suffix: &str,
 ) {
     let lbl = ui.label(label);
-    ui.add(DragValue::new(v).range(range).speed(speed).suffix(suffix))
-        .labelled_by(lbl.id);
+    ui.add(
+        crate::calc::drag(v)
+            .range(range)
+            .speed(speed)
+            .suffix(suffix),
+    )
+    .labelled_by(lbl.id);
     ui.end_row();
 }
 
 fn row_n(ui: &mut Ui, label: &'static str, v: &mut usize, range: std::ops::RangeInclusive<usize>) {
     let lbl = ui.label(tr(label));
-    ui.add(DragValue::new(v).range(range)).labelled_by(lbl.id);
+    ui.add(crate::calc::drag(v).range(range))
+        .labelled_by(lbl.id);
     ui.end_row();
 }
 
@@ -182,7 +188,7 @@ fn form(d: &mut ToolDialog, ui: &mut Ui) {
                     );
                 }
                 let lbl = ui.label(tr("Passes"));
-                ui.add(DragValue::new(&mut p.passes).range(1..=20))
+                ui.add(crate::calc::drag(&mut p.passes).range(1..=20))
                     .labelled_by(lbl.id);
                 ui.end_row();
                 row(

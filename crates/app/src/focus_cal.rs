@@ -11,7 +11,7 @@
 
 use beamistry_drivers::Command;
 use beamistry_plan::{Op, Toolpath};
-use egui::{pos2, vec2, Color32, DragValue, RichText, Stroke, Ui};
+use egui::{pos2, vec2, Color32, RichText, Stroke, Ui};
 use kurbo::{PathEl, Point};
 
 use crate::app::{App, Phase};
@@ -256,9 +256,9 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 let l = ui.label(tr("Power"));
-                ui.add(DragValue::new(&mut c.power).range(1.0..=100.0).suffix(" %")).labelled_by(l.id);
+                ui.add(crate::calc::drag(&mut c.power).range(1.0..=100.0).suffix(" %")).labelled_by(l.id);
                 let l = ui.label(tr("Speed"));
-                ui.add(DragValue::new(&mut c.speed).range(50.0..=20000.0).speed(10.0).suffix(" mm/min")).labelled_by(l.id);
+                ui.add(crate::calc::drag(&mut c.speed).range(50.0..=20000.0).speed(10.0).suffix(" mm/min")).labelled_by(l.id);
             });
             ui.label(RichText::new(tr("Use a power that marks without cutting through: the thinnest, sharpest line shows the focus.")).small().color(theme::muted()));
             ui.add_space(6.0);
@@ -279,11 +279,11 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                             c.range = c.range.max(2.0);
                         }
                         let l = ui.label(tr("Around"));
-                        ui.add(DragValue::new(&mut c.centre).speed(0.05).suffix(" mm")).labelled_by(l.id);
+                        ui.add(crate::calc::drag(&mut c.centre).speed(0.05).suffix(" mm")).labelled_by(l.id);
                         let l = ui.label("±");
-                        ui.add(DragValue::new(&mut c.range).range(0.2..=15.0).speed(0.1).suffix(" mm")).labelled_by(l.id);
+                        ui.add(crate::calc::drag(&mut c.range).range(0.2..=15.0).speed(0.1).suffix(" mm")).labelled_by(l.id);
                         let l = ui.label(tr("step"));
-                        ui.add(DragValue::new(&mut c.step).range(0.05..=5.0).speed(0.05).suffix(" mm")).labelled_by(l.id);
+                        ui.add(crate::calc::drag(&mut c.step).range(0.05..=5.0).speed(0.05).suffix(" mm")).labelled_by(l.id);
                     });
                     ui.horizontal_wrapped(|ui| {
                         if ui.add_enabled(connected, theme::primary_button(tr("Burn ladder"))).on_disabled_hover_text(tr("Connect to the machine first")).clicked() {
@@ -327,9 +327,9 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                     ui.label(tr("1. Lay a strip of scrap on the bed under the laser, running left to right. Put a block under its right end, so it rises evenly."));
                     ui.horizontal_wrapped(|ui| {
                         let l = ui.label(tr("Strip length (low end to block)"));
-                        ui.add(DragValue::new(&mut c.length).range(30.0..=400.0).suffix(" mm")).labelled_by(l.id);
+                        ui.add(crate::calc::drag(&mut c.length).range(30.0..=400.0).suffix(" mm")).labelled_by(l.id);
                         let l = ui.label(tr("Block height"));
-                        ui.add(DragValue::new(&mut c.raise).range(1.0..=60.0).speed(0.1).suffix(" mm")).labelled_by(l.id);
+                        ui.add(crate::calc::drag(&mut c.raise).range(1.0..=60.0).speed(0.1).suffix(" mm")).labelled_by(l.id);
                     });
                     ui.label(tr("2. Burn a line along it, with a scale. It starts at the low end, centred on the bed: move the strip to match (frame it first if you like)."));
                     ui.horizontal_wrapped(|ui| {
@@ -369,7 +369,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                         ));
                         ui.horizontal_wrapped(|ui| {
                             let l = ui.label(tr("Laser to bed now (optional)"));
-                            ui.add(DragValue::new(&mut c.lens_to_bed).range(0.0..=200.0).speed(0.1).suffix(" mm")).labelled_by(l.id);
+                            ui.add(crate::calc::drag(&mut c.lens_to_bed).range(0.0..=200.0).speed(0.1).suffix(" mm")).labelled_by(l.id);
                         });
                         if c.lens_to_bed > 0.0 {
                             ui.label(RichText::new(tf(

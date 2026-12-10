@@ -14,6 +14,8 @@ use crate::theme;
 enum Job {
     List(Result<Vec<BackupSet>, String>),
     Restored(Result<KlipperState, String>),
+    /// Deleted (sets), then the list again.
+    Deleted(Result<(usize, Vec<BackupSet>), String>),
 }
 
 #[derive(Default)]
@@ -21,6 +23,8 @@ pub struct Backups {
     sets: Option<Vec<BackupSet>>,
     task: Option<Receiver<Job>>,
     confirm: Option<usize>,
+    confirm_delete: Option<usize>,
+    deleted: Option<usize>,
     result: Option<Result<KlipperState, String>>,
     error: Option<String>,
 }
@@ -54,6 +58,11 @@ pub fn panel(app: &mut App, ui: &mut Ui, url: &str) {
                     b.result = Some(r);
                     b.sets = None;
                 }
+                Job::Deleted(Ok((n, sets))) => {
+                    b.deleted = Some(n);
+                    b.sets = Some(sets);
+                }
+                Job::Deleted(Err(e)) => b.error = Some(e),
             }
         } else {
             ui.ctx()
@@ -112,6 +121,38 @@ pub fn panel(app: &mut App, ui: &mut Ui, url: &str) {
                 }
                 return;
             };
+            let files: usize = sets.iter().map(|s| s.files.len()).sum();
+            let mut keep = app.settings.backups_keep;
+            let mut prune = false;
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tf("{} backups ({} files).", &[&sets.len(), &files]));
+                ui.label(tr("Keep the newest"));
+                ui.add(crate::calc::drag(&mut keep).range(0..=100))
+                    .on_hover_text(tr(
+                        "Older ones are deleted after each change. The oldest, your config from before Beamistry, always stays. 0 keeps everything.",
+                    ));
+                prune = ui
+                    .add_enabled(
+                        keep > 0 && !beamistry_drivers::setup::sets_to_prune(&sets, keep).is_empty(),
+                        egui::Button::new(tr("Clean up now")),
+                    )
+                    .clicked();
+            });
+            if let Some(n) = b.deleted {
+                ui.label(RichText::new(tf("Deleted {} backups.", &[&n])).color(theme::ok()));
+            }
+            let mut delete: Option<BackupSet> = None;
+            if prune {
+                let (tx, rx) = channel();
+                let url = url.to_string();
+                std::thread::spawn(move || {
+                    let r = Setup::new(&url)
+                        .and_then(|s| Ok((s.prune_backups(keep)?, s.backup_sets()?)))
+                        .map_err(|e| e.to_string());
+                    let _ = tx.send(Job::Deleted(r));
+                });
+                b.task = Some(rx);
+            }
             if sets.is_empty() {
                 ui.label(tr("No Beamistry backups on this printer."));
             } else {
@@ -148,10 +189,45 @@ pub fn panel(app: &mut App, ui: &mut Ui, url: &str) {
                         if ui.button(tr("Cancel")).clicked() {
                             b.confirm = None;
                         }
-                    } else if ui.button(tr("Restore")).clicked() {
-                        b.confirm = Some(i);
+                    } else if b.confirm_delete == Some(i) {
+                        if ui.add(theme::danger_button(tr("Yes, delete"))).clicked() {
+                            delete = Some(set.clone());
+                            b.confirm_delete = None;
+                        }
+                        if ui.button(tr("Cancel")).clicked() {
+                            b.confirm_delete = None;
+                        }
+                    } else {
+                        if ui.button(tr("Restore")).clicked() {
+                            b.confirm = Some(i);
+                        }
+                        if ui.button(tr("Delete")).clicked() {
+                            b.confirm_delete = Some(i);
+                        }
                     }
                 });
             }
+            if sets.len() > 12 {
+                ui.label(
+                    RichText::new(tf("and {} older…", &[&(sets.len() - 12)]))
+                        .color(theme::muted())
+                        .size(12.0),
+                );
+            }
+            if let Some(set) = delete {
+                let (tx, rx) = channel();
+                let url = url.to_string();
+                std::thread::spawn(move || {
+                    let r = Setup::new(&url)
+                        .and_then(|s| {
+                            s.delete_set(&set)?;
+                            Ok((1, s.backup_sets()?))
+                        })
+                        .map_err(|e| e.to_string());
+                    let _ = tx.send(Job::Deleted(r));
+                });
+                b.task = Some(rx);
+            }
+            app.settings.backups_keep = keep;
         });
 }

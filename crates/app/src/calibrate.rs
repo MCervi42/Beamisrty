@@ -9,7 +9,7 @@
 
 use beamistry_core::{Document, LayerMode, PALETTE};
 use beamistry_drivers::Command;
-use egui::{DragValue, RichText, Ui};
+use egui::{RichText, Ui};
 use kurbo::Affine;
 
 use crate::app::{App, Phase};
@@ -103,9 +103,9 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
             step(ui, 1, tr("Mark the point with the print head"), tr("With the print head fitted, move to the point. Lower the nozzle onto masking tape (or push a pin through paper) to leave a small mark."));
             ui.horizontal_wrapped(|ui| {
                 let l = ui.label("X");
-                ui.add(DragValue::new(&mut c.x).speed(1.0).suffix(" mm")).labelled_by(l.id);
+                ui.add(crate::calc::drag(&mut c.x).speed(1.0).suffix(" mm")).labelled_by(l.id);
                 let l = ui.label("Y");
-                ui.add(DragValue::new(&mut c.y).speed(1.0).suffix(" mm")).labelled_by(l.id);
+                ui.add(crate::calc::drag(&mut c.y).speed(1.0).suffix(" mm")).labelled_by(l.id);
                 if ui.add_enabled(connected, egui::Button::new(tr("Move there"))).on_disabled_hover_text(tr("Connect to the machine first")).clicked() {
                     action = Some("move");
                 }
@@ -114,9 +114,9 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
             step(ui, 2, tr("Burn the target with the laser"), tr("Fit the laser head and burn the target at the same point. It's a cross with millimetre scales; keep the mark visible (low power on tape is enough)."));
             ui.horizontal_wrapped(|ui| {
                 let l = ui.label(tr("Power"));
-                ui.add(DragValue::new(&mut c.power).range(1.0..=100.0).suffix(" %")).labelled_by(l.id);
+                ui.add(crate::calc::drag(&mut c.power).range(1.0..=100.0).suffix(" %")).labelled_by(l.id);
                 let l = ui.label(tr("Speed"));
-                ui.add(DragValue::new(&mut c.speed).range(50.0..=20000.0).speed(10.0).suffix(" mm/min")).labelled_by(l.id);
+                ui.add(crate::calc::drag(&mut c.speed).range(50.0..=20000.0).speed(10.0).suffix(" mm/min")).labelled_by(l.id);
             });
             ui.horizontal_wrapped(|ui| {
                 if ui.add_enabled(connected, theme::primary_button(tr("Burn target"))).on_disabled_hover_text(tr("Connect to the machine first")).clicked() {
@@ -130,9 +130,9 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
             step(ui, 3, tr("Read where the mark is"), tr("Find the nozzle mark on the scales: how far right (or left, minus) and up (or down, minus) of the cross's centre is it?"));
             ui.horizontal_wrapped(|ui| {
                 let l = ui.label(tr("Mark at X"));
-                ui.add(DragValue::new(&mut c.mark_x).range(-12.0..=12.0).speed(0.05).suffix(" mm")).labelled_by(l.id);
+                ui.add(crate::calc::drag(&mut c.mark_x).range(-12.0..=12.0).speed(0.05).suffix(" mm")).labelled_by(l.id);
                 let l = ui.label("Y");
-                ui.add(DragValue::new(&mut c.mark_y).range(-12.0..=12.0).speed(0.05).suffix(" mm")).labelled_by(l.id);
+                ui.add(crate::calc::drag(&mut c.mark_y).range(-12.0..=12.0).speed(0.05).suffix(" mm")).labelled_by(l.id);
             });
             let r = c.result();
             ui.label(RichText::new(tf("Laser offset: X {} mm, Y {} mm", &[&format!("{:+.2}", r[0]), &format!("{:+.2}", r[1])])).strong().color(theme::accent()));

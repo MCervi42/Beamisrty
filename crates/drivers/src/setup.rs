@@ -97,6 +97,20 @@ fn is_backup(path: &str) -> bool {
     path.contains("openlaser-backup") || path.contains(".backup-") || path.ends_with(".bkp")
 }
 
+/// How many backup sets to keep on the printer (the oldest, the config from
+/// before Beamistry changed anything, is always kept too). 0 keeps all.
+/// The app sets it from its settings.
+pub static KEEP_BACKUPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(10);
+
+/// Which backup sets to delete to keep the newest `keep` (newest first in,
+/// as `backup_sets` gives them). The oldest is never deleted.
+pub fn sets_to_prune(sets: &[BackupSet], keep: usize) -> Vec<BackupSet> {
+    if keep == 0 || sets.len() <= keep + 1 {
+        return Vec::new();
+    }
+    sets[keep..sets.len() - 1].to_vec()
+}
+
 /// Klipper's state after a restart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KlipperState {
@@ -175,6 +189,40 @@ impl Setup {
             json!({ "source": format!("config/{source}"), "dest": format!("config/{dest}") }),
         )?;
         Ok(())
+    }
+
+    fn delete_file(&self, path: &str) -> Result<()> {
+        let url = format!("{}/server/files/config/{}", self.base, encode_path(path));
+        self.agent.delete(&url).call()?;
+        Ok(())
+    }
+
+    /// Deletes every file of a backup set.
+    pub fn delete_set(&self, set: &BackupSet) -> Result<()> {
+        for (_, backup) in &set.files {
+            self.delete_file(backup)?;
+        }
+        Ok(())
+    }
+
+    /// Deletes older backup sets, keeping the newest `keep` and the oldest.
+    /// Returns how many sets were deleted.
+    pub fn prune_backups(&self, keep: usize) -> Result<usize> {
+        let sets = self.backup_sets()?;
+        let old = sets_to_prune(&sets, keep);
+        for set in &old {
+            self.delete_set(set)?;
+        }
+        Ok(old.len())
+    }
+
+    /// Pruning after a change, by the app's setting; a failure here
+    /// doesn't fail the change.
+    fn tidy(&self) {
+        let keep = KEEP_BACKUPS.load(std::sync::atomic::Ordering::Relaxed);
+        if keep > 0 {
+            let _ = self.prune_backups(keep);
+        }
     }
 
     fn upload_config(&self, name: &str, text: &str) -> Result<()> {
@@ -257,6 +305,7 @@ impl Setup {
             )?;
             include_added = true;
         }
+        self.tidy();
         Ok(Installed {
             printer_backup,
             openlaser_backup,
@@ -302,6 +351,7 @@ impl Setup {
         }
         if !fixed.is_empty() {
             self.restart_and_wait(Duration::from_secs(60))?;
+            self.tidy();
         }
         Ok(fixed)
     }
@@ -384,7 +434,18 @@ impl Setup {
         };
         self.upload_config(shared::MODE_FILE, &shared::mode_file(laser))?;
         let state = self.restart_and_wait(Duration::from_secs(60))?;
+        // The switch's own copies only serve to undo it if Klipper doesn't
+        // start: once it does, switching back is the undo, so they go.
+        let drop_copies = || {
+            for (_, b) in &backups {
+                let _ = self.delete_file(b);
+            }
+            if let Some(b) = &mode_backup {
+                let _ = self.delete_file(b);
+            }
+        };
         if state.ready {
+            drop_copies();
             return Ok(ModeSwitch {
                 laser,
                 state,
@@ -397,6 +458,7 @@ impl Setup {
         // thermistor reads as missing. The config is right; the head isn't.
         let msg = state.message.to_lowercase();
         if !laser && (msg.contains("adc out of range") || msg.contains("thermistor")) {
+            drop_copies();
             return Ok(ModeSwitch {
                 laser,
                 state,
@@ -461,6 +523,7 @@ impl Setup {
         self.upload_config(FRAME_FILE, frame_cfg)?;
         let state = self.restart_and_wait(Duration::from_secs(60))?;
         if state.ready {
+            self.tidy();
             return Ok(FrameWrite {
                 state,
                 rolled_back: false,
@@ -617,6 +680,24 @@ fn timestamp() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pruning_keeps_newest_and_oldest() {
+        let sets: Vec<BackupSet> = (0..6)
+            .rev()
+            .map(|stamp| BackupSet {
+                stamp,
+                files: vec![],
+            })
+            .collect();
+        let gone: Vec<u64> = super::sets_to_prune(&sets, 2)
+            .iter()
+            .map(|s| s.stamp)
+            .collect();
+        assert_eq!(gone, vec![3, 2, 1]);
+        assert!(super::sets_to_prune(&sets, 0).is_empty());
+        assert!(super::sets_to_prune(&sets, 5).is_empty());
+    }
+
     use super::*;
     use std::collections::HashMap;
     use std::io::{BufRead, BufReader, Read, Write};

@@ -4,7 +4,7 @@
 //! console, and a link to the printer's web interface.
 
 use beamistry_drivers::Command;
-use egui::{vec2, DragValue, RichText, Ui};
+use egui::{vec2, RichText, Ui};
 
 use crate::app::{App, Link};
 use crate::i18n::{tf, tr};
@@ -174,7 +174,7 @@ fn temperatures(app: &mut App, ui: &mut Ui) {
                         let mut v = target;
                         let r = ui
                             .add(
-                                DragValue::new(&mut v)
+                                crate::calc::drag(&mut v)
                                     .range(0.0..=350.0)
                                     .suffix(" °C target"),
                             )

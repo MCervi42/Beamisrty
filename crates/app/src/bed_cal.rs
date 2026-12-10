@@ -58,6 +58,15 @@ pub struct BedCal {
     ends: [[Option<f64>; 2]; 2],
     /// Front left, front right, back right, back left.
     corners: [Option<[f64; 2]>; 4],
+    /// Only the front-left corner is found; the others come from the bed
+    /// size typed in.
+    by_size: bool,
+    /// The bed's width and depth, for `by_size`.
+    size: [f64; 2],
+    /// The measured axis ends stop moves in the corner steps.
+    barriers: bool,
+    /// A move was cut short by the measured ends.
+    stopped: bool,
     /// Where the head was right after homing.
     home_pos: Option<[f64; 2]>,
     waiting_home: bool,
@@ -89,7 +98,8 @@ impl BedCal {
         if self.full {
             v.extend([Stage::XEnds, Stage::YEnds]);
         }
-        v.extend((0..4).map(Stage::Corner));
+        let n = if self.by_size { 1 } else { 4 };
+        v.extend((0..n).map(Stage::Corner));
         v.push(Stage::Result);
         v
     }
@@ -128,6 +138,13 @@ pub fn open(app: &mut App) {
         step_mm: 10.0,
         ends: [[None; 2]; 2],
         corners: [None; 4],
+        by_size: false,
+        size: {
+            let p = app.settings.profile();
+            [p.bed_width_mm, p.bed_height_mm]
+        },
+        barriers: true,
+        stopped: false,
         home_pos: None,
         waiting_home: false,
         homed_here: false,
@@ -436,20 +453,87 @@ fn note(ui: &mut Ui, s: &str, color: egui::Color32) {
 
 /// Moves the head, past Klipper's limits if needed (measuring the axes),
 /// with the pointer kept on.
+/// A move cut to the measured ends of the axes (in the corner steps, once
+/// both ends of an axis are known).
+fn within_ends(c: &BedCal, pos: Option<[f64; 2]>, d: [f64; 2]) -> [f64; 2] {
+    let Some(p) = pos else { return d };
+    if !c.barriers || !matches!(c.stage, Stage::Corner(_)) {
+        return d;
+    }
+    let mut out = d;
+    for k in 0..2 {
+        if let [Some(a), Some(b)] = c.ends[k] {
+            let (lo, hi) = (a.min(b), a.max(b));
+            let to = (p[k] + d[k]).clamp(lo, hi.max(lo));
+            // Already past an end: only moves back in are allowed.
+            out[k] = if p[k] < lo {
+                d[k].max(0.0)
+            } else if p[k] > hi {
+                d[k].min(0.0)
+            } else {
+                to - p[k]
+            };
+        }
+    }
+    out
+}
+
 fn free_move(app: &mut App, c: &mut BedCal, dx: f64, dy: f64) {
     if c.full {
         let f = app.settings.jog_feed_mm_min;
+        let want = [dx * c.step_mm, dy * c.step_mm];
+        let [mx, my] = within_ends(c, here(app, c), want);
+        c.stopped = (mx - want[0]).abs() > 1e-6 || (my - want[1]).abs() > 1e-6;
+        if mx.abs() < 1e-6 && my.abs() < 1e-6 {
+            return;
+        }
         app.keep_pointer();
-        app.run_now(format!(
-            "OPENLASER_FREE_JOG X={:.3} Y={:.3} F={f:.0}",
-            dx * c.step_mm,
-            dy * c.step_mm
-        ));
+        app.run_now(format!("OPENLASER_FREE_JOG X={mx:.3} Y={my:.3} F={f:.0}"));
         c.moved_free = true;
     } else {
         app.settings.jog_step_mm = c.step_mm;
         app.jog(dx, dy);
     }
+}
+
+/// Homes one axis. In the full guide that axis' shift from moves past the
+/// limits is cleared too, and the true position asked for again.
+fn home_axis(app: &mut App, c: &mut BedCal, axis: &str) {
+    c.stopped = false;
+    if c.full {
+        let var = if axis == "X" { "off_x" } else { "off_y" };
+        app.free_pos = None;
+        app.run_now(format!(
+            "G28 {axis}\nSET_GCODE_VARIABLE MACRO=OPENLASER_FREE_JOG VARIABLE={var} VALUE=0\nOPENLASER_FREE_JOG X=0 Y=0"
+        ));
+    } else {
+        app.run_now(format!("G28 {axis}"));
+    }
+}
+
+/// A box to type a value in by hand (the head needn't go there); sums
+/// work too. Empty until a value is known. Returns the new value when one
+/// was typed.
+fn typed(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, value: Option<f64>) -> Option<f64> {
+    let id = ui.scope_id().with(("typed", salt));
+    let mut text: String = ui
+        .data_mut(|d| d.get_temp::<String>(id))
+        .unwrap_or_else(|| value.map(|v| format!("{v:.2}")).unwrap_or_default());
+    let r = ui
+        .add(
+            egui::TextEdit::singleline(&mut text)
+                .desired_width(70.0)
+                .hint_text(tr("type")),
+        )
+        .on_hover_text(tr("Type the value if you already know it"));
+    if r.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, text.clone()));
+    }
+    if r.lost_focus() {
+        ui.data_mut(|d| d.remove::<String>(id));
+        return crate::calc::parse(&text);
+    }
+    None
 }
 
 /// Arrows, steps and Z, in one block.
@@ -512,7 +596,7 @@ fn move_pad(app: &mut App, c: &mut BedCal, ui: &mut Ui) {
                 .labelled_by(l.id);
                 ui.label(RichText::new(tr("Speed")).color(theme::muted()).size(11.5));
                 ui.add(
-                    egui::DragValue::new(&mut app.settings.jog_feed_mm_min)
+                    crate::calc::drag(&mut app.settings.jog_feed_mm_min)
                         .range(10.0..=6000.0)
                         .speed(10.0)
                         .suffix(" mm/min"),
@@ -520,6 +604,32 @@ fn move_pad(app: &mut App, c: &mut BedCal, ui: &mut Ui) {
             });
         });
     });
+    ui.horizontal_wrapped(|ui| {
+        for (axis, label) in [("X", tr("Home X")), ("Y", tr("Home Y"))] {
+            if ui
+                .add_enabled(can, egui::Button::new(label).small())
+                .on_hover_text(tr(
+                    "Back to a known position after the head ran into an end.",
+                ))
+                .clicked()
+            {
+                home_axis(app, c, axis);
+            }
+        }
+        if c.full
+            && matches!(c.stage, Stage::Corner(_))
+            && c.ends.iter().any(|e| e[0].is_some() && e[1].is_some())
+        {
+            ui.checkbox(&mut c.barriers, tr("Stop at the measured ends"));
+        }
+    });
+    if c.stopped {
+        note(
+            ui,
+            tr("Stopped at the measured end of the axis."),
+            theme::muted(),
+        );
+    }
     match here(app, c) {
         Some([x, y]) => {
             ui.label(
@@ -607,6 +717,9 @@ fn body(app: &mut App, c: &mut BedCal, ui: &mut Ui) -> bool {
                     ui.selectable_value(&mut c.full, false, tr("Only the corners"));
                 });
             }
+            ui.checkbox(&mut c.by_size, tr("I know the bed size: find only the front-left corner"))
+                .on_hover_text(tr("Measure one corner, type the bed's width and depth, and Beamistry works out the other three."));
+
             if !connected {
                 note(ui, tr("Connect to the machine first."), theme::warn());
                 can_next = false;
@@ -729,7 +842,7 @@ fn body(app: &mut App, c: &mut BedCal, ui: &mut Ui) -> bool {
                 [tr("Front end"), tr("Back end")]
             };
             egui::Grid::new("bed-cal-ends")
-                .num_columns(3)
+                .num_columns(4)
                 .spacing(vec2(10.0, 6.0))
                 .show(ui, |ui| {
                     for (i, name) in names.iter().enumerate() {
@@ -751,6 +864,9 @@ fn body(app: &mut App, c: &mut BedCal, ui: &mut Ui) -> bool {
                         {
                             c.ends[axis][i] = pos;
                         }
+                        if let Some(v) = typed(ui, (axis, i), c.ends[axis][i]) {
+                            c.ends[axis][i] = Some(v);
+                        }
                         ui.end_row();
                     }
                 });
@@ -771,7 +887,11 @@ fn body(app: &mut App, c: &mut BedCal, ui: &mut Ui) -> bool {
         Stage::Corner(i) => {
             picture(ui, c, Some(i), None);
             let what = [
-                tr("Put the dot on the bed's front-left corner (nearest you, on the left)."),
+                if c.by_size {
+                    tr("Put the dot on the bed's front-left corner (nearest you, on the left). The other corners come from the bed size below.")
+                } else {
+                    tr("Put the dot on the bed's front-left corner (nearest you, on the left).")
+                },
                 tr("Now the front-right corner."),
                 tr("Now the back-right corner (far from you, on the right)."),
                 tr("And the back-left corner."),
@@ -803,7 +923,56 @@ fn body(app: &mut App, c: &mut BedCal, ui: &mut Ui) -> bool {
                     );
                 }
             });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(tr("Or type it:")).color(theme::muted()));
+                let p = c.corners[i].or(pos).unwrap_or([0.0, 0.0]);
+                ui.label("X");
+                if let Some(v) = typed(ui, ("cx", i), c.corners[i].map(|q| q[0])) {
+                    c.corners[i] = Some([v, p[1]]);
+                }
+                ui.label("Y");
+                if let Some(v) = typed(ui, ("cy", i), c.corners[i].map(|q| q[1])) {
+                    c.corners[i] = Some([c.corners[i].map_or(p[0], |q| q[0]), v]);
+                }
+            });
             can_next = c.corners[i].is_some();
+            if c.by_size {
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(tr("Bed size")).strong());
+                    ui.add(
+                        crate::calc::drag(&mut c.size[0])
+                            .range(10.0..=2000.0)
+                            .speed(0.5)
+                            .suffix(" mm"),
+                    );
+                    ui.label("×");
+                    ui.add(
+                        crate::calc::drag(&mut c.size[1])
+                            .range(10.0..=2000.0)
+                            .speed(0.5)
+                            .suffix(" mm"),
+                    );
+                });
+                note(
+                    ui,
+                    tr("Width along X, depth along Y. The bed is taken as square with the axes."),
+                    theme::muted(),
+                );
+                if let Some([x, y]) = c.corners[0] {
+                    let [w, h] = c.size;
+                    c.corners[1] = Some([x + w, y]);
+                    c.corners[2] = Some([x + w, y + h]);
+                    c.corners[3] = Some([x, y + h]);
+                    for (k, (lo, hi)) in [(0, (x, x + w)), (1, (y, y + h))] {
+                        if let [Some(a), Some(b)] = c.ends[k] {
+                            if lo < a.min(b) - 0.5 || hi > a.max(b) + 0.5 {
+                                note(ui, tr("The bed goes past the measured ends of the axes: check the size and the corner."), theme::warn());
+                            }
+                        }
+                    }
+                }
+            }
         }
         Stage::Result => {
             finished = result(app, c, ui);
@@ -1041,6 +1210,32 @@ mod tests {
         );
     }
 
+    fn test_cal() -> BedCal {
+        BedCal {
+            stage: Stage::Start,
+            full: true,
+            power: 0.5,
+            safe: false,
+            past_limits_ok: false,
+            step_mm: 1.0,
+            ends: [[None; 2]; 2],
+            corners: [None; 4],
+            by_size: false,
+            size: [200.0, 200.0],
+            barriers: true,
+            stopped: false,
+            home_pos: None,
+            waiting_home: false,
+            homed_here: false,
+            moved_free: false,
+            read: None,
+            back: None,
+            read_error: None,
+            writing: None,
+            written: None,
+        }
+    }
+
     #[test]
     fn klipper_settings_are_read() {
         let s = serde_json::json!({
@@ -1052,26 +1247,30 @@ mod tests {
         assert_eq!(b.endstop, Some([-13.0, -44.0]));
         assert_eq!(b.limits, Some([[-13.0, 250.0], [0.0, 235.0]]));
         assert_eq!(b.z_home, Some([117.0, 117.0]));
-        let mut c = BedCal {
-            stage: Stage::Start,
-            full: true,
-            power: 0.5,
-            safe: false,
-            past_limits_ok: false,
-            step_mm: 1.0,
-            ends: [[None; 2]; 2],
-            corners: [None; 4],
-            home_pos: None,
-            waiting_home: false,
-            homed_here: false,
-            moved_free: false,
-            read: None,
-            back: None,
-            read_error: None,
-            writing: None,
-            written: None,
-        };
+        let mut c = test_cal();
         prefill_ends(&mut c, &b);
         assert_eq!(c.ends, [[Some(-13.0), None], [Some(-44.0), None]]);
+    }
+
+    #[test]
+    fn measured_ends_stop_corner_moves() {
+        let mut c = test_cal();
+        c.ends = [[Some(-10.0), Some(250.0)], [Some(0.0), Some(230.0)]];
+        c.stage = Stage::Corner(1);
+        // 10 mm right from 245 stops at 250; down past 0 stops at 0.
+        let d = super::within_ends(&c, Some([245.0, 5.0]), [10.0, -10.0]);
+        assert!((d[0] - 5.0).abs() < 1e-9 && (d[1] + 5.0).abs() < 1e-9);
+        // While measuring the axes, nothing is stopped.
+        c.stage = Stage::XEnds;
+        assert_eq!(
+            super::within_ends(&c, Some([245.0, 5.0]), [10.0, 0.0]),
+            [10.0, 0.0]
+        );
+        c.stage = Stage::Corner(0);
+        c.barriers = false;
+        assert_eq!(
+            super::within_ends(&c, Some([245.0, 5.0]), [10.0, 0.0]),
+            [10.0, 0.0]
+        );
     }
 }
