@@ -289,6 +289,53 @@ pub struct OutputLevel {
     pub level_pct: f64,
 }
 
+/// Where a wide line goes, against the drawn outline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineSide {
+    /// Half on each side of the outline.
+    #[default]
+    Centre,
+    /// All outside the shape: the shape keeps its size inside.
+    Outside,
+    /// All inside the shape.
+    Inside,
+}
+
+impl LineSide {
+    pub const ALL: [LineSide; 3] = [LineSide::Centre, LineSide::Outside, LineSide::Inside];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            LineSide::Centre => "On the line",
+            LineSide::Outside => "Outside",
+            LineSide::Inside => "Inside",
+        }
+    }
+
+    /// Offsets (mm, + is outwards) of the lines for a line `width` wide,
+    /// `step` apart. One line (0) when the width is no more than a step.
+    pub fn offsets(self, width: f64, step: f64) -> Vec<f64> {
+        let step = step.max(0.01);
+        if width <= step + 1e-9 {
+            return vec![0.0];
+        }
+        let n = (width / step).round().max(1.0) as usize;
+        // Lines across [lo, hi], evenly, ends included.
+        let (lo, hi) = match self {
+            LineSide::Centre => (-(width - step) / 2.0, (width - step) / 2.0),
+            LineSide::Outside => (0.0, width - step),
+            LineSide::Inside => (-(width - step), 0.0),
+        };
+        if n <= 1 {
+            return vec![(lo + hi) / 2.0];
+        }
+        (0..n)
+            .map(|i| lo + (hi - lo) * i as f64 / (n - 1) as f64)
+            .collect()
+    }
+}
+
 /// Air assist for one layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum AirMode {
@@ -318,6 +365,12 @@ pub struct CutOptions {
     /// Keep cutting this far past the start, to be sure the cut closes.
     pub overcut_mm: f64,
     pub air: AirMode,
+    /// How wide the burnt line is, mm: wider than the beam is done with
+    /// lines side by side. 0 = one line (the beam's own width).
+    pub line_width_mm: f64,
+    /// Distance between those lines, mm (about the spot size).
+    pub line_step_mm: f64,
+    pub line_side: LineSide,
 }
 
 impl Default for CutOptions {
@@ -330,6 +383,9 @@ impl Default for CutOptions {
             lead_in_mm: 0.0,
             overcut_mm: 0.0,
             air: AirMode::Machine,
+            line_width_mm: 0.0,
+            line_step_mm: 0.1,
+            line_side: LineSide::Centre,
         }
     }
 }

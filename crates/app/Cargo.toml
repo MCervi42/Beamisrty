@@ -29,6 +29,8 @@ env_logger.workspace = true
 image.workspace = true
 ureq.workspace = true
 serde_json.workspace = true
+qrcodegen.workspace = true
+tiny_http = "0.12"
 
 # Embeds the icon in the Windows .exe.
 [target.'cfg(windows)'.build-dependencies]

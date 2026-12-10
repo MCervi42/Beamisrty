@@ -514,7 +514,11 @@ fn home_axis(app: &mut App, c: &mut BedCal, axis: &str) {
 /// A box to type a value in by hand (the head needn't go there); sums
 /// work too. Empty until a value is known. Returns the new value when one
 /// was typed.
-fn typed(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, value: Option<f64>) -> Option<f64> {
+fn typed(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug,
+    value: Option<f64>,
+) -> Option<f64> {
     let id = ui.scope_id().with(("typed", salt));
     let mut text: String = ui
         .data_mut(|d| d.get_temp::<String>(id))

@@ -312,6 +312,19 @@ fn stress() {
             app.material_edit = Some((app.settings.materials[0].clone(), false));
         }),
         ("design", |app| app.phase = Phase::Design),
+        ("phone-control", |app| {
+            app.phase = Phase::Prepare;
+            app.settings.phone_port = 0;
+            app.settings.phone_control = true;
+            app.phone_open = true;
+            app.settings.last_job = Some(crate::app::LastJob {
+                url: app.settings.profile().connection.url().to_string(),
+                file: "sign.gcode".into(),
+                position: 4000,
+                size: 10_000,
+                done: false,
+            });
+        }),
         ("design-one-selected", |app| {
             app.phase = Phase::Design;
             let id = app.doc.shape_ids()[0];
@@ -769,6 +782,28 @@ fn screenshots() {
             true,
             0.45,
         ));
+    });
+    shoot("50-phone-control", |app| {
+        app.phase = Phase::Prepare;
+        app.settings.phone_port = 0;
+        app.settings.phone_control = true;
+        app.phone_open = true;
+        app.link = Link::Connected("Klipper ready on voron".into());
+        app.status.position = Some([120.0, 80.0, 25.0]);
+        app.status.homed = Some("xyz".into());
+        app.printer_macros = vec!["AIR_ON".into(), "AIR_OFF".into()];
+        app.settings.last_job = Some(crate::app::LastJob {
+            url: app.settings.profile().connection.url().to_string(),
+            file: "sign.gcode".into(),
+            position: 4000,
+            size: 10_000,
+            done: false,
+        });
+        // The page's state, for looking at the phone page in a browser.
+        let v = crate::remote_app::state(app);
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/screenshots");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("phone-state.json"), v.to_string()).unwrap();
     });
     shoot("2-material", |app| app.phase = Phase::Material);
     shoot("2b-material-editor", |app| {
@@ -1249,6 +1284,7 @@ fn screenshots() {
             state: "standby".into(),
             position: Some([175.0, 175.0, 25.5]),
             progress: None,
+            job_file: None,
             homed: Some("xyz".into()),
             temps: vec![
                 beamistry_drivers::Temperature {

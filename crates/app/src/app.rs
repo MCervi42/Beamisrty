@@ -108,6 +108,32 @@ pub fn default_checklist() -> Vec<String> {
 /// Extra item on toolchangers.
 pub const CHECKLIST_TOOLCHANGER: &str = "Other tools parked and hotends cooling";
 
+/// The job last run on the printer and how far it got, so it can continue
+/// after an interruption (power cut, Klipper error, cancelled by mistake).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LastJob {
+    /// The printer's address.
+    pub url: String,
+    /// The file on the printer.
+    pub file: String,
+    /// Bytes read when last seen.
+    pub position: u64,
+    pub size: u64,
+    /// Finished: nothing to continue.
+    pub done: bool,
+}
+
+impl LastJob {
+    pub fn fraction(&self) -> f64 {
+        if self.size == 0 {
+            0.0
+        } else {
+            self.position as f64 / self.size as f64
+        }
+    }
+}
+
 /// Settings kept between runs.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -132,6 +158,13 @@ pub struct Settings {
     pub show_print_macros: bool,
     /// Backup sets Beamistry keeps on the printer (0: all).
     pub backups_keep: usize,
+    /// The last job and how far it got.
+    pub last_job: Option<LastJob>,
+    /// Phone control: the app serves a page on the local network.
+    pub phone_control: bool,
+    pub phone_port: u16,
+    /// The secret part of the phone page's address.
+    pub phone_key: String,
     /// The machine controls panel over the canvas is open.
     pub dock_open: bool,
     /// Skip the welcome steps and open straight into Design.
@@ -174,6 +207,10 @@ impl Default for Settings {
             confirm_start: true,
             safety_prompts: true,
             backups_keep: 10,
+            last_job: None,
+            phone_control: false,
+            phone_port: 8765,
+            phone_key: String::new(),
             show_print_macros: false,
             dock_open: true,
             start_in_design: false,
@@ -345,6 +382,16 @@ pub struct App {
     /// Copied shapes (with their layers), and how many times they were
     /// pasted, so each paste lands a little further on.
     pub clipboard: Vec<(beamistry_core::Shape, beamistry_core::Layer)>,
+    /// Cutting moves to go back when continuing an interrupted job.
+    pub continue_back: usize,
+    /// The phone page's server while phone control is on.
+    pub remote: Option<crate::remote::Remote>,
+    /// Why it couldn't start (port, message).
+    pub remote_error: Option<(u16, String)>,
+    /// The job outline for the phone, by (revision, placement).
+    pub remote_outline: Option<((u64, [f64; 2]), String)>,
+    /// The Phone control window is open.
+    pub phone_open: bool,
     pub pastes: u32,
     /// The motors-off question is open.
     pub motors_off_ask: bool,
@@ -551,6 +598,11 @@ impl App {
             must_home: None,
             reconnect: None,
             clipboard: Vec::new(),
+            continue_back: 10,
+            remote: None,
+            remote_error: None,
+            remote_outline: None,
+            phone_open: false,
             pastes: 0,
             motors_off_ask: false,
             stl: None,
@@ -1329,6 +1381,62 @@ impl App {
         }
     }
 
+    /// An unfinished job on this printer that can continue.
+    pub fn can_continue_job(&self) -> bool {
+        let url = self.settings.profile().connection.url();
+        !self.job_running
+            && self.settings.last_job.as_ref().is_some_and(|j| {
+                !j.done && j.url == url && j.size > 0 && j.position > 0 && j.position < j.size
+            })
+    }
+
+    /// Continues the last job from where it stopped, starting `back_lines`
+    /// cutting moves earlier.
+    pub fn continue_job(&mut self, back_lines: usize) {
+        if !self.is_connected() || self.job_running || self.blocked_by_motors_off() {
+            return;
+        }
+        let Some(j) = self.settings.last_job.clone() else {
+            return;
+        };
+        self.pointer = None;
+        self.machine.send(Command::ContinueJob {
+            file: j.file.clone(),
+            position: j.position,
+            back_lines,
+        });
+        self.job_running = true;
+        self.paused = false;
+        self.job_done = false;
+        self.job_started = Some(Instant::now());
+        self.phase = Phase::Run;
+        self.log(format!(
+            "Continuing {} from {:.0} %",
+            j.file,
+            j.fraction() * 100.0
+        ));
+    }
+
+    /// Starts without the computer's confirmation window (the phone asks
+    /// itself), after the same checks as Start.
+    pub fn start_job_checked(&mut self) {
+        if !self.is_connected() {
+            return self.error(tr("Connect to the machine first."));
+        }
+        if self.doc.output_bounds().is_none() {
+            return self.error(tr(
+                "Nothing to run: the design is empty or every layer is off.",
+            ));
+        }
+        if let Some(problem) = self.bounds_problem() {
+            return self.error(problem);
+        }
+        if self.blocked_by_motors_off() {
+            return;
+        }
+        self.start_job();
+    }
+
     pub fn start_job(&mut self) {
         // The job sets the laser itself and turns it off at the end.
         self.pointer = None;
@@ -1473,7 +1581,43 @@ impl App {
                     self.job_running = false;
                     self.status = MachineStatus::default();
                 }
-                Event::Status(s) => self.status = s,
+                Event::Status(s) => {
+                    if let (true, Some(f)) = (self.job_running, &s.job_file) {
+                        let url = self.settings.profile().connection.url().to_string();
+                        let job = LastJob {
+                            url,
+                            file: f.path.clone(),
+                            position: f.position,
+                            size: f.size,
+                            done: false,
+                        };
+                        if self.settings.last_job.as_ref() != Some(&job) {
+                            self.settings.last_job = Some(job);
+                        }
+                    }
+                    self.status = s;
+                }
+                Event::JobFound(paused) => {
+                    if !self.job_running {
+                        self.info(tr(
+                            "A job is running on the printer: Beamistry is following it.",
+                        ));
+                    }
+                    self.job_running = true;
+                    self.paused = paused;
+                    self.phase = Phase::Run;
+                }
+                Event::JobEnded(state) => {
+                    self.job_running = false;
+                    self.paused = false;
+                    self.save_settings_now();
+                    if self.can_continue_job() {
+                        self.error(tf(
+                            "The job stopped ({}). On the Run page it can continue from where it stopped.",
+                            &[&state],
+                        ));
+                    }
+                }
                 Event::Macros(m) => {
                     self.all_macros = m;
                     self.filter_macros();
@@ -1505,6 +1649,10 @@ impl App {
                     }
                 }
                 Event::JobFinished => {
+                    if let Some(j) = &mut self.settings.last_job {
+                        j.done = true;
+                    }
+                    self.save_settings_now();
                     self.job_running = false;
                     self.paused = false;
                     self.job_done = true;
@@ -2310,6 +2458,7 @@ impl eframe::App for App {
             std::sync::atomic::Ordering::Relaxed,
         );
         self.handle_machine_events();
+        crate::remote_app::tick(self, &ctx);
         if self.reconnect.is_some() {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
@@ -2378,6 +2527,7 @@ impl eframe::App for App {
         crate::beam_dir::window(self, &ctx);
         self.check_pointer(&ctx);
         crate::controls::head_confirm_dialog(self, &ctx);
+        crate::remote_app::window(self, &ctx);
         crate::materials_ui::editor_window(self, &ctx);
         crate::edit::windows(self, &ctx);
         crate::make_ui::window(self, &ctx);

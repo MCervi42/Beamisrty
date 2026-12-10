@@ -31,6 +31,8 @@ pub struct Moonraker {
     /// Time of the newest console line seen; `None` before the first read,
     /// so the backlog isn't replayed.
     console_since: Option<f64>,
+    /// A job found running when connecting, to announce (paused?).
+    pending_found: Option<bool>,
 }
 
 impl Moonraker {
@@ -52,8 +54,20 @@ impl Moonraker {
             limits: None,
             klippy: String::new(),
             console_since: None,
+            pending_found: None,
         };
         let info = m.get("/printer/info")?;
+        // A job already running (the app was closed during it): take it over.
+        if let Ok(v) = m.get("/printer/objects/query?print_stats") {
+            let st = v["result"]["status"]["print_stats"]["state"]
+                .as_str()
+                .unwrap_or("");
+            if st == "printing" || st == "paused" {
+                m.job_running = true;
+                m.last_state = st.to_string();
+                m.pending_found = Some(st == "paused");
+            }
+        }
         m.refresh_objects();
         m.pending_head = Some(m.head_mode());
         let r = &info["result"];
@@ -166,6 +180,9 @@ impl Machine for Moonraker {
         if let Some(mode) = self.pending_head.take() {
             events.push(Event::HeadMode(mode));
         }
+        if let Some(paused) = self.pending_found.take() {
+            events.push(Event::JobFound(paused));
+        }
         let mut query =
             String::from("/printer/objects/query?webhooks&print_stats&toolhead&virtual_sdcard");
         for s in &self.sensors {
@@ -262,12 +279,18 @@ impl Machine for Moonraker {
         let progress = printing
             .then(|| st["virtual_sdcard"]["progress"].as_f64())
             .flatten();
+        // Started elsewhere (Mainsail, the printer's screen) or found again.
+        if printing && !self.job_running {
+            self.job_running = true;
+            events.push(Event::JobFound(state == "paused"));
+        }
         if self.job_running && !printing {
             self.job_running = false;
             if state == "complete" {
                 events.push(Event::JobFinished);
             } else {
                 events.push(Event::Log(format!("Job ended: {state}")));
+                events.push(Event::JobEnded(state.clone()));
             }
         }
         if state != self.last_state {
@@ -299,12 +322,24 @@ impl Machine for Moonraker {
                 })
             })
             .collect();
+        let sd = &st["virtual_sdcard"];
+        let job_file = sd["file_path"]
+            .as_str()
+            .filter(|p| !p.is_empty())
+            .map(|p| crate::JobFile {
+                // Klipper gives the full path; the part after gcodes/ is the
+                // name Moonraker knows it by.
+                path: p.rsplit_once("/gcodes/").map_or(p, |(_, f)| f).to_string(),
+                position: sd["file_position"].as_u64().unwrap_or(0),
+                size: sd["file_size"].as_u64().unwrap_or(0),
+            });
         events.push(Event::Status(MachineStatus {
             state,
             position,
             progress,
             homed,
             temps,
+            job_file,
         }));
         // The printer's replies (RESPOND, errors, probe results) for the
         // console. Older Moonraker versions may not have this: ignore.
@@ -356,6 +391,34 @@ impl Machine for Moonraker {
         if self.script("OPENLASER_RESUME").is_err() {
             self.post("/printer/print/resume", json!({}))?;
         }
+        Ok(())
+    }
+
+    fn release(&mut self) -> Result<()> {
+        // A job runs from the printer's own copy: leave it be.
+        if self.job_running || self.last_state == "printing" || self.last_state == "paused" {
+            return Ok(());
+        }
+        self.script("M5")
+    }
+
+    fn continue_job(&mut self, file: &str, position: u64, back_lines: usize) -> Result<()> {
+        let url = format!("{}/server/files/gcodes/{}", self.base, encode_path(file));
+        let text = http_agent(Duration::from_secs(60))
+            .get(&url)
+            .call()?
+            .body_mut()
+            .with_config()
+            .limit(512 * 1024 * 1024)
+            .read_to_string()?;
+        let rest = continue_gcode(&text, position as usize, back_lines)
+            .ok_or_else(|| crate::DriverError::Other("Nothing left to run in that job.".into()))?;
+        let stem = file.trim_end_matches(".gcode");
+        let stem = stem.strip_suffix("-continue").unwrap_or(stem);
+        let name = format!("{}-continue.gcode", stem.rsplit('/').next().unwrap_or(stem));
+        self.upload(&name, &rest)?;
+        self.post("/printer/print/start", json!({ "filename": name }))?;
+        self.job_running = true;
         Ok(())
     }
 
@@ -643,6 +706,123 @@ pub(crate) fn normalize_url(url: &str) -> Result<String> {
     )
 }
 
+fn encode_path(p: &str) -> String {
+    p.split('/').map(encode).collect::<Vec<_>>().join("/")
+}
+
+/// A job's G-code from `position` (bytes) on, made to run by itself: the
+/// start of the file (setup, focus), then a move with the laser off to
+/// where the head was, Z, air and speed as they were, the laser as it was,
+/// and the rest. `back_lines` moves earlier than `position`, as Klipper
+/// reads ahead of the moves. `None` if nothing is left to do.
+pub fn continue_gcode(text: &str, position: usize, back_lines: usize) -> Option<String> {
+    let is_move = |l: &str| {
+        let l = l.trim_start();
+        l.starts_with("G0 ") || l.starts_with("G1 ") || l.starts_with("M3") || l.starts_with("M4")
+    };
+    let lines: Vec<&str> = text.lines().collect();
+    // Line index at the byte position.
+    let mut at = lines.len();
+    let mut offset = 0usize;
+    for (i, l) in lines.iter().enumerate() {
+        if offset + l.len() >= position {
+            at = i;
+            break;
+        }
+        offset += l.len() + 1;
+    }
+    let header_end = lines.iter().position(|l| is_move(l))?;
+    // Back up over `back_lines` moves.
+    let mut start = at.max(header_end);
+    let mut backed = 0;
+    while start > header_end && backed < back_lines {
+        start -= 1;
+        if lines[start].trim_start().starts_with("G1 ") {
+            backed += 1;
+        }
+    }
+    let rest = &lines[start..];
+    let end = lines
+        .iter()
+        .rposition(|l| l.trim_start().starts_with("M5 ; laser off"));
+    // Only the end is left: nothing to continue.
+    if !rest.iter().any(|l| l.trim_start().starts_with("G1 ")) || end.is_some_and(|e| start >= e) {
+        return None;
+    }
+    // The state just before `start`.
+    let word = |l: &str, k: char| -> Option<f64> {
+        l.split(';')
+            .next()?
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix(k).and_then(|v| v.parse().ok()))
+    };
+    let (mut x, mut y, mut z) = (None, None, None);
+    let (mut f, mut travel_f, mut s) = (None, None, None);
+    let mut laser = false;
+    let mut air: Option<&str> = None;
+    for l in &lines[header_end..start] {
+        let code = l.split(';').next().unwrap_or("").trim();
+        if code.starts_with("G0 ") || code.starts_with("G1 ") {
+            if let Some(v) = word(l, 'X') {
+                x = Some(v);
+            }
+            if let Some(v) = word(l, 'Y') {
+                y = Some(v);
+            }
+            if let Some(v) = word(l, 'Z') {
+                z = Some(v);
+            }
+            if let Some(v) = word(l, 'F') {
+                f = Some(v);
+                if code.starts_with("G0 ") && word(l, 'Z').is_none() {
+                    travel_f = Some(v);
+                }
+            }
+        } else if code.starts_with("M3") || code.starts_with("M4") {
+            laser = true;
+            s = word(l, 'S').or(s);
+        } else if code.starts_with("M5") {
+            laser = false;
+        }
+        if l.contains("; air assist") {
+            air = Some(l);
+        }
+    }
+    let num = |v: f64| {
+        let t = format!("{v:.3}");
+        t.trim_end_matches('0').trim_end_matches('.').to_string()
+    };
+    let mut out = String::new();
+    for l in &lines[..header_end] {
+        out.push_str(l);
+        out.push('\n');
+    }
+    out.push_str("; Beamistry: continuing an interrupted job\n");
+    out.push_str("M5\n");
+    if let Some(z) = z {
+        out.push_str(&format!("G0 Z{}\n", num(z)));
+    }
+    if let Some(a) = air {
+        out.push_str(a);
+        out.push('\n');
+    }
+    if let (Some(x), Some(y)) = (x, y) {
+        let tf = travel_f.or(f).unwrap_or(3000.0);
+        out.push_str(&format!("G0 X{} Y{} F{}\n", num(x), num(y), num(tf)));
+    }
+    if let Some(f) = f {
+        out.push_str(&format!("G1 F{}\n", num(f)));
+    }
+    if laser {
+        out.push_str(&format!("M3 S{}\n", num(s.unwrap_or(0.0))));
+    }
+    for l in rest {
+        out.push_str(l);
+        out.push('\n');
+    }
+    Some(out)
+}
+
 fn sanitize(name: &str) -> String {
     let s: String = name
         .chars()
@@ -671,6 +851,35 @@ fn fastrand_u64() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn continuing_a_job() {
+        let g = "; Generated by Beamistry for Klipper\nM5 ; laser off\nG21\nG90\nOPENLASER_START THICKNESS=3 ; tool\n\
+G0 X10 Y10 F6000\nM3 S500\nG1 X20 Y10 F1200\nG1 X20 Y20\nG1 X10 Y20\nM5\nG0 X50 Y50 F6000\nM3 S300\nG1 X60 Y50 F600\nG1 X60 Y60\nM5 ; laser off\nOPENLASER_END\n";
+        // Klipper had read up to the start of "G1 X10 Y20".
+        let pos = g.find("G1 X10 Y20").unwrap();
+        let c = super::continue_gcode(g, pos, 0).unwrap();
+        assert!(c.starts_with("; Generated by Beamistry"), "{c}");
+        assert!(c.contains("OPENLASER_START THICKNESS=3"));
+        // Back to where the head was, laser off, then the laser as it was.
+        let tail = &c[c.find("continuing").unwrap()..];
+        assert!(
+            tail.contains("M5\nG0 X20 Y20 F6000\nG1 F1200\nM3 S500\nG1 X10 Y20\nM5\nG0 X50 Y50"),
+            "{tail}"
+        );
+        assert!(!tail.contains("G1 X20 Y10"));
+        // One move further back.
+        let c = super::continue_gcode(g, pos, 1).unwrap();
+        let tail = &c[c.find("continuing").unwrap()..];
+        assert!(
+            tail.contains("G0 X20 Y10 F6000\nG1 F1200\nM3 S500\nG1 X20 Y20\n"),
+            "{tail}"
+        );
+        // At the end there's nothing left.
+        assert!(
+            super::continue_gcode(g, g.find("M5 ; laser off\nOPENLASER_END").unwrap(), 0).is_none()
+        );
+    }
+
     use super::*;
 
     #[test]
