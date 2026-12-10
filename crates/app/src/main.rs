@@ -38,6 +38,8 @@ mod position_guide;
 mod preview;
 mod project_ui;
 mod quickbar;
+mod remote;
+mod remote_app;
 mod settings;
 mod setup_wizard;
 mod snap;

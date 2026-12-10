@@ -1916,3 +1916,54 @@ Paste here	粘贴到这里
 {}: {} × {} mm, {} mm tall	{}：{} × {} mm，高 {} mm
 Cut to clipboard	剪切
 type	输入
+Frame	走边框
+Frame the material	沿材料走边框
+with the pointer	使用指示光
+Put the job here	把任务放到这里
+Emergency stop	紧急停止
+Unfinished job	未完成的任务
+Continue the job	继续任务
+Forget it	忽略
+Start earlier by	提前开始
+moves	步
+Messages	消息
+Turn the motors off? Home again before the next move.	关闭电机？下次移动前需要重新归零。
+Stop the job and turn the laser off?	停止任务并关闭激光？
+Halt the printer at once? Klipper needs a restart after.	立即停止打印机？之后需要重启 Klipper。
+Switch modes? Klipper restarts.	切换模式？Klipper 会重启。
+Run this macro?	运行这个宏？
+Move Z to focus	将 Z 移到焦点
+Touch the material and focus	触碰材料并对焦
+Not ready	未就绪
+The design is made on the computer; this page runs it.	设计在电脑上完成；此页面用于运行。
+Start unlocks when every light is green or amber.	所有指示灯为绿色或黄色时即可开始。
+Nothing to run: make a design on the computer first.	没有可运行的内容：请先在电脑上完成设计。
+Ready lights	就绪指示灯
+Where	位置
+Phone control	手机控制
+A job is running on the printer: Beamistry is following it.	打印机上有任务正在运行：Beamistry 正在跟踪它。
+The job stopped ({}). On the Run page it can continue from where it stopped.	任务已停止（{}）。可在“运行”页面从停止处继续。
+Phone connected	手机已连接
+Phone page on	手机页面已开启
+Phone control…	手机控制…
+The job is placed at the laser.	任务已放到激光所在位置。
+Not now: connect first, or wait for the job.	现在不行：请先连接，或等待任务结束。
+Run the job from your phone at the machine: home, move, pointer, frame, place the job, the checklist, start, pause and stop. Make the design here first; keep Beamistry open.	在机器旁用手机运行任务：归零、移动、指示光、走边框、放置任务、检查清单、开始、暂停和停止。请先在这里完成设计，并保持 Beamistry 打开。
+Serve the phone page on this network	在此网络上提供手机页面
+New key	新密钥
+Makes a new address: phones with the old one can't control the laser any more.	生成新地址：使用旧地址的手机将无法再控制激光。
+Couldn't start the phone page	无法启动手机页面
+Try another port.	请尝试其他端口。
+This computer has no network address: connect it to Wi-Fi or a cable.	这台电脑没有网络地址：请连接 Wi-Fi 或网线。
+Scan with the phone's camera, or type the address:	用手机相机扫描，或输入地址：
+A phone is connected.	手机已连接。
+No phone yet.	尚无手机连接。
+The phone must be on the same network. If the page doesn't open, allow Beamistry through the computer's firewall. The address has a secret key: share it only with people who may run the laser.	手机必须在同一网络中。如果页面打不开，请在电脑防火墙中允许 Beamistry。地址中包含密钥：只分享给可以操作激光的人。
+{} stopped at {} %.	{} 停在了 {} %。
+If the material hasn't moved, Beamistry can carry on from there: it runs the job's start (focus, air), moves to that spot with the laser off and continues. Home first if the printer was off.	如果材料没有移动，Beamistry 可以从那里继续：先运行任务开头（对焦、吹气），在激光关闭的情况下移动到该位置再继续。如果打印机断过电，请先归零。
+Cutting moves to do again: the printer reads a little ahead, so the last few may not have been cut. Engraving gets a little darker where it overlaps.	重复的切割步数：打印机会提前读取一点，所以最后几步可能没切到。重叠处的雕刻会稍深一些。
+Connect and home X and Y first.	请先连接并将 X、Y 归零。
+Line width	线宽
+A thick outline: wider than the beam is burnt as lines side by side. For text, a bold outline of each letter instead of a fill. 0 = one line.	粗轮廓：比光束宽的部分用并排的多条线烧出。用于文字时，可得到每个字母的粗轮廓而不是填充。0 表示单线。
+Distance between the lines that make the width: about the spot size. Smaller is more even but slower.	组成线宽的各线之间的距离，约等于光斑大小。越小越均匀，但更慢。
+On the line	居中

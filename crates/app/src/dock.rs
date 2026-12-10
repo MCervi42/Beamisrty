@@ -128,6 +128,24 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
             }
         });
     }
+    ui.horizontal_wrapped(|ui| {
+        let on = app.remote.is_some();
+        let label = if on
+            && app
+                .remote
+                .as_ref()
+                .is_some_and(crate::remote::Remote::phone_connected)
+        {
+            tr("Phone connected")
+        } else if on {
+            tr("Phone page on")
+        } else {
+            tr("Phone control…")
+        };
+        if ui.small_button(label).clicked() {
+            app.phone_open = true;
+        }
+    });
     let prof = app.settings.profile();
     let has_devices = !prof.devices.is_empty();
     let has_macros = !prof.macros.is_empty() || !app.printer_macros.is_empty();

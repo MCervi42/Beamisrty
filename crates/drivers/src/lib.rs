@@ -28,6 +28,19 @@ pub struct MachineStatus {
     pub homed: Option<String>,
     /// Heaters and temperature sensors (Klipper).
     pub temps: Vec<Temperature>,
+    /// The job file being run, and how far into it the printer has read.
+    pub job_file: Option<JobFile>,
+}
+
+/// A job file on the printer and the position read so far, so a job that
+/// was interrupted can continue from there.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct JobFile {
+    /// Path under the printer's G-code folder.
+    pub path: String,
+    /// Bytes read (Klipper reads a little ahead of the moves).
+    pub position: u64,
+    pub size: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -68,6 +81,14 @@ pub enum Command {
     RunLines(String),
     /// Halt the firmware at once (Klipper M112). Needs a firmware restart after.
     EmergencyStop,
+    /// Runs a job file again from a byte position: moves there with the
+    /// laser off, sets the laser as it was, and carries on. `back_lines`
+    /// starts that many moves earlier, as Klipper reads ahead.
+    ContinueJob {
+        file: String,
+        position: u64,
+        back_lines: usize,
+    },
     /// Restart the firmware (Klipper FIRMWARE_RESTART).
     FirmwareRestart,
 }
@@ -102,6 +123,11 @@ pub enum Event {
     /// A line for the console.
     Log(String),
     JobFinished,
+    /// The job ended without finishing (cancelled, error): the state word.
+    JobEnded(String),
+    /// A job was already running (or paused) on the printer when
+    /// connecting: Beamistry took it over. `true` if paused.
+    JobFound(bool),
     Error(String),
 }
 
@@ -128,6 +154,20 @@ pub trait Machine: Send {
     fn resume(&mut self) -> Result<()>;
     /// Must always turn the laser off.
     fn stop(&mut self) -> Result<()>;
+
+    /// Lets go of the machine (disconnecting, or the app closing). A job
+    /// the machine runs on its own keeps running; otherwise the laser is
+    /// turned off.
+    fn release(&mut self) -> Result<()> {
+        self.stop()
+    }
+
+    /// See [`Command::ContinueJob`].
+    fn continue_job(&mut self, _file: &str, _position: u64, _back_lines: usize) -> Result<()> {
+        Err(DriverError::Other(
+            "this machine can't continue a job".into(),
+        ))
+    }
     fn send(&mut self, line: &str) -> Result<()>;
 
     /// Halts the firmware at once. The default sends a stop.
@@ -209,8 +249,9 @@ fn machine_thread(rx: Receiver<Command>, tx: Sender<Event>, wake: impl Fn()) {
                 Ok(c) => c,
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
+                    // The app is closing: a running job carries on.
                     if let Some(m) = machine.as_mut() {
-                        let _ = m.stop();
+                        let _ = m.release();
                     }
                     return;
                 }
@@ -260,7 +301,7 @@ fn handle(cmd: Command, machine: &mut Option<Box<dyn Machine>>, events: &mut Vec
     match cmd {
         Command::Connect(conn) => {
             if let Some(mut m) = machine.take() {
-                let _ = m.stop();
+                let _ = m.release();
             }
             match connect(&conn) {
                 Ok((m, description)) => {
@@ -272,7 +313,7 @@ fn handle(cmd: Command, machine: &mut Option<Box<dyn Machine>>, events: &mut Vec
         }
         Command::Disconnect => {
             if let Some(mut m) = machine.take() {
-                let _ = m.stop();
+                let _ = m.release();
             }
             events.push(Event::Disconnected { reason: None });
         }
@@ -300,6 +341,11 @@ fn handle(cmd: Command, machine: &mut Option<Box<dyn Machine>>, events: &mut Vec
                 Command::RunLines(g) => m.run_lines(&g),
                 Command::EmergencyStop => m.emergency_stop(),
                 Command::FirmwareRestart => m.firmware_restart(),
+                Command::ContinueJob {
+                    file,
+                    position,
+                    back_lines,
+                } => m.continue_job(&file, position, back_lines),
                 Command::Connect(_) | Command::Disconnect => Ok(()),
             };
             if let Err(e) = result {

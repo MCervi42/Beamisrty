@@ -1916,3 +1916,54 @@ Paste here	Вставить сюда
 {}: {} × {} mm, {} mm tall	{}: {} × {} мм, высота {} мм
 Cut to clipboard	Вырезать
 type	ввод
+Frame	Обвести рамку
+Frame the material	Обвести материал
+with the pointer	с указкой
+Put the job here	Поставить задание сюда
+Emergency stop	Аварийная остановка
+Unfinished job	Незавершённое задание
+Continue the job	Продолжить задание
+Forget it	Забыть
+Start earlier by	Начать раньше на
+moves	ходов
+Messages	Сообщения
+Turn the motors off? Home again before the next move.	Выключить моторы? Перед следующим движением нужно снова выполнить парковку.
+Stop the job and turn the laser off?	Остановить задание и выключить лазер?
+Halt the printer at once? Klipper needs a restart after.	Немедленно остановить принтер? После этого Klipper нужно перезапустить.
+Switch modes? Klipper restarts.	Переключить режим? Klipper перезапустится.
+Run this macro?	Выполнить этот макрос?
+Move Z to focus	Поднять Z в фокус
+Touch the material and focus	Коснуться материала и сфокусировать
+Not ready	Не готово
+The design is made on the computer; this page runs it.	Макет делается на компьютере, а эта страница его запускает.
+Start unlocks when every light is green or amber.	Старт откроется, когда все индикаторы станут зелёными или жёлтыми.
+Nothing to run: make a design on the computer first.	Нечего запускать: сначала сделайте макет на компьютере.
+Ready lights	Индикаторы готовности
+Where	Где
+Phone control	Управление с телефона
+A job is running on the printer: Beamistry is following it.	На принтере идёт задание: Beamistry следит за ним.
+The job stopped ({}). On the Run page it can continue from where it stopped.	Задание остановилось ({}). На странице «Запуск» его можно продолжить с того же места.
+Phone connected	Телефон подключён
+Phone page on	Страница для телефона включена
+Phone control…	Управление с телефона…
+The job is placed at the laser.	Задание поставлено туда, где лазер.
+Not now: connect first, or wait for the job.	Сейчас нельзя: сначала подключитесь или дождитесь конца задания.
+Run the job from your phone at the machine: home, move, pointer, frame, place the job, the checklist, start, pause and stop. Make the design here first; keep Beamistry open.	Запускайте задание с телефона прямо у станка: парковка, перемещение, указка, рамка, размещение, чек-лист, старт, пауза и стоп. Макет делается здесь; Beamistry должен оставаться открытым.
+Serve the phone page on this network	Открыть страницу для телефона в этой сети
+New key	Новый ключ
+Makes a new address: phones with the old one can't control the laser any more.	Создаёт новый адрес: телефоны со старым больше не смогут управлять лазером.
+Couldn't start the phone page	Не удалось запустить страницу для телефона
+Try another port.	Попробуйте другой порт.
+This computer has no network address: connect it to Wi-Fi or a cable.	У компьютера нет сетевого адреса: подключите его к Wi-Fi или кабелем.
+Scan with the phone's camera, or type the address:	Отсканируйте камерой телефона или введите адрес:
+A phone is connected.	Телефон подключён.
+No phone yet.	Телефона пока нет.
+The phone must be on the same network. If the page doesn't open, allow Beamistry through the computer's firewall. The address has a secret key: share it only with people who may run the laser.	Телефон должен быть в той же сети. Если страница не открывается, разрешите Beamistry в брандмауэре компьютера. В адресе есть секретный ключ: давайте его только тем, кому можно управлять лазером.
+{} stopped at {} %.	{} остановилось на {} %.
+If the material hasn't moved, Beamistry can carry on from there: it runs the job's start (focus, air), moves to that spot with the laser off and continues. Home first if the printer was off.	Если материал не сдвигался, Beamistry продолжит с этого места: выполнит начало задания (фокус, обдув), подъедет туда с выключенным лазером и продолжит. Если принтер выключался, сначала выполните парковку.
+Cutting moves to do again: the printer reads a little ahead, so the last few may not have been cut. Engraving gets a little darker where it overlaps.	Сколько ходов реза повторить: принтер читает файл немного вперёд, поэтому последние могли не прорезаться. Гравировка в месте перекрытия будет чуть темнее.
+Connect and home X and Y first.	Сначала подключитесь и запаркуйте X и Y.
+Line width	Ширина линии
+A thick outline: wider than the beam is burnt as lines side by side. For text, a bold outline of each letter instead of a fill. 0 = one line.	Толстый контур: шире луча выжигается несколькими линиями рядом. Для текста — жирный контур каждой буквы вместо заливки. 0 — одна линия.
+Distance between the lines that make the width: about the spot size. Smaller is more even but slower.	Расстояние между линиями, из которых складывается ширина: примерно размер пятна. Меньше — ровнее, но дольше.
+On the line	По линии

@@ -107,6 +107,18 @@ More in [`docs/screens/`](docs/screens/).
   point can be typed in instead of driven to, and if you know the bed's size,
   one corner is enough: Beamistry works out the other three.
 - **Framing at your speed,** with the pointer or with the laser off.
+- **Phone control:** Tools › Phone control serves a page on your network.
+  Scan the QR code with your phone and, at the machine, home, move, use the
+  pointer, focus, frame, put the job where the laser is, tick the checklist,
+  start, pause and stop, run macros and switch modes. The design is still
+  made on the computer, and Beamistry has to stay open. The address carries
+  a secret key; allow Beamistry through the firewall if the page won't open.
+- **Jobs survive the app closing:** the job runs from the printer's own copy,
+  so closing Beamistry (or a crash) doesn't stop it; when Beamistry opens
+  again it picks the running job up. If a job is interrupted (power cut,
+  Klipper error, stopped by mistake), Prepare and Run offer to continue it
+  from where it stopped: Beamistry runs the job's start, moves there with the
+  laser off and carries on, a few moves early so nothing is missed.
 - **Power by direction:** diode lasers with a rectangular spot cut deeper
   along one axis. A test (a square at each power) finds what each direction
   needs; jobs then lower the power on the stronger direction, smoothly for
@@ -157,6 +169,9 @@ More in [`docs/screens/`](docs/screens/).
   fit, image tracing.
 - **Cuts that fit:** kerf compensation, inner holes first, tabs, lead-ins,
   overcut.
+- **Line width:** a Line layer can burn a thick line (lines side by side, on
+  the outline, outside or inside it): a bold outline of each letter of a
+  text instead of a fill.
 - **Make menu:**
   - finger-jointed **boxes and storage** in seven styles (box, open box,
     drawer, cubby, tray with dividers, dividers, bins);
@@ -336,7 +351,7 @@ trackpads pan and pinch, middle or right drag pans (or Space and drag).
 | `crates/drivers` | Moonraker on a background thread; Klipper install, modes, repair |
 | `crates/klipper` | Klipper assistant: analyse a config, check answers, write the laser config |
 | `crates/pcb` | PCB mode: Gerber and Excellon to laser layers |
-| `crates/app` | The desktop app (egui + wgpu) |
+| `crates/app` | The desktop app (egui + wgpu), and the phone page it serves |
 | `crates/cli` | Command-line tool |
 
 Units in the core are millimetres with Y up. All logic lives in the core

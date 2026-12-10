@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16181c">
+<title>Beamistry</title>
+<style>
+:root { --bg:#16181c; --card:#1f2228; --line:#30343c; --text:#e8e9ec; --muted:#9097a3;
+  --accent:#ff7a1a; --ok:#3fb950; --warn:#e3b341; --danger:#f85149; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.35 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;
+  padding:env(safe-area-inset-top) 12px calc(90px + env(safe-area-inset-bottom)); }
+header { display:flex; align-items:center; gap:8px; padding:12px 2px; position:sticky; top:0; background:var(--bg); z-index:2; }
+header h1 { font-size:18px; margin:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dot { width:10px; height:10px; border-radius:50%; background:var(--muted); flex:none; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin:10px 0; }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 8px; font-weight:600; }
+button { font:inherit; color:var(--text); background:#2a2e36; border:1px solid var(--line); border-radius:10px;
+  padding:11px 12px; min-height:44px; cursor:pointer; }
+button:active { transform:scale(.97); }
+button:disabled { opacity:.4; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#111; font-weight:600; }
+button.danger { background:var(--danger); border-color:var(--danger); color:#fff; font-weight:700; }
+button.sel { border-color:var(--accent); color:var(--accent); }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.row > button { flex:1 1 auto; }
+.muted { color:var(--muted); font-size:13px; }
+.pad { display:grid; grid-template-columns:repeat(3,64px); grid-template-rows:repeat(3,64px); gap:6px; }
+.pad button { font-size:22px; padding:0; }
+.mono { font-family:ui-monospace,Menlo,monospace; }
+.big { font-size:34px; font-weight:700; }
+.bar { height:10px; background:#2a2e36; border-radius:5px; overflow:hidden; margin:6px 0; }
+.bar > div { height:100%; background:var(--accent); width:0; }
+.lamp { display:flex; gap:8px; align-items:flex-start; padding:4px 0; font-size:14px; }
+.lamp i { width:10px; height:10px; border-radius:50%; margin-top:5px; flex:none; }
+label.check { display:flex; gap:10px; align-items:center; padding:8px 0; font-size:15px; }
+label.check input { width:24px; height:24px; accent-color:var(--accent); }
+svg { width:100%; height:auto; background:#111317; border-radius:8px; display:block; }
+#stopbar { position:fixed; left:0; right:0; bottom:0; padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  background:rgba(22,24,28,.96); border-top:1px solid var(--line); display:flex; gap:8px; z-index:3; }
+#stopbar button { flex:1; min-height:52px; }
+#notice { padding:10px 12px; border-radius:10px; margin:8px 0; display:none; font-size:14px; }
+.log { font-size:12px; max-height:160px; overflow:auto; white-space:pre-wrap; color:var(--muted); }
+details summary { cursor:pointer; color:var(--muted); padding:6px 0; }
+input[type=number] { font:inherit; width:80px; background:#2a2e36; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; }
+.hide { display:none !important; }
+</style>
+</head>
+<body>
+<header><span class="dot" id="dot"></span><h1 id="name">Beamistry</h1><span class="muted" id="state"></span></header>
+<div id="notice"></div>
+
+<div class="card hide" id="offline">
+  <p id="offlineText"></p>
+  <button class="primary" data-cmd="connect" id="bConnect"></button>
+</div>
+
+<div class="card" id="jobCard">
+  <h2 id="hJob"></h2>
+  <div class="row"><span class="big" id="pct">0%</span><span class="muted" id="jobState"></span></div>
+  <div class="bar"><div id="barIn"></div></div>
+  <div class="muted" id="times"></div>
+  <div class="row" style="margin-top:8px">
+    <button id="bPause"></button>
+  </div>
+</div>
+
+<div class="card hide" id="contCard" style="border-color:var(--warn)">
+  <h2 style="color:var(--warn)" id="hCont"></h2>
+  <p id="contText"></p>
+  <div class="row"><span id="lBack"></span><input type="number" id="back" min="0" max="500" value="10"><span id="lMoves"></span></div>
+  <div class="row" style="margin-top:8px"><button class="primary" id="bCont"></button><button id="bForget"></button></div>
+</div>
+
+<div class="card" id="moveCard">
+  <h2 id="hMove"></h2>
+  <div class="row" style="margin-bottom:8px">
+    <button data-cmd="home_all" id="bHome"></button><button data-cmd="home_x" id="bHomeX"></button><button data-cmd="home_y" id="bHomeY"></button>
+  </div>
+  <div class="row" style="align-items:flex-start; gap:14px">
+    <div class="pad" id="pad"></div>
+    <div id="zcol" style="display:flex; flex-direction:column; gap:6px">
+      <button id="bZup" style="width:64px;height:64px">Z↑</button>
+      <button id="bZdn" style="width:64px;height:64px">Z↓</button>
+    </div>
+  </div>
+  <div class="muted" id="lStep" style="margin-top:8px"></div>
+  <div class="row" id="steps"></div>
+  <div class="mono muted" id="pos" style="margin-top:6px"></div>
+  <div class="row" style="margin-top:8px"><button id="bMotors"></button></div>
+</div>
+
+<div class="card" id="pointerCard">
+  <h2 id="hPointer"></h2>
+  <div class="row" id="powers"></div>
+  <div class="row" style="margin-top:8px"><button class="danger" data-cmd="laser_off" id="bOff"></button></div>
+</div>
+
+<div class="card hide" id="focusCard">
+  <h2 id="hFocus"></h2>
+  <div class="row"><button data-cmd="focus" id="bFocus"></button><button data-cmd="probe_focus" id="bProbe"></button></div>
+</div>
+
+<div class="card" id="placeCard">
+  <h2 id="hWhere"></h2>
+  <svg id="bed" viewBox="0 0 100 100"></svg>
+  <div class="row" style="margin-top:8px">
+    <button id="bHere"></button><button data-cmd="place_centre" id="bCentre"></button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bFrame"></button><button data-cmd="frame_material" id="bFrameMat"></button>
+  </div>
+  <label class="check"><input type="checkbox" id="framePtr"><span id="lFramePtr"></span></label>
+</div>
+
+<div class="card" id="readyCard">
+  <h2 id="hReady"></h2>
+  <div id="lamps"></div>
+</div>
+
+<div class="card hide" id="checkCard">
+  <h2 id="hCheck"></h2>
+  <div id="checks"></div>
+</div>
+
+<div class="card" id="startCard">
+  <div class="muted" id="startNote"></div>
+  <div class="row" style="margin-top:8px"><button class="primary" id="bStart" style="min-height:56px; font-size:18px"></button></div>
+</div>
+
+<div class="card hide" id="modeCard">
+  <h2 id="hMode"></h2>
+  <div class="row"><span id="modeNow"></span><button id="bMode"></button></div>
+</div>
+
+<div class="card hide" id="macroCard">
+  <h2 id="hMacros"></h2>
+  <div class="row" id="macros"></div>
+</div>
+
+<div class="card">
+  <details><summary id="hLog"></summary><div class="log mono" id="log"></div></details>
+  <div class="row" style="margin-top:8px"><button id="bEstop"></button><button id="bRestart"></button></div>
+</div>
+
+<div id="stopbar"><button class="danger" id="bStop"></button></div>
+
+<script>
+const key = new URLSearchParams(location.search).get('k') || '';
+let S = null, step = 10, busyUntil = 0;
+const $ = id => document.getElementById(id);
+const T = s => (S && S.t && S.t[s]) || s;
+function send(cmd, extra) {
+  busyUntil = Date.now() + 400;
+  return fetch('/api/cmd?k=' + encodeURIComponent(key), { method:'POST', body: JSON.stringify(Object.assign({cmd}, extra || {})) })
+    .then(r => r.json()).then(() => setTimeout(poll, 150)).catch(() => {});
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-cmd]');
+  if (b && !b.disabled) send(b.dataset.cmd);
+});
+function fmt(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return h ? `${h} h ${m} min` : m ? `${m} min ${x} s` : `${x} s`; }
+const light = { ok:'var(--ok)', advisory:'var(--warn)', blocking:'var(--danger)', off:'var(--muted)' };
+
+// Static parts.
+const dirs = [[-1,1,'↖'],[0,1,'↑'],[1,1,'↗'],[-1,0,'←'],[0,0,'⌂'],[1,0,'→'],[-1,-1,'↙'],[0,-1,'↓'],[1,-1,'↘']];
+dirs.forEach(([dx,dy,ch]) => { const b = document.createElement('button'); b.textContent = ch;
+  b.onclick = () => dx || dy ? send('jog', {dx, dy, step}) : send('home_all'); $('pad').appendChild(b); });
+[0.1, 1, 10, 50].forEach(v => { const b = document.createElement('button'); b.textContent = v; b.dataset.step = v;
+  b.onclick = () => { step = v; render(); }; $('steps').appendChild(b); });
+[0.2, 0.5, 1, 2].forEach(v => { const b = document.createElement('button'); b.textContent = v + ' %'; b.dataset.power = v;
+  b.onclick = () => send('pointer_on', {power: v}); $('powers').appendChild(b); });
+$('bZup').onclick = () => send('z', {dz: S ? S.z.step : 1});
+$('bZdn').onclick = () => send('z', {dz: -(S ? S.z.step : 1)});
+$('bMotors').onclick = () => confirm(T('Turn the motors off? Home again before the next move.')) && send('motors_off');
+$('bHere').onclick = () => send('place_here');
+$('bFrame').onclick = () => send('frame', {pointer: $('framePtr').checked});
+$('bStart').onclick = () => confirm(T('Start the job?')) && send('start');
+$('bStop').onclick = () => send('stop');
+$('bEstop').onclick = () => confirm(T('Halt the printer at once? Klipper needs a restart after.')) && send('emergency_stop');
+$('bRestart').onclick = () => send('firmware_restart');
+$('bPause').onclick = () => send(S && S.job.paused ? 'resume' : 'pause');
+$('bCont').onclick = () => send('continue', {back: parseInt($('back').value || '0', 10)});
+$('bForget').onclick = () => send('forget_job');
+$('bMode').onclick = () => confirm(T('Switch modes? Klipper restarts.')) && send('mode', {laser: !S.head.laser});
+
+function bedSvg() {
+  const [x0,y0,x1,y1] = S.bed, w = x1-x0, h = y1-y0, pad = Math.max(w,h)*0.03;
+  const svg = $('bed');
+  svg.setAttribute('viewBox', `${x0-pad} ${-(y1+pad)} ${w+2*pad} ${h+2*pad}`);
+  const sw = Math.max(w,h)/300;
+  let g = `<g transform="scale(1,-1)">`;
+  g += `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#2a2e36" stroke="#4a505c" stroke-width="${sw}"/>`;
+  if (S.material) { const [a,b,c,d] = S.material;
+    g += `<rect x="${a}" y="${b}" width="${c-a}" height="${d-b}" fill="#3a3326" stroke="var(--warn)" stroke-width="${sw}" stroke-dasharray="${sw*4}"/>`; }
+  if (S.job.bounds) { const [a,b,c,d] = S.job.bounds;
+    g += `<rect x="${a}" y="${b}" width="${c-a}" height="${d-b}" fill="none" stroke="#ff7a1a66" stroke-width="${sw}"/>`; }
+  if (S.job.outline) g += `<path d="${S.job.outline}" fill="none" stroke="#ff7a1a" stroke-width="${sw*1.2}"/>`;
+  if (S.pos) g += `<circle cx="${S.pos[0]}" cy="${S.pos[1]}" r="${sw*5}" fill="${S.pointer.on ? '#f85149' : '#e8e9ec'}"/>`;
+  g += `</g>`;
+  svg.innerHTML = g;
+}
+
+function render() {
+  if (!S) return;
+  const conn = S.link === 'connected', idle = conn && !S.job.running;
+  $('name').textContent = S.name;
+  $('dot').style.background = conn ? 'var(--ok)' : S.link === 'connecting' ? 'var(--warn)' : 'var(--danger)';
+  $('state').textContent = conn ? (S.state || T('Connected')) : S.link === 'connecting' ? T('Connecting…') : T('Not connected');
+  $('offline').classList.toggle('hide', conn);
+  $('offlineText').textContent = S.link === 'connecting' ? T('Connecting…') : T('Not connected');
+  $('bConnect').textContent = T('Connect');
+  $('bConnect').disabled = S.link !== 'disconnected';
+  // Notice
+  const n = S.notice, nb = $('notice');
+  if (n && n.age < 12) { nb.style.display = 'block'; nb.textContent = n.text;
+    nb.style.background = n.error ? '#3a1d1d' : '#1d2a3a'; nb.style.color = n.error ? '#ffb4ae' : '#cfe3ff'; }
+  else nb.style.display = 'none';
+  // Job
+  const j = S.job;
+  $('hJob').textContent = T('Job') + ' · ' + j.name;
+  $('pct').textContent = Math.round(j.progress * 100) + '%';
+  $('barIn').style.width = (j.progress * 100) + '%';
+  $('jobState').textContent = j.done ? T('Job complete') : j.running ? (j.paused ? T('Paused') : T('Running')) : T('No job running');
+  $('times').textContent = j.running ? `${T('Elapsed')} ${fmt(j.elapsed)} · ${T('Remaining')} ${fmt(j.remaining)}` : '';
+  $('bPause').textContent = j.paused ? T('Resume') : T('Pause');
+  $('bPause').classList.toggle('hide', !j.running);
+  // Continue
+  $('contCard').classList.toggle('hide', !S.continue);
+  if (S.continue) { $('hCont').textContent = T('Unfinished job');
+    $('contText').textContent = `${S.continue.file} · ${S.continue.percent} %`;
+    $('lBack').textContent = T('Start earlier by'); $('lMoves').textContent = T('moves');
+    if (document.activeElement !== $('back')) $('back').value = S.continue_back;
+    $('bCont').textContent = T('Continue the job'); $('bCont').disabled = !idle || !S.homed;
+    $('bForget').textContent = T('Forget it'); }
+  // Move
+  $('hMove').textContent = T('Move') + ' · ' + (S.homed ? T('Homed') : T('Not homed'));
+  $('bHome').textContent = T('Home all'); $('bHomeX').textContent = T('Home X'); $('bHomeY').textContent = T('Home Y');
+  $('lStep').textContent = T('Step (mm)');
+  document.querySelectorAll('#steps button').forEach(b => b.classList.toggle('sel', +b.dataset.step === step));
+  document.querySelectorAll('#moveCard button, #pointerCard button, #focusCard button, #placeCard button, #macroCard button')
+    .forEach(b => { if (b.id !== 'bOff') b.disabled = !idle; });
+  $('zcol').classList.toggle('hide', !S.z.present);
+  $('pos').textContent = S.pos ? `X ${S.pos[0].toFixed(2)}   Y ${S.pos[1].toFixed(2)}   Z ${S.pos[2].toFixed(2)}` : '';
+  $('bMotors').textContent = T('Motors off…');
+  // Pointer
+  $('hPointer').textContent = T('Pointer') + (S.pointer.on ? ' · ' + S.pointer.power + ' %' : '');
+  document.querySelectorAll('#powers button').forEach(b => b.classList.toggle('sel', S.pointer.on && +b.dataset.power === S.pointer.power));
+  $('bOff').textContent = T('Laser off');
+  // Focus
+  $('focusCard').classList.toggle('hide', !S.z.present);
+  $('hFocus').textContent = T('Focus'); $('bFocus').textContent = T('Move Z to focus');
+  $('bProbe').textContent = T('Touch the material and focus'); $('bProbe').classList.toggle('hide', !S.z.probe);
+  // Place
+  $('hWhere').textContent = T('Where') + (j.has ? '' : ' · ' + T('Nothing to run: make a design on the computer first.'));
+  $('bHere').textContent = T('Put the job here') + ' (' + j.anchor + ')';
+  $('bCentre').textContent = T('Middle of the bed');
+  $('bFrame').textContent = T('Frame'); $('bFrameMat').textContent = T('Frame the material');
+  $('bFrameMat').classList.toggle('hide', !S.material);
+  $('lFramePtr').textContent = T('with the pointer');
+  if (Date.now() > busyUntil) $('framePtr').checked = S.frame_pointer;
+  bedSvg();
+  // Ready lights
+  $('hReady').textContent = T('Ready lights');
+  $('lamps').innerHTML = S.lamps.map(l => `<div class="lamp"><i style="background:${light[l.light]}"></i><div><b>${esc(l.label)}</b><div class="muted">${esc(l.tip)}</div></div></div>`).join('');
+  // Checklist
+  $('checkCard').classList.toggle('hide', !S.checklist.on);
+  $('hCheck').textContent = T('Checklist');
+  const checks = $('checks');
+  if (checks.childElementCount !== S.checklist.items.length) {
+    checks.innerHTML = '';
+    S.checklist.items.forEach((it, i) => { const l = document.createElement('label'); l.className = 'check';
+      l.innerHTML = `<input type="checkbox"><span></span>`;
+      l.querySelector('input').onchange = e => send('check', {index: i, done: e.target.checked});
+      checks.appendChild(l); });
+  }
+  S.checklist.items.forEach((it, i) => { const l = checks.children[i];
+    l.querySelector('span').textContent = it.text;
+    if (Date.now() > busyUntil) l.querySelector('input').checked = it.done; });
+  // Start
+  const checklistOk = !S.checklist.on || S.checklist.items.every(x => x.done);
+  const canStart = idle && j.has && S.blockers.length === 0 && checklistOk && !S.must_home;
+  $('bStart').textContent = T('Start');
+  $('bStart').disabled = !canStart;
+  $('startNote').textContent = S.blockers.length ? S.blockers.join(' · ') : T('Start unlocks when every light is green or amber.');
+  $('startCard').classList.toggle('hide', j.running);
+  // Mode
+  $('modeCard').classList.toggle('hide', !S.head.swappable);
+  $('hMode').textContent = S.head.laser ? T('Laser mode') : T('Printer mode');
+  $('modeNow').textContent = '';
+  $('bMode').textContent = S.head.laser ? T('Back to printer mode…') : T('Switch to laser mode…');
+  $('bMode').disabled = !idle || S.head.busy;
+  // Macros
+  const ms = $('macros'), all = S.macros.user.map((m, i) => ({label: m.name, user: i, confirm: m.confirm}))
+    .concat(S.macros.printer.map(name => ({label: name, name})));
+  $('macroCard').classList.toggle('hide', all.length === 0);
+  $('hMacros').textContent = T('Macros');
+  if (ms.dataset.sig !== JSON.stringify(all)) {
+    ms.dataset.sig = JSON.stringify(all); ms.innerHTML = '';
+    all.forEach(m => { const b = document.createElement('button'); b.textContent = m.label;
+      b.onclick = () => { if (m.confirm && !confirm(T('Run this macro?') + '\n' + m.label)) return;
+        m.user !== undefined ? send('user_macro', {index: m.user}) : send('macro', {name: m.name}); };
+      ms.appendChild(b); });
+  }
+  ms.querySelectorAll('button').forEach(b => b.disabled = !idle);
+  // Log, stop
+  $('hLog').textContent = T('Messages');
+  $('log').textContent = S.log.slice().reverse().join('\n');
+  $('bEstop').textContent = T('Emergency stop'); $('bRestart').textContent = T('Restart firmware');
+  $('bStop').textContent = T('STOP: laser off');
+  $('bStop').disabled = !conn;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+let failures = 0;
+function poll() {
+  fetch('/api/state?k=' + encodeURIComponent(key), {cache:'no-store'})
+    .then(r => { if (!r.ok) throw r.status; return r.json(); })
+    .then(s => { S = s; failures = 0; render(); })
+    .catch(() => { if (++failures > 2) { $('dot').style.background = 'var(--danger)';
+      $('state').textContent = 'Beamistry?'; } });
+}
+poll(); setInterval(poll, 800);
+</script>
+</body>
+</html>

@@ -290,6 +290,10 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     }
                 });
                 ui.menu_button(tr("Tools"), |ui| {
+                    if menu_item(ui, tr("Phone control…"), None, true) {
+                        app.phone_open = true;
+                    }
+                    ui.separator();
                     if menu_item(ui, tr("Laser test…"), None, true) {
                         crate::laser_test::open(app);
                     }
@@ -990,6 +994,29 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
 
                         if l.mode == LayerMode::Line && has_vectors {
                             let c = &mut l.cut;
+                            let lbl = ui.label(tr("Line width"));
+                            ui.horizontal_wrapped(|ui| {
+                                ui.add(crate::calc::drag(&mut c.line_width_mm).range(0.0..=20.0).speed(0.02).max_decimals(2).suffix(" mm"))
+                                    .labelled_by(lbl.id)
+                                    .on_hover_text(tr("A thick outline: wider than the beam is burnt as lines side by side. For text, a bold outline of each letter instead of a fill. 0 = one line."));
+                                if c.line_width_mm > c.line_step_mm {
+                                    egui::ComboBox::from_id_salt("line-side")
+                                        .selected_text(tr(c.line_side.label()))
+                                        .show_ui(ui, |ui| {
+                                            for side in beamistry_core::LineSide::ALL {
+                                                ui.selectable_value(&mut c.line_side, side, tr(side.label()));
+                                            }
+                                        });
+                                }
+                            });
+                            ui.end_row();
+                            if c.line_width_mm > c.line_step_mm {
+                                let lbl = ui.label(tr("Line spacing"));
+                                ui.add(crate::calc::drag(&mut c.line_step_mm).range(0.02..=2.0).speed(0.005).max_decimals(3).suffix(" mm"))
+                                    .labelled_by(lbl.id)
+                                    .on_hover_text(tr("Distance between the lines that make the width: about the spot size. Smaller is more even but slower."));
+                                ui.end_row();
+                            }
                             let lbl = ui.label(tr("Kerf"));
                             ui.add(crate::calc::drag(&mut c.kerf_mm).range(0.0..=2.0).speed(0.005).max_decimals(3).suffix(" mm"))
                                 .labelled_by(lbl.id)

@@ -459,6 +459,22 @@ pub fn status_dots(app: &App, ui: &mut Ui) {
     });
 }
 
+/// The readiness lights as (name, "ok"/"advisory"/"blocking"/"off", tip).
+pub fn lamp_list(app: &App) -> Vec<(&'static str, &'static str, String)> {
+    lamps(app)
+        .into_iter()
+        .map(|l| {
+            let light = match l.light {
+                Light::Ok => "ok",
+                Light::Advisory => "advisory",
+                Light::Blocking => "blocking",
+                Light::Off => "off",
+            };
+            (tr(l.label), light, l.tip)
+        })
+        .collect()
+}
+
 /// What stops the job from starting, as short instructions.
 pub fn blockers(app: &App) -> Vec<String> {
     lamps(app)
@@ -548,6 +564,10 @@ fn prepare_panel(app: &mut App, ui: &mut Ui) {
     );
     ui.add_space(8.0);
     status_lights(app, ui);
+    if app.can_continue_job() {
+        ui.add_space(8.0);
+        continue_card(app, ui);
+    }
     if !app.settings.dock_open
         && ui
             .small_button(tr("Show the machine controls (J)"))
@@ -698,6 +718,65 @@ fn focus_note(app: &App, ui: &mut Ui) {
     }
 }
 
+/// An interrupted job: continue it from where it stopped.
+pub fn continue_card(app: &mut App, ui: &mut Ui) {
+    let Some(j) = app.settings.last_job.clone() else {
+        return;
+    };
+    let homed = app
+        .status
+        .homed
+        .as_deref()
+        .is_some_and(|h| h.contains('x') && h.contains('y'));
+    egui::Frame::new()
+        .fill(theme::warn().gamma_multiply(0.12))
+        .stroke(egui::Stroke::new(1.0, theme::warn()))
+        .corner_radius(6)
+        .inner_margin(10)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(tr("Unfinished job")).strong().color(theme::warn()));
+            ui.label(tf(
+                "{} stopped at {} %.",
+                &[&j.file, &format!("{:.0}", j.fraction() * 100.0)],
+            ));
+            ui.label(
+                RichText::new(tr(
+                    "If the material hasn't moved, Beamistry can carry on from there: it runs the job's \
+                     start (focus, air), moves to that spot with the laser off and continues. Home first \
+                     if the printer was off.",
+                ))
+                .color(theme::muted())
+                .size(12.0),
+            );
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tr("Start earlier by"));
+                ui.add(crate::calc::drag(&mut app.continue_back).range(0..=500))
+                    .on_hover_text(tr(
+                        "Cutting moves to do again: the printer reads a little ahead, so the last few \
+                         may not have been cut. Engraving gets a little darker where it overlaps.",
+                    ));
+                ui.label(tr("moves"));
+            });
+            ui.horizontal_wrapped(|ui| {
+                let can = app.is_connected() && homed;
+                if ui
+                    .add_enabled(can, theme::primary_button(tr("Continue the job")))
+                    .on_disabled_hover_text(tr("Connect and home X and Y first."))
+                    .clicked()
+                {
+                    app.continue_job(app.continue_back);
+                }
+                if !homed && app.is_connected() && ui.button(tr("Home all")).clicked() {
+                    app.home_all();
+                }
+                if ui.button(tr("Forget it")).clicked() {
+                    app.settings.last_job = None;
+                }
+            });
+        });
+}
+
 fn run_panel(app: &mut App, ui: &mut Ui) {
     let progress = app
         .status
@@ -717,6 +796,10 @@ fn run_panel(app: &mut App, ui: &mut Ui) {
     }
     ui.add_space(8.0);
     status_lights(app, ui);
+    if app.can_continue_job() {
+        ui.add_space(12.0);
+        continue_card(app, ui);
+    }
     ui.add_space(12.0);
     theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());

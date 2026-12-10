@@ -151,13 +151,12 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
                 AirMode::Off => air.push((ops.len(), false)),
             }
             let cuts = if layer.mode == LayerMode::Line {
-                prepare_cuts(
-                    doc.shapes_on(id)
-                        .filter(|s| s.image.is_none())
-                        .map(|s| &s.path),
-                    &layer.cut,
-                    opts.tolerance_mm,
-                )
+                let paths: Vec<BezPath> = doc
+                    .shapes_on(id)
+                    .filter(|s| s.image.is_none())
+                    .flat_map(|s| widen(&s.path, &layer.cut))
+                    .collect();
+                prepare_cuts(paths.iter(), &layer.cut, opts.tolerance_mm)
             } else {
                 Vec::new()
             };
@@ -261,6 +260,52 @@ struct CutPath {
 
 /// Flattens the shapes of a Line layer, applies kerf compensation, and
 /// works out what lies inside what.
+/// A Line layer's wide line: the outline moved in and out, lines side by
+/// side. Open lines get loops around them, up to half the width.
+fn widen(path: &BezPath, o: &CutOptions) -> Vec<BezPath> {
+    let offs = o.line_side.offsets(o.line_width_mm, o.line_step_mm);
+    if offs.len() <= 1 && offs.first().is_none_or(|d| d.abs() < 1e-9) {
+        return vec![path.clone()];
+    }
+    let f = geom::flatten(path, 0.01);
+    let mut out = Vec::new();
+    if !f.closed.is_empty() {
+        let closed = geom::shapes_to_path(&[f
+            .closed
+            .iter()
+            .map(|r| r.iter().map(|p| [p.x, p.y]).collect())
+            .collect()]);
+        for &d in &offs {
+            if let Some(p) = geom::offset(&closed, d, geom::Corners::Round) {
+                out.push(p);
+            }
+        }
+    }
+    if !f.open.is_empty() {
+        let mut open = BezPath::new();
+        for line in &f.open {
+            for (i, p) in line.iter().enumerate() {
+                if i == 0 {
+                    open.move_to(*p);
+                } else {
+                    open.line_to(*p);
+                }
+            }
+        }
+        out.push(open.clone());
+        // A line has no inside or outside: loops out to half the width.
+        let step = o.line_step_mm.max(0.01);
+        let mut d = step;
+        while d <= o.line_width_mm / 2.0 + 1e-9 {
+            if let Some(p) = geom::offset(&open, d, geom::Corners::Round) {
+                out.push(p);
+            }
+            d += step;
+        }
+    }
+    out
+}
+
 fn prepare_cuts<'a>(
     paths: impl Iterator<Item = &'a BezPath>,
     o: &CutOptions,
@@ -894,6 +939,51 @@ mod tests {
         assert!((s.cut_mm - 40.0).abs() < 1e-6);
         // 40 mm at 600 mm/min = 4 s
         assert!((s.est_seconds - 4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn wide_lines_are_lines_side_by_side() {
+        use beamistry_core::LineSide;
+        let mut doc = doc_with_squares(&[(0.0, 0.0)], LayerMode::Line, 1);
+        let l = doc.layers().next().unwrap().0;
+        let c = &mut doc.layer_mut(l).unwrap().cut;
+        c.line_width_mm = 1.0;
+        c.line_step_mm = 0.25;
+        let travels = |doc: &Document| count(&plan(doc, &PlanOptions::default()), false);
+        // Four rings, from 0.375 mm inside to 0.375 mm outside.
+        assert_eq!(travels(&doc), 4);
+        let tp = plan(&doc, &PlanOptions::default());
+        let b = beamistry_core::geom::flatten(
+            &{
+                let mut p = BezPath::new();
+                for o in &tp.ops {
+                    let (Op::Cut { to, .. } | Op::Travel { to }) = o;
+                    if p.elements().is_empty() {
+                        p.move_to(*to)
+                    } else {
+                        p.line_to(*to)
+                    }
+                }
+                p
+            },
+            0.01,
+        );
+        let all: Vec<Point> = b.open.into_iter().chain(b.closed).flatten().collect();
+        let max = all.iter().map(|p| p.x).fold(f64::MIN, f64::max);
+        let min = all.iter().map(|p| p.x).fold(f64::MAX, f64::min);
+        assert!(
+            (max - 10.375).abs() < 0.02 && (min + 0.375).abs() < 0.02,
+            "{min} {max}"
+        );
+        // Outside: the inner ring is the drawn square.
+        doc.layer_mut(l).unwrap().cut.line_side = LineSide::Outside;
+        assert_eq!(
+            LineSide::Outside.offsets(1.0, 0.25),
+            vec![0.0, 0.25, 0.5, 0.75]
+        );
+        assert_eq!(travels(&doc), 4);
+        // No more than a step: one line.
+        assert_eq!(LineSide::Centre.offsets(0.1, 0.25), vec![0.0]);
     }
 
     #[test]
