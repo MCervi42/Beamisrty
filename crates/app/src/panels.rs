@@ -3,8 +3,8 @@
 
 use beamistry_core::{LayerMode, PALETTE};
 use egui::{
-    vec2, Align, CornerRadius, DragValue, Key, KeyboardShortcut, Layout, Margin, Modifiers,
-    RichText, Sense, Stroke, StrokeKind, Ui, Vec2,
+    vec2, Align, CornerRadius, Key, KeyboardShortcut, Layout, Margin, Modifiers, RichText, Sense,
+    Stroke, StrokeKind, Ui, Vec2,
 };
 use kurbo::Affine;
 use std::time::{Duration, Instant};
@@ -122,6 +122,17 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         app.redo();
                     }
                     ui.separator();
+                    if menu_item(ui, crate::i18n::clip_cut(), Some((cmd, Key::X)), has_sel) {
+                        app.cut_selection();
+                        ui.ctx().copy_text(tr("Beamistry shapes").into());
+                    }
+                    if menu_item(ui, tr("Copy"), Some((cmd, Key::C)), has_sel) {
+                        app.copy_selection();
+                        ui.ctx().copy_text(tr("Beamistry shapes").into());
+                    }
+                    if menu_item(ui, tr("Paste"), Some((cmd, Key::V)), !app.clipboard.is_empty()) {
+                        app.paste();
+                    }
                     if menu_item(ui, tr("Duplicate"), Some((cmd, Key::D)), has_sel) {
                         app.duplicate_selection();
                     }
@@ -205,10 +216,10 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     if menu_item(ui, tr("Offset…"), None, has_sel) {
                         app.edit.offset = Some(Default::default());
                     }
-                    if menu_item(ui, tr("Array…"), None, has_sel) {
+                    if menu_item(ui, tr("Matrix of copies…"), None, has_sel) {
                         app.edit.array = Some(Default::default());
                     }
-                    if menu_item(ui, tr("Nest parts…"), None, app.doc.shape_count() > 0) {
+                    if menu_item(ui, tr("Arrange on material…"), None, app.doc.shape_count() > 0) {
                         app.edit.nest = Some(Default::default());
                     }
                     let image = app
@@ -240,7 +251,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         ui.checkbox(&mut sn.grid, tr("Snap to grid"));
                         ui.add_enabled(
                             sn.grid,
-                            egui::DragValue::new(&mut sn.grid_mm).range(0.05..=100.0).speed(0.1).suffix(" mm"),
+                            crate::calc::drag(&mut sn.grid_mm).range(0.05..=100.0).speed(0.1).suffix(" mm"),
                         );
                     });
                     ui.label(RichText::new(tr("Hold Alt while dragging to place freely.")).small().color(theme::muted()));
@@ -300,6 +311,17 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     }
                     if menu_item(ui, tr("Raster speed test (Klipper)…"), None, true) {
                         app.tools = Some(crate::tools::ToolDialog::raster());
+                    }
+                    if app.swappable_head() {
+                        ui.separator();
+                        let laser = app.laser_config_loaded();
+                        let can = app.is_connected() && !app.job_running && app.head_task.is_none();
+                        if menu_item(ui, tr("Back to printer mode…"), None, can && laser) {
+                            app.head_confirm = Some(false);
+                        }
+                        if menu_item(ui, tr("Switch to laser mode…"), None, can && !laser) {
+                            app.head_confirm = Some(true);
+                        }
                     }
                     ui.separator();
                     if menu_item(ui, tr("Laser offset calibration…"), None, true) {
@@ -868,7 +890,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
 
                         let lbl = ui.label(tr("Speed"));
                         ui.add(
-                            DragValue::new(&mut l.settings.speed_mm_min)
+                            crate::calc::drag(&mut l.settings.speed_mm_min)
                                 .range(1.0..=60_000.0)
                                 .speed(10.0)
                                 .suffix(" mm/min"),
@@ -885,7 +907,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             )
                             .labelled_by(lbl.id);
                             ui.add(
-                                DragValue::new(&mut l.settings.power_pct)
+                                crate::calc::drag(&mut l.settings.power_pct)
                                     .range(0.0..=100.0)
                                     .max_decimals(1)
                                     .suffix(" %"),
@@ -895,7 +917,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         ui.end_row();
 
                         let lbl = ui.label(tr("Passes"));
-                        ui.add(DragValue::new(&mut l.settings.passes).range(1..=100))
+                        ui.add(crate::calc::drag(&mut l.settings.passes).range(1..=100))
                             .labelled_by(lbl.id);
                         ui.end_row();
 
@@ -903,7 +925,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         if l.mode == LayerMode::Fill || has_images {
                             ui.label(tr("Line interval"));
                             ui.add(
-                                DragValue::new(&mut l.settings.interval_mm)
+                                crate::calc::drag(&mut l.settings.interval_mm)
                                     .range(0.01..=5.0)
                                     .speed(0.005)
                                     .max_decimals(3)
@@ -920,7 +942,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             let lbl = ui.label(tr("Angle"));
                             ui.horizontal_wrapped(|ui| {
                                 ui.add(
-                                    DragValue::new(&mut l.fill.angle_deg)
+                                    crate::calc::drag(&mut l.fill.angle_deg)
                                         .range(-180.0..=180.0)
                                         .speed(1.0)
                                         .suffix("°"),
@@ -956,7 +978,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             ui.end_row();
                             let lbl = ui.label(tr("Overscan"));
                             ui.add(
-                                DragValue::new(&mut l.fill.overscan_mm)
+                                crate::calc::drag(&mut l.fill.overscan_mm)
                                     .range(0.0..=20.0)
                                     .speed(0.1)
                                     .suffix(" mm"),
@@ -969,7 +991,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         if l.mode == LayerMode::Line && has_vectors {
                             let c = &mut l.cut;
                             let lbl = ui.label(tr("Kerf"));
-                            ui.add(DragValue::new(&mut c.kerf_mm).range(0.0..=2.0).speed(0.005).max_decimals(3).suffix(" mm"))
+                            ui.add(crate::calc::drag(&mut c.kerf_mm).range(0.0..=2.0).speed(0.005).max_decimals(3).suffix(" mm"))
                                 .labelled_by(lbl.id)
                                 .on_hover_text(tr("Width the beam burns away. Outlines move out and holes move in by half of it, so parts come out the size you drew. Measure it with Make › Kerf test. 0 = off."));
                             ui.end_row();
@@ -979,20 +1001,20 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             ui.end_row();
                             let lbl = ui.label(tr("Tabs"));
                             ui.horizontal_wrapped(|ui| {
-                                ui.add(DragValue::new(&mut c.tabs).range(0..=50))
+                                ui.add(crate::calc::drag(&mut c.tabs).range(0..=50))
                                     .labelled_by(lbl.id)
                                     .on_hover_text(tr("Small uncut bridges on each part's outline, so parts stay in the sheet. 0 = none."));
-                                ui.add_enabled(c.tabs > 0, DragValue::new(&mut c.tab_width_mm).range(0.05..=10.0).speed(0.05).suffix(" mm"))
+                                ui.add_enabled(c.tabs > 0, crate::calc::drag(&mut c.tab_width_mm).range(0.05..=10.0).speed(0.05).suffix(" mm"))
                                     .on_hover_text(tr("Width of each tab"));
                             });
                             ui.end_row();
                             let lbl = ui.label(tr("Lead-in"));
-                            ui.add(DragValue::new(&mut c.lead_in_mm).range(0.0..=10.0).speed(0.05).suffix(" mm"))
+                            ui.add(crate::calc::drag(&mut c.lead_in_mm).range(0.0..=10.0).speed(0.05).suffix(" mm"))
                                 .labelled_by(lbl.id)
                                 .on_hover_text(tr("Start the cut this far away on the waste side, so the start mark isn't on the part. 0 = off."));
                             ui.end_row();
                             let lbl = ui.label(tr("Overcut"));
-                            ui.add(DragValue::new(&mut c.overcut_mm).range(0.0..=10.0).speed(0.05).suffix(" mm"))
+                            ui.add(crate::calc::drag(&mut c.overcut_mm).range(0.0..=10.0).speed(0.05).suffix(" mm"))
                                 .labelled_by(lbl.id)
                                 .on_hover_text(tr("Keep cutting this far past the start, so the cut is sure to close. Not used with tabs."));
                             ui.end_row();
@@ -1011,7 +1033,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         }
                         {
                             let lbl = ui.label(tr("Focus offset"));
-                            ui.add_enabled(has_z, DragValue::new(&mut l.z_offset_mm).range(-20.0..=40.0).speed(0.1).suffix(" mm"))
+                            ui.add_enabled(has_z, crate::calc::drag(&mut l.z_offset_mm).range(-20.0..=40.0).speed(0.1).suffix(" mm"))
                                 .labelled_by(lbl.id)
                                 .on_hover_text(tr("+ lifts the laser out of focus for this layer: softer, wider marks (polishing, shading). 0 = in focus."))
                                 .on_disabled_hover_text(tr("Needs a Z axis (Settings › Machine)"));
@@ -1029,7 +1051,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                                     ui.selectable_value(&mut o.device, n.clone(), n);
                                                 }
                                             });
-                                        ui.add(DragValue::new(&mut o.level_pct).range(0.0..=100.0).speed(1.0).suffix(" %"));
+                                        ui.add(crate::calc::drag(&mut o.level_pct).range(0.0..=100.0).speed(1.0).suffix(" %"));
                                         if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
                                             remove = Some(k);
                                         }
@@ -1067,7 +1089,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                 ImageMode::Grayscale => {
                                     let lbl = ui.label(tr("Min power"));
                                     ui.add(
-                                        DragValue::new(&mut l.image.min_power_pct)
+                                        crate::calc::drag(&mut l.image.min_power_pct)
                                             .range(0.0..=100.0)
                                             .suffix(" %"),
                                     )
@@ -1140,7 +1162,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             ui.end_row();
                             let lbl = ui.label(tr("Overscan"));
                             ui.add(
-                                DragValue::new(&mut l.image.overscan_mm)
+                                crate::calc::drag(&mut l.image.overscan_mm)
                                     .range(0.0..=20.0)
                                     .speed(0.1)
                                     .suffix(" mm"),
@@ -1212,8 +1234,13 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                 .spacing(vec2(8.0, 8.0))
                 .show(ui, |ui| {
                     let field = |ui: &mut Ui, v: &mut f64| {
-                        ui.add(DragValue::new(v).speed(0.5).max_decimals(2).suffix(" mm"))
-                            .changed()
+                        ui.add(
+                            crate::calc::drag(v)
+                                .speed(0.5)
+                                .max_decimals(2)
+                                .suffix(" mm"),
+                        )
+                        .changed()
                     };
                     ui.label("X");
                     if field(ui, &mut x) {
@@ -1295,6 +1322,52 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         .clicked()
                 {
                     app.group_selection();
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .small_button(tr("Copy"))
+                    .on_hover_text(tr("Ctrl/Cmd+C"))
+                    .clicked()
+                {
+                    app.copy_selection();
+                    ui.ctx().copy_text(tr("Beamistry shapes").into());
+                }
+                if ui
+                    .add_enabled(
+                        !app.clipboard.is_empty(),
+                        egui::Button::new(tr("Paste")).small(),
+                    )
+                    .on_hover_text(tr("Ctrl/Cmd+V"))
+                    .clicked()
+                {
+                    app.paste();
+                }
+                if ui
+                    .small_button(tr("Duplicate"))
+                    .on_hover_text(tr("Ctrl/Cmd+D"))
+                    .clicked()
+                {
+                    app.duplicate_selection();
+                }
+                if ui
+                    .small_button(tr("Matrix…"))
+                    .on_hover_text(tr("Copies in rows and columns, like 3 × 3 or 10 × 2"))
+                    .clicked()
+                {
+                    app.edit.array = Some(Default::default());
+                }
+                if ui
+                    .small_button(tr("Arrange on material…"))
+                    .on_hover_text(tr(
+                        "Packs the parts close together, with as many copies as you ask for",
+                    ))
+                    .clicked()
+                {
+                    app.edit.nest = Some(Default::default());
+                }
+                if ui.small_button(tr("Delete")).clicked() {
+                    app.delete_selection();
                 }
             });
             if let Some(t) = changed {
@@ -1554,16 +1627,16 @@ fn rect_card(app: &mut App, ui: &mut Ui) {
                     .spacing(vec2(10.0, 6.0))
                     .show(ui, |ui| {
                         let l = ui.label(tr("Width"));
-                        ui.add(egui::DragValue::new(&mut r.w).range(0.1..=5000.0).speed(0.2).suffix(" mm"))
+                        ui.add(crate::calc::drag(&mut r.w).range(0.1..=5000.0).speed(0.2).suffix(" mm"))
                             .labelled_by(l.id);
                         ui.end_row();
                         let l = ui.label(tr("Height"));
-                        ui.add(egui::DragValue::new(&mut r.h).range(0.1..=5000.0).speed(0.2).suffix(" mm"))
+                        ui.add(crate::calc::drag(&mut r.h).range(0.1..=5000.0).speed(0.2).suffix(" mm"))
                             .labelled_by(l.id);
                         ui.end_row();
                         let l = ui.label(tr("Corner radius"));
                         let max = r.max_radius();
-                        ui.add(egui::DragValue::new(&mut r.radius).range(0.0..=max).speed(0.1).suffix(" mm"))
+                        ui.add(crate::calc::drag(&mut r.radius).range(0.0..=max).speed(0.1).suffix(" mm"))
                             .labelled_by(l.id)
                             .on_hover_text(tr("Rounds all four corners, as a fillet in CAD. At most half the shorter side."));
                         ui.end_row();
@@ -1587,7 +1660,7 @@ fn rect_card(app: &mut App, ui: &mut Ui) {
             None => {
                 let l = ui.label(tr("Corner radius for new rectangles"));
                 ui.add(
-                    egui::DragValue::new(&mut app.settings.rect_radius_mm)
+                    crate::calc::drag(&mut app.settings.rect_radius_mm)
                         .range(0.0..=500.0)
                         .speed(0.1)
                         .suffix(" mm"),
@@ -1648,14 +1721,38 @@ fn text_card(app: &mut App, ui: &mut Ui) {
                             let filter_id = egui::Id::unique("font-filter");
                             let mut filter: String =
                                 ui.data_mut(|d| d.get_temp(filter_id).unwrap_or_default());
-                            ui.add(
+                            let search = ui.add(
                                 egui::TextEdit::singleline(&mut filter)
-                                    .hint_text(tr("Search fonts"))
+                                    .hint_text(tr("Type to search fonts"))
                                     .desired_width(160.0),
                             );
+                            // Typing goes straight into the search.
+                            if !search.has_focus() && !ui.ctx().memory(|m| m.focused().is_some()) {
+                                search.request_focus();
+                            }
                             ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
-                            let f = filter.to_lowercase();
-                            for fam in families.iter().filter(|x| x.to_lowercase().contains(&f)) {
+                            let words: Vec<String> =
+                                filter.to_lowercase().split_whitespace().map(str::to_string).collect();
+                            let matches: Vec<&String> = families
+                                .iter()
+                                .filter(|x| {
+                                    let x = x.to_lowercase();
+                                    words.iter().all(|w| x.contains(w.as_str()))
+                                })
+                                .collect();
+                            if matches.is_empty() {
+                                ui.label(RichText::new(tr("No fonts match")).color(theme::muted()));
+                            }
+                            if search.lost_focus()
+                                && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                            {
+                                if let Some(first) = matches.first() {
+                                    t.family = (*first).clone();
+                                    ui.data_mut(|d| d.insert_temp(filter_id, String::new()));
+                                    ui.close();
+                                }
+                            }
+                            for fam in matches {
                                 let tip = if fam == SINGLE_LINE {
                                     tr("Built-in single-stroke font: one pass per letter, best for scoring on Line layers.")
                                 } else {
@@ -1689,7 +1786,7 @@ fn text_card(app: &mut App, ui: &mut Ui) {
                 }
                 let lbl = ui.label(tr("Height"));
                 ui.add(
-                    DragValue::new(&mut t.height_mm)
+                    crate::calc::drag(&mut t.height_mm)
                         .range(0.5..=500.0)
                         .speed(0.1)
                         .suffix(" mm"),
@@ -1699,7 +1796,7 @@ fn text_card(app: &mut App, ui: &mut Ui) {
                 ui.end_row();
                 let lbl = ui.label(tr("Letter spacing"));
                 ui.add(
-                    DragValue::new(&mut t.letter_spacing_mm)
+                    crate::calc::drag(&mut t.letter_spacing_mm)
                         .range(-20.0..=50.0)
                         .speed(0.05)
                         .suffix(" mm"),
@@ -1708,7 +1805,7 @@ fn text_card(app: &mut App, ui: &mut Ui) {
                 ui.end_row();
                 let lbl = ui.label(tr("Line spacing"));
                 ui.add(
-                    DragValue::new(&mut t.line_spacing)
+                    crate::calc::drag(&mut t.line_spacing)
                         .range(0.5..=5.0)
                         .speed(0.01)
                         .suffix("×"),

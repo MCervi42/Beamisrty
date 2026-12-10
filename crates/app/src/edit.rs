@@ -4,7 +4,7 @@
 
 use beamistry_core::geom::{self, BoolOp, Corners};
 use beamistry_core::ShapeId;
-use egui::{DragValue, RichText, Ui};
+use egui::{RichText, Ui};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 
 use crate::app::App;
@@ -251,6 +251,9 @@ pub struct ArrayDialog {
     /// Degrees covered; 360 spreads copies all the way round.
     pub span: f64,
     pub rotate: bool,
+    /// The gaps are distances between the copies' starts (pitch), not
+    /// the space between them.
+    pub pitch: bool,
 }
 
 impl Default for ArrayDialog {
@@ -265,8 +268,34 @@ impl Default for ArrayDialog {
             radius: 40.0,
             span: 360.0,
             rotate: true,
+            pitch: false,
         }
     }
+}
+
+/// From one copy to the next, across and down.
+fn steps(d: &ArrayDialog, b: Rect) -> (f64, f64) {
+    if d.pitch {
+        (d.gap_x, d.gap_y)
+    } else {
+        (b.width() + d.gap_x, b.height() + d.gap_y)
+    }
+}
+
+/// How many columns and rows fit in `area`, going right and down from the
+/// selection `b`.
+fn fit_counts(d: &ArrayDialog, b: Rect, area: Rect) -> (u32, u32) {
+    let (px, py) = steps(d, b);
+    let n = |room: f64, size: f64, step: f64| -> u32 {
+        if step <= 1e-6 || room < size - 1e-6 {
+            return 1;
+        }
+        (((room - size) / step).floor() as i64 + 1).clamp(1, 200) as u32
+    };
+    (
+        n(area.x1 - b.x0, b.width(), px),
+        n(b.y1 - area.y0, b.height(), py),
+    )
 }
 
 fn apply_array(app: &mut App, d: &ArrayDialog) {
@@ -277,7 +306,7 @@ fn apply_array(app: &mut App, d: &ArrayDialog) {
     app.checkpoint();
     let mut all = ids.clone();
     if !d.circular {
-        let (px, py) = (b.width() + d.gap_x, b.height() + d.gap_y);
+        let (px, py) = steps(d, b);
         for r in 0..d.rows.max(1) {
             for c in 0..d.cols.max(1) {
                 if r == 0 && c == 0 {
@@ -322,57 +351,113 @@ fn apply_array(app: &mut App, d: &ArrayDialog) {
 #[derive(Debug, Clone)]
 pub struct NestDialog {
     pub gap: f64,
+    /// Kept clear along the edges of the bed or material, mm.
+    pub margin: f64,
     pub rotate: bool,
     /// Into the marked material area rather than the whole bed.
     pub material: bool,
+    /// How many of each part in all (1: just the parts there are).
+    pub copies: u32,
+    /// As many copies as fit.
+    pub fill: bool,
 }
 
 impl Default for NestDialog {
     fn default() -> Self {
         Self {
             gap: 3.0,
+            margin: 3.0,
             rotate: true,
             material: true,
+            copies: 1,
+            fill: false,
         }
     }
 }
 
-/// Packs the selected parts (or everything) close together. Shapes inside
-/// another shape (holes, engraving) travel with it.
+/// Parts to place: shapes grouped together, and shapes inside another
+/// part's box (holes, engraving), each move as one. Largest first.
+fn nest_units(app: &App, ids: &[ShapeId]) -> Vec<(Rect, Vec<ShapeId>)> {
+    let mut seen = std::collections::HashSet::new();
+    let mut units: Vec<(Rect, Vec<ShapeId>)> = Vec::new();
+    for &id in ids {
+        if seen.contains(&id) {
+            continue;
+        }
+        let members = app.doc.with_groups(&[id]);
+        seen.extend(members.iter().copied());
+        if let Some(r) = app.doc.bounds_of(&members) {
+            units.push((r, members));
+        }
+    }
+    units.sort_by(|a, b| b.0.area().total_cmp(&a.0.area()));
+    let mut out: Vec<(Rect, Vec<ShapeId>)> = Vec::new();
+    for (r, members) in units {
+        let inside = |g: &Rect| {
+            g.x0 <= r.x0 + 1e-6 && g.y0 <= r.y0 + 1e-6 && g.x1 >= r.x1 - 1e-6 && g.y1 >= r.y1 - 1e-6
+        };
+        match out.iter_mut().find(|(g, _)| inside(g)) {
+            Some((_, m)) => m.extend(members),
+            None => out.push((r, members)),
+        }
+    }
+    out
+}
+
 fn apply_nest(app: &mut App, d: &NestDialog) {
     let ids = if app.selection.is_empty() {
         app.doc.shape_ids()
     } else {
-        app.selection.clone()
+        app.doc.with_groups(&app.selection)
     };
-    let mut items: Vec<(ShapeId, Rect)> = ids
-        .iter()
-        .filter_map(|&id| Some((id, app.doc.bounds_of(&[id])?)))
-        .collect();
-    items.sort_by(|a, b| b.1.area().total_cmp(&a.1.area()));
-    let mut groups: Vec<(Rect, Vec<ShapeId>)> = Vec::new();
-    for (id, r) in items {
-        let inside = |g: &Rect| {
-            g.x0 <= r.x0 + 1e-6 && g.y0 <= r.y0 + 1e-6 && g.x1 >= r.x1 - 1e-6 && g.y1 >= r.y1 - 1e-6
-        };
-        match groups.iter_mut().find(|(g, _)| inside(g)) {
-            Some((_, members)) => members.push(id),
-            None => groups.push((r, vec![id])),
-        }
+    let base = nest_units(app, &ids);
+    if base.is_empty() {
+        return;
     }
     let prof = app.settings.profile();
     let bed = prof.bed_rect();
     let area = match (d.material, app.material_rect()) {
         (true, Some(m)) => m,
-        _ => bed.inset(-d.gap),
-    };
-    let boxes: Vec<Rect> = groups.iter().map(|(r, _)| *r).collect();
-    let places = beamistry_core::make::nest(&boxes, area, d.gap, d.rotate);
+        _ => bed,
+    }
+    .inset(-d.margin.max(0.0));
+    if area.width() <= 0.0 || area.height() <= 0.0 {
+        app.error(tr("The margin leaves no room."));
+        return;
+    }
     app.checkpoint();
+    // Copies to try: a set number of each part, or enough to fill the area.
+    let extra = if d.fill {
+        let one_set: f64 = base
+            .iter()
+            .map(|(r, _)| (r.width() + d.gap) * (r.height() + d.gap))
+            .sum();
+        let sets = (area.area() / one_set.max(1e-6)).ceil() as usize + 1;
+        (sets * base.len()).saturating_sub(base.len()).min(600)
+    } else {
+        (d.copies.max(1) as usize - 1) * base.len()
+    };
+    let mut groups: Vec<(Rect, Vec<ShapeId>, bool)> =
+        base.iter().map(|(r, m)| (*r, m.clone(), false)).collect();
+    for k in 0..extra {
+        let (r, members) = &base[k % base.len()];
+        let copy = app.doc.duplicate(members, 0.0, 0.0);
+        groups.push((*r, copy, true));
+    }
+    let boxes: Vec<Rect> = groups.iter().map(|(r, _, _)| *r).collect();
+    let places = beamistry_core::make::nest(&boxes, area, d.gap, d.rotate);
     let mut left = 0;
-    for ((r, members), place) in groups.iter().zip(places) {
+    let mut placed = 0;
+    let mut selection = Vec::new();
+    for ((r, members, is_copy), place) in groups.iter().zip(places) {
         let Some(p) = place else {
-            left += 1;
+            if *is_copy {
+                for id in members {
+                    app.doc.remove_shape(*id);
+                }
+            } else {
+                left += 1;
+            }
             continue;
         };
         let mut t = Affine::translate(p.offset);
@@ -384,7 +469,10 @@ fn apply_nest(app: &mut App, d: &NestDialog) {
                 * Affine::translate(-c);
         }
         app.doc.transform(members, t);
+        placed += 1;
+        selection.extend(members.iter().copied());
     }
+    app.selection = selection;
     app.touched();
     if left > 0 {
         app.error(tf(
@@ -392,7 +480,7 @@ fn apply_nest(app: &mut App, d: &NestDialog) {
             &[&left],
         ));
     } else {
-        app.info(tf("{} parts nested.", &[&groups.len()]));
+        app.info(tf("{} parts placed.", &[&placed]));
     }
 }
 
@@ -516,7 +604,7 @@ fn smooth_ring(out: &mut BezPath, s: &[Point]) {
 fn num(ui: &mut Ui, label: &str, v: &mut f64, range: std::ops::RangeInclusive<f64>, suffix: &str) {
     ui.horizontal_wrapped(|ui| {
         let l = ui.label(label);
-        ui.add(DragValue::new(v).range(range).speed(0.1).suffix(suffix))
+        ui.add(crate::calc::drag(v).range(range).speed(0.1).suffix(suffix))
             .labelled_by(l.id);
     });
 }
@@ -524,7 +612,7 @@ fn num(ui: &mut Ui, label: &str, v: &mut f64, range: std::ops::RangeInclusive<f6
 fn count(ui: &mut Ui, label: &str, v: &mut u32, range: std::ops::RangeInclusive<u32>) {
     ui.horizontal_wrapped(|ui| {
         let l = ui.label(label);
-        ui.add(DragValue::new(v).range(range)).labelled_by(l.id);
+        ui.add(crate::calc::drag(v).range(range)).labelled_by(l.id);
     });
 }
 
@@ -581,21 +669,29 @@ fn nest_window(app: &mut App, ctx: &egui::Context) {
     let mut open = true;
     let mut apply = false;
     let has_area = app.material_rect().is_some();
-    crate::theme::dialog(ctx, tr("Nest parts"))
+    crate::theme::dialog(ctx, tr("Arrange on material"))
         .open(&mut open)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
         .resizable(false)
         .collapsible(false)
         .show(ctx, |ui| crate::theme::fit_body(ui, |ui| {
-            ui.label(RichText::new(tr("Packs the selected parts (or all of them) close together to save material. Holes and engraving inside a part move with it.")).small().color(theme::muted()));
+            ui.label(RichText::new(tr("Packs the selected parts (or all of them) close together to save material, and makes copies if you ask. Grouped shapes, holes and engraving inside a part move with it.")).small().color(theme::muted()));
             ui.add_space(6.0);
             num(ui, tr("Gap between parts"), &mut d.gap, 0.0..=50.0, " mm");
+            num(ui, tr("Margin from the edge"), &mut d.margin, 0.0..=100.0, " mm");
             ui.checkbox(&mut d.rotate, tr("Parts may turn 90°"));
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut d.fill, false, tr("Copies of each part"));
+                ui.selectable_value(&mut d.fill, true, tr("As many as fit"));
+            });
+            if !d.fill {
+                count(ui, tr("How many of each"), &mut d.copies, 1..=500);
+            }
             ui.add_enabled(has_area, egui::Checkbox::new(&mut d.material, tr("Into the marked material area")))
                 .on_disabled_hover_text(tr("Mark the material in Prepare (right-click the canvas) to nest into it"));
             ui.add_space(6.0);
-            apply = ui.add(theme::primary_button(tr("Nest"))).clicked();
+            apply = ui.add(theme::primary_button(tr("Arrange"))).clicked();
         }));
     if apply {
         apply_nest(app, &d);
@@ -612,7 +708,7 @@ fn array_window(app: &mut App, ctx: &egui::Context) {
     };
     let mut open = true;
     let mut apply = false;
-    crate::theme::dialog(ctx, tr("Array"))
+    crate::theme::dialog(ctx, tr("Matrix of copies"))
         .open(&mut open)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
@@ -628,13 +724,48 @@ fn array_window(app: &mut App, ctx: &egui::Context) {
                 if !d.circular {
                     count(ui, tr("Columns"), &mut d.cols, 1..=200);
                     count(ui, tr("Rows"), &mut d.rows, 1..=200);
-                    num(ui, tr("Gap across"), &mut d.gap_x, -500.0..=500.0, " mm");
-                    num(ui, tr("Gap down"), &mut d.gap_y, -500.0..=500.0, " mm");
-                    ui.label(
-                        RichText::new(tf("{} copies in all", &[&(d.cols.max(1) * d.rows.max(1))]))
+                    ui.horizontal_wrapped(|ui| {
+                        ui.selectable_value(&mut d.pitch, false, tr("Space between parts"));
+                        ui.selectable_value(&mut d.pitch, true, tr("Distance from part to part"));
+                    });
+                    num(ui, tr("Across"), &mut d.gap_x, -500.0..=2000.0, " mm");
+                    num(ui, tr("Down"), &mut d.gap_y, -500.0..=2000.0, " mm");
+                    let sel = app.doc.bounds_of(&app.selection);
+                    let area = app
+                        .material_rect()
+                        .unwrap_or_else(|| app.settings.profile().bed_rect());
+                    if let Some(b) = sel {
+                        let (px, py) = steps(&d, b);
+                        let w = b.width() + px * f64::from(d.cols.max(1) - 1);
+                        let h = b.height() + py * f64::from(d.rows.max(1) - 1);
+                        ui.label(
+                            RichText::new(tf(
+                                "{} copies in all, {} × {} mm",
+                                &[&(d.cols.max(1) * d.rows.max(1)), &format!("{w:.1}"), &format!("{h:.1}")],
+                            ))
                             .small()
                             .color(theme::muted()),
-                    );
+                        );
+                        let fits = b.x0 + w <= area.x1 + 1e-6 && b.y1 - h >= area.y0 - 1e-6;
+                        if !fits {
+                            ui.label(
+                                RichText::new(if app.material_rect().is_some() {
+                                    tr("Runs off the marked material.")
+                                } else {
+                                    tr("Runs off the bed.")
+                                })
+                                .small()
+                                .color(theme::warn()),
+                            );
+                        }
+                        if ui
+                            .button(tr("As many as fit"))
+                            .on_hover_text(tr("Columns and rows that fit on the material (or the bed), from the selection to the right and down"))
+                            .clicked()
+                        {
+                            (d.cols, d.rows) = fit_counts(&d, b, area);
+                        }
+                    }
                 } else {
                     count(ui, tr("Copies"), &mut d.count, 2..=360);
                     num(ui, tr("Radius"), &mut d.radius, 0.0..=2000.0, " mm");
@@ -709,7 +840,7 @@ fn trace_window(app: &mut App, ctx: &egui::Context) {
                 ui.horizontal_wrapped(|ui| {
                     let l = ui.label(tr("Ignore specks under"));
                     ui.add(
-                        DragValue::new(&mut d.speckle)
+                        crate::calc::drag(&mut d.speckle)
                             .range(0.0..=5000.0)
                             .suffix(" px²"),
                     )
@@ -787,5 +918,28 @@ mod tests {
             (b.y1 - 15.0).abs() < 1e-6 && (b.x0 - 10.0).abs() < 1e-6,
             "{b:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod matrix_tests {
+    use super::{fit_counts, ArrayDialog};
+    use kurbo::Rect;
+
+    #[test]
+    fn as_many_as_fit() {
+        let d = ArrayDialog::default(); // 5 mm gaps
+                                        // A 20 × 10 part at the bed's back-left corner of a 100 × 100 bed.
+        let b = Rect::new(0.0, 90.0, 20.0, 100.0);
+        let area = Rect::new(0.0, 0.0, 100.0, 100.0);
+        // Across: 20 + 25k ≤ 100 → 4; down: 10 + 15k ≤ 100 → 7.
+        assert_eq!(fit_counts(&d, b, area), (4, 7));
+        let pitch = ArrayDialog {
+            pitch: true,
+            gap_x: 50.0,
+            gap_y: 50.0,
+            ..Default::default()
+        };
+        assert_eq!(fit_counts(&pitch, b, area), (2, 2));
     }
 }

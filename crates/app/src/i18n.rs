@@ -105,6 +105,17 @@ pub fn tr(en: &'static str) -> &'static str {
     t(en)
 }
 
+/// "Cut" for the clipboard: its own entry, as "Cut" is the laser's cut
+/// elsewhere ("Резка", not "Вырезать").
+pub fn clip_cut() -> &'static str {
+    let s = t("Cut to clipboard");
+    if s == "Cut to clipboard" {
+        "Cut"
+    } else {
+        s
+    }
+}
+
 /// Like [`t`] for texts with `{}` placeholders, filled in order.
 pub fn tf(en: &'static str, args: &[&dyn std::fmt::Display]) -> String {
     let mut out = String::new();

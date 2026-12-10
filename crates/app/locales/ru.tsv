@@ -1856,3 +1856,63 @@ Line (L): drag for a straight line, or click point by point; double-click or Ent
 Measure (M): drag between two points for the distance and angle	Измерение (M): тяните между двумя точками — расстояние и угол
 {} printing macros hidden (Settings › Jobs and safety)	Скрыто макросов для печати: {} (Настройки › Работа и безопасность)
 Everything Beamistry reads	Всё, что читает Beamistry
+Reconnected to the printer	Снова на связи с принтером
+The printer asked for laser mode: switching…	Принтер запросил лазерный режим: переключаю…
+The printer asked for printer mode: switching…	Принтер запросил режим печати: переключаю…
+{} backups ({} files).	Резервных копий: {} (файлов: {}).
+Keep the newest	Хранить последние
+Older ones are deleted after each change. The oldest, your config from before Beamistry, always stays. 0 keeps everything.	Более старые удаляются после каждого изменения. Самая первая — ваш конфиг до Beamistry — остаётся всегда. 0 — хранить все.
+Clean up now	Очистить сейчас
+Deleted {} backups.	Удалено копий: {}.
+Yes, delete	Да, удалить
+and {} older…	и ещё {} старых…
+Type the value if you already know it	Введите значение, если оно уже известно
+Home X	Домой X
+Home Y	Домой Y
+Back to a known position after the head ran into an end.	Вернуться в известное положение, если головка упёрлась в край.
+Stop at the measured ends	Останавливаться на измеренных краях
+Stopped at the measured end of the axis.	Остановлено на измеренном краю оси.
+I know the bed size: find only the front-left corner	Я знаю размер стола: найти только передний левый угол
+Measure one corner, type the bed's width and depth, and Beamistry works out the other three.	Измерьте один угол, введите ширину и глубину стола — остальные три Beamistry вычислит сам.
+Put the dot on the bed's front-left corner (nearest you, on the left). The other corners come from the bed size below.	Наведите точку на передний левый угол стола (ближний к вам, слева). Остальные углы вычисляются по размеру стола ниже.
+Or type it:	Или введите:
+Bed size	Размер стола
+Width along X, depth along Y. The bed is taken as square with the axes.	Ширина по X, глубина по Y. Стол считается ровно стоящим по осям.
+The bed goes past the measured ends of the axes: check the size and the corner.	Стол выходит за измеренные края осей: проверьте размер и угол.
+On the printer's screen (Mainsail, Fluidd, KlipperScreen), the macros OPENLASER_PRINTER_MODE and OPENLASER_LASER_MODE ask Beamistry to switch while it's connected. Klipper can't change its own config files, so Beamistry does it. Reinstall the laser config if they're missing.	На экране принтера (Mainsail, Fluidd, KlipperScreen) макросы OPENLASER_PRINTER_MODE и OPENLASER_LASER_MODE просят Beamistry переключить режим, пока он подключён. Klipper не может менять свои файлы конфигурации, поэтому это делает Beamistry. Если макросов нет, установите конфиг лазера заново.
+Switching modes…	Переключение режима…
+Back to printer mode…	Обратно в режим печати…
+Switch to laser mode…	В лазерный режим…
+The margin leaves no room.	С таким отступом места не остаётся.
+{} parts placed.	Размещено деталей: {}.
+Arrange on material	Разложить на материале
+Packs the selected parts (or all of them) close together to save material, and makes copies if you ask. Grouped shapes, holes and engraving inside a part move with it.	Плотно раскладывает выбранные детали (или все), чтобы сэкономить материал, и при желании делает копии. Сгруппированные фигуры, отверстия и гравировка внутри детали перемещаются вместе с ней.
+Margin from the edge	Отступ от края
+Copies of each part	Копий каждой детали
+As many as fit	Сколько поместится
+How many of each	Сколько каждой
+Matrix of copies	Матрица копий
+Space between parts	Зазор между деталями
+Distance from part to part	Шаг от детали к детали
+Across	По горизонтали
+Down	По вертикали
+{} copies in all, {} × {} mm	Всего копий: {}, {} × {} мм
+Runs off the marked material.	Выходит за отмеченный материал.
+Runs off the bed.	Выходит за стол.
+Columns and rows that fit on the material (or the bed), from the selection to the right and down	Столько столбцов и рядов, сколько поместится на материале (или столе), от выделения вправо и вниз
+Beamistry shapes	Фигуры Beamistry
+Paste	Вставить
+Matrix of copies…	Матрица копий…
+Arrange on material…	Разложить на материале…
+Ctrl/Cmd+C	Ctrl/Cmd+C
+Ctrl/Cmd+V	Ctrl/Cmd+V
+Ctrl/Cmd+D	Ctrl/Cmd+D
+Matrix…	Матрица…
+Copies in rows and columns, like 3 × 3 or 10 × 2	Копии рядами и столбцами, например 3 × 3 или 10 × 2
+Packs the parts close together, with as many copies as you ask for	Плотно раскладывает детали, со столькими копиями, сколько нужно
+Type to search fonts	Начните вводить для поиска шрифта
+No fonts match	Подходящих шрифтов нет
+Paste here	Вставить сюда
+{}: {} × {} mm, {} mm tall	{}: {} × {} мм, высота {} мм
+Cut to clipboard	Вырезать
+type	ввод

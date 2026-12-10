@@ -1215,6 +1215,7 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
 
     if setup.shared_pins {
         free_jog(w);
+        mode_buttons(w);
     }
 
     match &facts.pause_hooks {
@@ -1269,6 +1270,29 @@ pub fn generate(setup: &KlipperSetup, z: &ZAxis, facts: &PrinterFacts, version: 
     }
     c
 }
+
+/// Buttons on the printer (Mainsail, Fluidd, KlipperScreen) that ask
+/// Beamistry to switch modes. Klipper can't edit its own config files, so
+/// the switch is done by Beamistry while it's connected; these only ask.
+fn mode_buttons(w: &mut String) {
+    for (name, mode, what) in [
+        ("OPENLASER_PRINTER_MODE", "printer", "back to printer mode"),
+        ("OPENLASER_LASER_MODE", "laser", "to laser mode"),
+    ] {
+        let _ = writeln!(w, "[gcode_macro {name}]");
+        let _ = writeln!(
+            w,
+            "description: Beamistry: switch {what} (Beamistry must be connected)"
+        );
+        let _ = writeln!(w, "gcode:");
+        let _ = writeln!(w, "  M5");
+        let _ = writeln!(w, "  {{action_respond_info(\"{SWITCH_REQUEST}{mode}\")}}");
+        let _ = writeln!(w);
+    }
+}
+
+/// What the mode buttons print, followed by `printer` or `laser`.
+pub const SWITCH_REQUEST: &str = "BEAMISTRY_SWITCH=";
 
 /// A setup-only move that can go past the axis limits, so the bed guide
 /// can find how far the head really goes. When a move would leave the

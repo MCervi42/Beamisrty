@@ -170,9 +170,49 @@ impl Machine for Moonraker {
             String::from("/printer/objects/query?webhooks&print_stats&toolhead&virtual_sdcard");
         for s in &self.sensors {
             query.push('&');
-            query.push_str(&s.replace(' ', "%20"));
+            query.push_str(&encode(s));
         }
-        let v = self.get(&query)?;
+        let v = match self.get(&query) {
+            Ok(v) => v,
+            Err(_) => {
+                // An object from before a restart may be gone (a mode switch
+                // turns sections off), or its name may upset the query: keep
+                // only the sensors that answer on their own, and ask for the
+                // basics this time.
+                let basic = match self
+                    .get("/printer/objects/query?webhooks&print_stats&toolhead&virtual_sdcard")
+                {
+                    Ok(v) => v,
+                    Err(e) => {
+                        // Klipper restarting or stopped (Moonraker answers 400
+                        // or 503 then): stay connected while Moonraker is up.
+                        let info = self.get("/server/info").map_err(|_| e)?;
+                        let state = info["result"]["klippy_state"]
+                            .as_str()
+                            .unwrap_or("startup")
+                            .to_string();
+                        if state != self.klippy {
+                            events.push(Event::Log(format!("Klipper is {state}")));
+                            self.klippy = state.clone();
+                        }
+                        events.push(Event::Status(MachineStatus {
+                            state,
+                            ..Default::default()
+                        }));
+                        return Ok(());
+                    }
+                };
+                let sensors = std::mem::take(&mut self.sensors);
+                self.sensors = sensors
+                    .into_iter()
+                    .filter(|s| {
+                        self.get(&format!("/printer/objects/query?{}", encode(s)))
+                            .is_ok()
+                    })
+                    .collect();
+                basic
+            }
+        };
         let st = &v["result"]["status"];
         // Klipper itself: ready, or stopped (shutdown, config error, starting).
         let klippy = st["webhooks"]["state"]
@@ -270,6 +310,11 @@ impl Machine for Moonraker {
         // console. Older Moonraker versions may not have this: ignore.
         if let Ok(v) = self.get("/server/gcode_store?count=50") {
             for line in new_responses(&v, &mut self.console_since) {
+                let req = beamistry_klipper::SWITCH_REQUEST;
+                if let Some(i) = line.find(req) {
+                    let mode = &line[i + req.len()..];
+                    events.push(Event::SwitchRequest(mode.trim().starts_with("laser")));
+                }
                 events.push(Event::Log(format!("< {line}")));
             }
         }
@@ -487,6 +532,16 @@ pub fn is_printing_macro(name: &str, body: &str) -> bool {
                         .is_some_and(|c| c.is_ascii_digit() || c == '-' || c == '{' || c == '.')
             })
     })
+}
+
+/// An object name made safe for a query string.
+fn encode(name: &str) -> String {
+    name.bytes()
+        .map(|b| match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'-' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 /// Beamistry's own macros among Klipper's objects, upper case.

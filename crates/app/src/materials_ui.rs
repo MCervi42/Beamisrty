@@ -4,7 +4,7 @@
 
 use beamistry_core::materials::{self, UserMaterial};
 use beamistry_core::{AirMode, LayerMode, MaterialOp, OutputLevel};
-use egui::{vec2, DragValue, RichText, Ui};
+use egui::{vec2, RichText, Ui};
 
 use crate::app::{App, Phase};
 use crate::i18n::{tf, tr};
@@ -30,7 +30,7 @@ pub fn op_table(ui: &mut Ui, id: &str, m: &mut UserMaterial, compact: bool) -> b
                 ui.add_enabled_ui(o.enabled, |ui| {
                     changed |= ui
                         .add(
-                            DragValue::new(&mut o.power_pct)
+                            crate::calc::drag(&mut o.power_pct)
                                 .range(0.1..=100.0)
                                 .speed(0.5)
                                 .suffix(" %"),
@@ -40,7 +40,7 @@ pub fn op_table(ui: &mut Ui, id: &str, m: &mut UserMaterial, compact: bool) -> b
                 ui.add_enabled_ui(o.enabled, |ui| {
                     changed |= ui
                         .add(
-                            DragValue::new(&mut o.speed_mm_min)
+                            crate::calc::drag(&mut o.speed_mm_min)
                                 .range(1.0..=60_000.0)
                                 .speed(10.0)
                                 .suffix(if compact { "" } else { " mm/min" }),
@@ -50,14 +50,14 @@ pub fn op_table(ui: &mut Ui, id: &str, m: &mut UserMaterial, compact: bool) -> b
                 });
                 ui.add_enabled_ui(o.enabled, |ui| {
                     changed |= ui
-                        .add(DragValue::new(&mut o.passes).range(1..=50))
+                        .add(crate::calc::drag(&mut o.passes).range(1..=50))
                         .changed();
                 });
                 ui.add_enabled_ui(o.enabled && o.mode == LayerMode::Fill, |ui| {
                     if o.mode == LayerMode::Fill {
                         changed |= ui
                             .add(
-                                DragValue::new(&mut o.interval_mm)
+                                crate::calc::drag(&mut o.interval_mm)
                                     .range(0.01..=2.0)
                                     .speed(0.005)
                                     .suffix(" mm"),
@@ -127,26 +127,26 @@ fn op_card(
         }
         egui::Grid::new(("op-grid", k)).num_columns(4).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
             let l = ui.label(tr("Power"));
-            ui.add(DragValue::new(&mut o.power_pct).range(0.1..=100.0).speed(0.5).suffix(" %")).labelled_by(l.id);
+            ui.add(crate::calc::drag(&mut o.power_pct).range(0.1..=100.0).speed(0.5).suffix(" %")).labelled_by(l.id);
             let l = ui.label(tr("Speed"));
-            ui.add(DragValue::new(&mut o.speed_mm_min).range(1.0..=60_000.0).speed(10.0).suffix(" mm/min")).labelled_by(l.id);
+            ui.add(crate::calc::drag(&mut o.speed_mm_min).range(1.0..=60_000.0).speed(10.0).suffix(" mm/min")).labelled_by(l.id);
             ui.end_row();
             let l = ui.label(tr("Passes"));
-            ui.add(DragValue::new(&mut o.passes).range(1..=50)).labelled_by(l.id);
+            ui.add(crate::calc::drag(&mut o.passes).range(1..=50)).labelled_by(l.id);
             if o.mode == LayerMode::Fill {
                 let l = ui.label(tr("Interval"));
-                ui.add(DragValue::new(&mut o.interval_mm).range(0.01..=2.0).speed(0.005).suffix(" mm"))
+                ui.add(crate::calc::drag(&mut o.interval_mm).range(0.01..=2.0).speed(0.005).suffix(" mm"))
                     .labelled_by(l.id)
                     .on_hover_text(tr("Distance between fill lines"));
             } else {
                 let l = ui.label(tr("Kerf"));
-                ui.add(DragValue::new(&mut o.kerf_mm).range(0.0..=2.0).speed(0.005).max_decimals(3).suffix(" mm"))
+                ui.add(crate::calc::drag(&mut o.kerf_mm).range(0.0..=2.0).speed(0.005).max_decimals(3).suffix(" mm"))
                     .labelled_by(l.id)
                     .on_hover_text(tr("Beam width, for parts that come out the size you drew. 0 = off."));
             }
             ui.end_row();
             let l = ui.label(tr("Focus offset"));
-            ui.add(DragValue::new(&mut o.z_offset_mm).range(-20.0..=40.0).speed(0.1).suffix(" mm"))
+            ui.add(crate::calc::drag(&mut o.z_offset_mm).range(-20.0..=40.0).speed(0.1).suffix(" mm"))
                 .labelled_by(l.id)
                 .on_hover_text(tr("+ lifts the laser out of focus: softer, wider marks (polishing, shading). Needs a Z axis."));
             ui.label(tr("Air assist"));
@@ -218,7 +218,7 @@ fn editor(ui: &mut Ui, m: &mut UserMaterial, devices: &[String]) {
             ui.end_row();
             let l = ui.label(tr("Thickness"));
             ui.add(
-                DragValue::new(&mut m.thickness_mm)
+                crate::calc::drag(&mut m.thickness_mm)
                     .range(0.0..=100.0)
                     .speed(0.1)
                     .suffix(" mm"),
@@ -524,7 +524,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             let l = ui.label(tr("Thickness for this job"));
             if ui
                 .add(
-                    DragValue::new(&mut t)
+                    crate::calc::drag(&mut t)
                         .range(0.0..=100.0)
                         .speed(0.1)
                         .suffix(" mm"),
@@ -643,7 +643,7 @@ pub fn design_bar(app: &mut App, ui: &mut Ui) {
                 let mut t = app.thickness();
                 if ui
                     .add(
-                        DragValue::new(&mut t)
+                        crate::calc::drag(&mut t)
                             .range(0.0..=100.0)
                             .speed(0.1)
                             .suffix(" mm"),

@@ -14,7 +14,7 @@
 //! the guide, so the canvas always shows the plan.
 
 use beamistry_core::placement::{Anchor, PlaceMode};
-use egui::{vec2, Color32, DragValue, RichText, Sense, Stroke, StrokeKind, Ui};
+use egui::{vec2, Color32, RichText, Sense, Stroke, StrokeKind, Ui};
 use kurbo::{Point, Rect, Size};
 
 use crate::app::App;
@@ -352,7 +352,7 @@ fn step_size(ui: &mut Ui, g: &mut Guide, job: Size) {
     ui.horizontal_wrapped(|ui| {
         let l = ui.label(tr("Margin all round"));
         ui.add(
-            DragValue::new(&mut g.margin)
+            crate::calc::drag(&mut g.margin)
                 .range(0.0..=50.0)
                 .speed(0.5)
                 .suffix(" mm"),
@@ -387,7 +387,7 @@ fn step_piece(app: &mut App, ui: &mut Ui, g: &mut Guide, job: Size, problems: &[
         .show(ui, |ui| {
             let l = ui.label(tr("Width (X)"));
             ui.add(
-                DragValue::new(&mut g.piece[0])
+                crate::calc::drag(&mut g.piece[0])
                     .range(1.0..=5000.0)
                     .speed(0.1)
                     .suffix(" mm"),
@@ -396,7 +396,7 @@ fn step_piece(app: &mut App, ui: &mut Ui, g: &mut Guide, job: Size, problems: &[
             ui.end_row();
             let l = ui.label(tr("Height (Y)"));
             ui.add(
-                DragValue::new(&mut g.piece[1])
+                crate::calc::drag(&mut g.piece[1])
                     .range(1.0..=5000.0)
                     .speed(0.1)
                     .suffix(" mm"),
@@ -407,7 +407,7 @@ fn step_piece(app: &mut App, ui: &mut Ui, g: &mut Guide, job: Size, problems: &[
             let mut t = app.thickness();
             if ui
                 .add(
-                    DragValue::new(&mut t)
+                    crate::calc::drag(&mut t)
                         .range(0.0..=100.0)
                         .speed(0.05)
                         .suffix(" mm"),
@@ -488,13 +488,13 @@ fn step_place(
             ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Bottom-left corner"));
                 ui.add(
-                    DragValue::new(&mut c[0])
+                    crate::calc::drag(&mut c[0])
                         .speed(0.1)
                         .prefix("X ")
                         .suffix(" mm"),
                 );
                 ui.add(
-                    DragValue::new(&mut c[1])
+                    crate::calc::drag(&mut c[1])
                         .speed(0.1)
                         .prefix("Y ")
                         .suffix(" mm"),

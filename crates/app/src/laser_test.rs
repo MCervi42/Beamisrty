@@ -317,7 +317,7 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
                 Kind::Dot => {
                     ui.label(tr("Time"));
                     ui.add(
-                        egui::DragValue::new(&mut t.dot_ms)
+                        crate::calc::drag(&mut t.dot_ms)
                             .range(10.0..=MAX_DOT_MS)
                             .speed(5.0)
                             .suffix(" ms"),
@@ -327,7 +327,7 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
                 Kind::Pointer => {
                     ui.label(tr("Turns off after"));
                     ui.add(
-                        egui::DragValue::new(&mut t.pointer_minutes)
+                        crate::calc::drag(&mut t.pointer_minutes)
                             .range(0.5..=30.0)
                             .speed(0.1)
                             .suffix(" min"),
@@ -337,7 +337,7 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
                 Kind::Line => {
                     ui.label(tr("Length"));
                     ui.add(
-                        egui::DragValue::new(&mut t.line_mm)
+                        crate::calc::drag(&mut t.line_mm)
                             .range(1.0..=100.0)
                             .speed(0.5)
                             .suffix(" mm"),
@@ -345,7 +345,7 @@ fn body(app: &mut App, t: &mut LaserTest, ui: &mut Ui) {
                     ui.end_row();
                     ui.label(tr("Speed"));
                     ui.add(
-                        egui::DragValue::new(&mut t.line_speed)
+                        crate::calc::drag(&mut t.line_speed)
                             .range(10.0..=20000.0)
                             .speed(10.0)
                             .suffix(" mm/min"),

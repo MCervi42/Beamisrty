@@ -4,7 +4,7 @@
 
 use beamistry_core::placement::{Anchor, NamedPoint, PlaceMode};
 
-use egui::{pos2, vec2, Color32, DragValue, Rect, RichText, Sense, Stroke, StrokeKind, Ui};
+use egui::{pos2, vec2, Color32, Rect, RichText, Sense, Stroke, StrokeKind, Ui};
 use kurbo::Point;
 
 use crate::app::App;
@@ -165,9 +165,9 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
                     let before = pt;
                     ui.horizontal_wrapped(|ui| {
                         ui.label("X");
-                        ui.add(DragValue::new(&mut pt[0]).speed(0.5).suffix(" mm"));
+                        ui.add(crate::calc::drag(&mut pt[0]).speed(0.5).suffix(" mm"));
                         ui.label("Y");
-                        ui.add(DragValue::new(&mut pt[1]).speed(0.5).suffix(" mm"));
+                        ui.add(crate::calc::drag(&mut pt[1]).speed(0.5).suffix(" mm"));
                     });
                     if pt != before {
                         pl.point = Some(pt);
@@ -224,9 +224,9 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
                     let mut xy: [f64; 2] = ui.data_mut(|d| d.get_temp(id).unwrap_or([0.0, 0.0]));
                     ui.horizontal_wrapped(|ui| {
                         ui.label("X");
-                        ui.add(DragValue::new(&mut xy[0]).speed(0.5));
+                        ui.add(crate::calc::drag(&mut xy[0]).speed(0.5));
                         ui.label("Y");
-                        ui.add(DragValue::new(&mut xy[1]).speed(0.5));
+                        ui.add(crate::calc::drag(&mut xy[1]).speed(0.5));
                     });
                     ui.data_mut(|d| d.insert_temp(id, xy));
                     if ui.button(tr("Go")).clicked() {
@@ -319,7 +319,7 @@ pub fn frame_card(app: &mut App, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             let l = ui.label(tr("Framing speed"));
             ui.add(
-                egui::DragValue::new(&mut app.settings.profile_mut().frame_speed_mm_min)
+                crate::calc::drag(&mut app.settings.profile_mut().frame_speed_mm_min)
                     .range(60.0..=30_000.0)
                     .speed(20.0)
                     .suffix(" mm/min"),
@@ -492,6 +492,61 @@ pub fn canvas_menu(app: &mut App, ui: &mut Ui, at: Point) {
             .monospace()
             .color(theme::muted()),
     );
+    if app.phase == crate::app::Phase::Design {
+        let has_sel = !app.selection.is_empty();
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(has_sel, egui::Button::new(crate::i18n::clip_cut()))
+                .clicked()
+            {
+                app.cut_selection();
+                ui.ctx().copy_text(tr("Beamistry shapes").into());
+                ui.close();
+            }
+            if ui
+                .add_enabled(has_sel, egui::Button::new(tr("Copy")))
+                .clicked()
+            {
+                app.copy_selection();
+                ui.ctx().copy_text(tr("Beamistry shapes").into());
+                ui.close();
+            }
+            if ui
+                .add_enabled(
+                    !app.clipboard.is_empty(),
+                    egui::Button::new(tr("Paste here")),
+                )
+                .clicked()
+            {
+                app.paste_at(at);
+                ui.close();
+            }
+        });
+        if has_sel {
+            if ui.button(tr("Duplicate")).clicked() {
+                app.duplicate_selection();
+                ui.close();
+            }
+            if app.selection_grouped() {
+                if ui.button(tr("Ungroup")).clicked() {
+                    app.ungroup_selection();
+                    ui.close();
+                }
+            } else if app.selection.len() >= 2 && ui.button(tr("Group")).clicked() {
+                app.group_selection();
+                ui.close();
+            }
+            if ui.button(tr("Matrix…")).clicked() {
+                app.edit.array = Some(Default::default());
+                ui.close();
+            }
+            if ui.button(tr("Delete")).clicked() {
+                app.delete_selection();
+                ui.close();
+            }
+        }
+        ui.separator();
+    }
     let can = app.is_connected() && !app.job_running;
     if ui
         .add_enabled(can, egui::Button::new(tr("Move the laser here")))

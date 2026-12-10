@@ -12,7 +12,7 @@ use beamistry_core::{Connection, KlipperSetup, MachineProfile};
 use beamistry_drivers::discover::Found;
 use beamistry_drivers::setup::{Installed, KlipperState, PrinterConfig, Setup};
 use beamistry_klipper::{self as kl, Level, PauseHooks, PrinterFacts};
-use egui::{vec2, Color32, DragValue, RichText, Ui};
+use egui::{vec2, Color32, RichText, Ui};
 
 use crate::app::{App, Phase};
 use crate::i18n::{tf, tr};
@@ -489,7 +489,7 @@ fn connection_step(app: &mut App, ui: &mut Ui) {
             }
         }
         field(ui, tr("Laser output power"), |ui| {
-            ui.add(DragValue::new(&mut w.draft.laser_watts).range(0.5..=200.0).speed(0.5).suffix(" W"))
+            ui.add(crate::calc::drag(&mut w.draft.laser_watts).range(0.5..=200.0).speed(0.5).suffix(" W"))
                 .on_hover_text(tr("Optical output, not electrical input. A '40 W' diode module is usually 5 to 10 W optical."))
         });
     });
@@ -798,7 +798,7 @@ fn z_homing_editor(
                     .on_hover_text(tr("Leave empty to use the printer's own Z switch, pressed by the laser head instead."));
                     ui.end_row();
                     let l = ui.label(tr("Triggers at Z"));
-                    ui.add(DragValue::new(&mut z.position_endstop).range(-50.0..=500.0).speed(0.05).suffix(" mm"))
+                    ui.add(crate::calc::drag(&mut z.position_endstop).range(-50.0..=500.0).speed(0.05).suffix(" mm"))
                         .labelled_by(l.id)
                         .on_hover_text(tr("Klipper's position_endstop with the laser head: the Z at which the switch clicks."));
                     ui.end_row();
@@ -813,15 +813,15 @@ fn z_homing_editor(
                     ui.end_row();
                     let l = ui.label(tr("Sensor offset X / Y"));
                     ui.horizontal(|ui| {
-                        ui.add(DragValue::new(&mut z.probe_x_offset).range(-100.0..=100.0).speed(0.1).suffix(" mm"))
+                        ui.add(crate::calc::drag(&mut z.probe_x_offset).range(-100.0..=100.0).speed(0.1).suffix(" mm"))
                             .labelled_by(l.id);
-                        ui.add(DragValue::new(&mut z.probe_y_offset).range(-100.0..=100.0).speed(0.1).suffix(" mm"));
+                        ui.add(crate::calc::drag(&mut z.probe_y_offset).range(-100.0..=100.0).speed(0.1).suffix(" mm"));
                     })
                     .response
                     .on_hover_text(tr("Where the sensor is from the laser spot, as in Klipper: + X is to the right, + Y to the back."));
                     ui.end_row();
                     let l = ui.label(tr("Triggers at Z"));
-                    ui.add(DragValue::new(&mut z.sensor_z_offset).range(-20.0..=50.0).speed(0.05).suffix(" mm"))
+                    ui.add(crate::calc::drag(&mut z.sensor_z_offset).range(-20.0..=50.0).speed(0.05).suffix(" mm"))
                         .labelled_by(l.id)
                         .on_hover_text(tr("Klipper's z_offset: the height above Z 0 at which the sensor triggers. Run PROBE_CALIBRATE in laser mode to measure it."));
                     ui.end_row();
@@ -842,9 +842,9 @@ fn z_homing_editor(
                     ui.end_row();
                     let l = ui.label(tr("Probe offset X / Y"));
                     ui.horizontal(|ui| {
-                        ui.add(DragValue::new(&mut z.probe_x_offset).range(-100.0..=100.0).speed(0.1).suffix(" mm"))
+                        ui.add(crate::calc::drag(&mut z.probe_x_offset).range(-100.0..=100.0).speed(0.1).suffix(" mm"))
                             .labelled_by(l.id);
-                        ui.add(DragValue::new(&mut z.probe_y_offset).range(-100.0..=100.0).speed(0.1).suffix(" mm"));
+                        ui.add(crate::calc::drag(&mut z.probe_y_offset).range(-100.0..=100.0).speed(0.1).suffix(" mm"));
                     })
                     .response
                     .on_hover_text(tr("Where the probe pin is from the laser spot, as in Klipper: + X is to the right, + Y to the back."));
@@ -867,8 +867,8 @@ fn z_homing_editor(
                     z.home_xy = custom.then_some([175.0, 175.0]);
                 }
                 if let Some(xy) = &mut z.home_xy {
-                    ui.add(DragValue::new(&mut xy[0]).speed(0.5).prefix("X ").suffix(" mm"));
-                    ui.add(DragValue::new(&mut xy[1]).speed(0.5).prefix("Y ").suffix(" mm"));
+                    ui.add(crate::calc::drag(&mut xy[0]).speed(0.5).prefix("X ").suffix(" mm"));
+                    ui.add(crate::calc::drag(&mut xy[1]).speed(0.5).prefix("Y ").suffix(" mm"));
                 } else {
                     note(ui, tr("the middle of the bed"));
                 }
@@ -1075,7 +1075,7 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
                         .on_hover_text(tr("Some diode modules are active-low. If the laser is fully on when it should be off, tick this."))
                 });
                 field(ui, tr("PWM frequency"), |ui| {
-                    ui.add(DragValue::new(&mut k.pwm_hz).range(1.0..=20_000.0).speed(10.0).suffix(" Hz"))
+                    ui.add(crate::calc::drag(&mut k.pwm_hz).range(1.0..=20_000.0).speed(10.0).suffix(" Hz"))
                         .on_hover_text(tr("Check your laser module's manual. Many diode modules accept 1 to 5 kHz."))
                 });
                 field(ui, tr("Hardware PWM"), |ui| {
@@ -1110,7 +1110,7 @@ fn laser_step(app: &mut App, ui: &mut Ui) {
                 });
                 if !k.power_pin.trim().is_empty() {
                     field(ui, tr("Wait after power-on"), |ui| {
-                        ui.add(DragValue::new(&mut k.power_delay_s).range(0.0..=10.0).speed(0.05).suffix(" s"))
+                        ui.add(crate::calc::drag(&mut k.power_delay_s).range(0.0..=10.0).speed(0.05).suffix(" s"))
                             .on_hover_text(tr("Time for the laser driver to start after power-on."))
                     });
                 }
@@ -1135,7 +1135,7 @@ fn focus_step(app: &mut App, ui: &mut Ui) {
             if z.auto_focus {
                 grid(ui, "wiz-focus", |ui| {
                     field(ui, tr("Focus height"), |ui| {
-                        ui.add(DragValue::new(&mut z.focus_height_mm).range(0.0..=500.0).speed(0.1).suffix(" mm"))
+                        ui.add(crate::calc::drag(&mut z.focus_height_mm).range(0.0..=500.0).speed(0.1).suffix(" mm"))
                             .on_hover_text(tr("The Z position where the laser is sharpest on the bare bed. Not sure? Leave it: the focus calibration at the end finds it."))
                     });
                 });
@@ -1146,7 +1146,7 @@ fn focus_step(app: &mut App, ui: &mut Ui) {
         grid(ui, "wiz-lift", |ui| {
             field(ui, tr("Lift after job"), |ui| {
                 ui.add(
-                    DragValue::new(&mut z.end_lift_mm)
+                    crate::calc::drag(&mut z.end_lift_mm)
                         .range(0.0..=100.0)
                         .suffix(" mm"),
                 )
@@ -1251,7 +1251,7 @@ fn safety_step(app: &mut App, ui: &mut Ui) {
                         .response
                         .labelled_by(lbl.id)
                         .on_hover_text(tr("A temperature sensor in the enclosure. Above the limit, Klipper turns the laser off and pauses."));
-                    ui.add_enabled(!k.watch_sensor.is_empty(), DragValue::new(&mut k.watch_max_c).range(0.0..=150.0).suffix(" °C"));
+                    ui.add_enabled(!k.watch_sensor.is_empty(), crate::calc::drag(&mut k.watch_max_c).range(0.0..=150.0).suffix(" °C"));
                 });
                 ui.end_row();
             });

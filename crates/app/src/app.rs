@@ -130,6 +130,8 @@ pub struct Settings {
     pub safety_prompts: bool,
     /// Show the printer's printing macros (extruder, filament…) too.
     pub show_print_macros: bool,
+    /// Backup sets Beamistry keeps on the printer (0: all).
+    pub backups_keep: usize,
     /// The machine controls panel over the canvas is open.
     pub dock_open: bool,
     /// Skip the welcome steps and open straight into Design.
@@ -171,6 +173,7 @@ impl Default for Settings {
             jog_feed_mm_min: 3000.0,
             confirm_start: true,
             safety_prompts: true,
+            backups_keep: 10,
             show_print_macros: false,
             dock_open: true,
             start_in_design: false,
@@ -336,6 +339,13 @@ pub struct App {
     /// Motors were turned off to move the head by hand: these axes must be
     /// homed before anything moves ("xy" or "xyz").
     pub must_home: Option<&'static str>,
+    /// The connection dropped on its own (a Klipper restart, say): when to
+    /// try again, and when to stop trying.
+    pub reconnect: Option<(std::time::Instant, std::time::Instant)>,
+    /// Copied shapes (with their layers), and how many times they were
+    /// pasted, so each paste lands a little further on.
+    pub clipboard: Vec<(beamistry_core::Shape, beamistry_core::Layer)>,
+    pub pastes: u32,
     /// The motors-off question is open.
     pub motors_off_ask: bool,
     /// An STL waiting for its outline-or-section choice.
@@ -539,6 +549,9 @@ impl App {
             pointer: None,
             free_pos: None,
             must_home: None,
+            reconnect: None,
+            clipboard: Vec::new(),
+            pastes: 0,
             motors_off_ask: false,
             stl: None,
             printer_macros: Vec::new(),
@@ -612,6 +625,53 @@ impl App {
         for id in std::mem::take(&mut self.selection) {
             self.doc.remove_shape(id);
         }
+        self.touched();
+    }
+
+    pub fn copy_selection(&mut self) {
+        if self.selection.is_empty() {
+            return;
+        }
+        let ids = self.doc.with_groups(&self.selection);
+        self.clipboard = self.doc.copy_out(&ids);
+        self.pastes = 0;
+    }
+
+    pub fn cut_selection(&mut self) {
+        if self.selection.is_empty() {
+            return;
+        }
+        self.copy_selection();
+        // Pasted back where it was.
+        self.pastes = u32::MAX;
+        self.delete_selection();
+    }
+
+    pub fn paste(&mut self) {
+        if self.clipboard.is_empty() {
+            return;
+        }
+        self.checkpoint();
+        self.pastes = self.pastes.wrapping_add(1);
+        let d = 5.0 * f64::from(self.pastes);
+        let items = self.clipboard.clone();
+        self.selection = self.doc.paste(&items, d, -d);
+        self.touched();
+    }
+
+    /// Pastes with the copied shapes' lower-left corner at `at`.
+    pub fn paste_at(&mut self, at: kurbo::Point) {
+        let Some(b) = self
+            .clipboard
+            .iter()
+            .map(|(s, _)| kurbo::Shape::bounding_box(&s.path))
+            .reduce(|a, b| a.union(b))
+        else {
+            return;
+        };
+        self.checkpoint();
+        let items = self.clipboard.clone();
+        self.selection = self.doc.paste(&items, at.x - b.x0, at.y - b.y0);
         self.touched();
     }
 
@@ -1235,6 +1295,7 @@ impl App {
     }
 
     pub fn disconnect(&mut self) {
+        self.reconnect = None;
         self.machine.send(Command::Disconnect);
     }
 
@@ -1376,16 +1437,35 @@ impl App {
     }
 
     fn handle_machine_events(&mut self) {
+        if let Some((next, give_up)) = self.reconnect {
+            let now = std::time::Instant::now();
+            if now > give_up {
+                self.reconnect = None;
+            } else if self.link == Link::Disconnected && now >= next {
+                self.reconnect = Some((now + std::time::Duration::from_secs(5), give_up));
+                self.connect();
+            }
+        }
         for ev in self.machine.drain() {
             match ev {
                 Event::Connected { description } => {
                     self.log(format!("Connected: {description}"));
+                    if self.reconnect.take().is_some() {
+                        self.info(tr("Reconnected to the printer"));
+                    }
                     self.link = Link::Connected(description);
                 }
                 Event::Disconnected { reason } => {
                     if let Some(r) = &reason {
                         self.error(tf("Disconnected: {}", &[r]));
+                        // Lost on its own: keep trying for two minutes.
+                        let now = std::time::Instant::now();
+                        self.reconnect = Some((
+                            now + std::time::Duration::from_secs(3),
+                            now + std::time::Duration::from_secs(120),
+                        ));
                     } else {
+                        self.reconnect = None;
                         self.log("Disconnected".into());
                     }
                     self.link = Link::Disconnected;
@@ -1414,6 +1494,16 @@ impl App {
                     }
                     self.log(l)
                 }
+                Event::SwitchRequest(laser) => {
+                    if self.swappable_head() && !self.job_running {
+                        self.info(if laser {
+                            tr("The printer asked for laser mode: switching…")
+                        } else {
+                            tr("The printer asked for printer mode: switching…")
+                        });
+                        self.switch_head(laser);
+                    }
+                }
                 Event::JobFinished => {
                     self.job_running = false;
                     self.paused = false;
@@ -1425,6 +1515,11 @@ impl App {
                 Event::Error(e) => {
                     if self.link == Link::Connecting {
                         self.link = Link::Disconnected;
+                        if self.reconnect.is_some() {
+                            // Trying again quietly.
+                            self.log(e);
+                            continue;
+                        }
                     }
                     self.error(e);
                 }
@@ -1657,6 +1752,36 @@ impl App {
         }
         if pressed(cmd(Key::D)) {
             self.duplicate_selection();
+        }
+        if !typing && self.phase == Phase::Design {
+            // The window turns Cmd+C/X/V into copy, cut and paste events
+            // (paste only when the system clipboard has something).
+            let (copy, cut, paste) = ctx.input(|i| {
+                let mut out = (false, false, false);
+                for e in &i.events {
+                    match e {
+                        egui::Event::Copy => out.0 = true,
+                        egui::Event::Cut => out.1 = true,
+                        egui::Event::Paste(_) | egui::Event::PasteImage(_) => out.2 = true,
+                        _ => {}
+                    }
+                }
+                out
+            });
+            if copy || pressed(cmd(Key::C)) {
+                self.copy_selection();
+            }
+            if cut || pressed(cmd(Key::X)) {
+                self.cut_selection();
+            }
+            if (copy || cut) && !self.clipboard.is_empty() {
+                // Something on the system clipboard too, so the next Cmd+V
+                // arrives as a paste.
+                ctx.copy_text(format!("Beamistry: {} shapes", self.clipboard.len()));
+            }
+            if paste || pressed(cmd(Key::V)) {
+                self.paste();
+            }
         }
         if !typing && pressed(cmd(Key::A)) {
             self.selection = self.doc.shape_ids();
@@ -2180,7 +2305,14 @@ impl eframe::App for App {
             apply_language(&ctx, self.settings.language, &mut self.cjk_loaded);
             self.applied_lang = Some(self.settings.language);
         }
+        beamistry_drivers::setup::KEEP_BACKUPS.store(
+            self.settings.backups_keep,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         self.handle_machine_events();
+        if self.reconnect.is_some() {
+            ctx.request_repaint_after(Duration::from_secs(1));
+        }
         self.poll_head_switch();
         self.poll_repair();
         if self.head_task.is_some() || self.repair_task.is_some() {

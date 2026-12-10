@@ -5,7 +5,7 @@
 //! and the material editor.
 
 use beamistry_core::{AirMode, FollowUp, LayerMode};
-use egui::{vec2, DragValue, RichText, Ui};
+use egui::{vec2, RichText, Ui};
 
 use crate::i18n::tr;
 use crate::theme;
@@ -85,7 +85,7 @@ pub fn editor(
                         let l = ui.label(tr("Power"));
                         changed |= ui
                             .add(
-                                DragValue::new(&mut f.power_pct)
+                                crate::calc::drag(&mut f.power_pct)
                                     .range(0.1..=100.0)
                                     .speed(0.5)
                                     .suffix(" %"),
@@ -95,7 +95,7 @@ pub fn editor(
                         let l = ui.label(tr("Speed"));
                         changed |= ui
                             .add(
-                                DragValue::new(&mut f.speed_mm_min)
+                                crate::calc::drag(&mut f.speed_mm_min)
                                     .range(1.0..=60_000.0)
                                     .speed(10.0),
                             )
@@ -105,14 +105,14 @@ pub fn editor(
                         ui.end_row();
                         let l = ui.label(tr("Passes"));
                         changed |= ui
-                            .add(DragValue::new(&mut f.passes).range(1..=50))
+                            .add(crate::calc::drag(&mut f.passes).range(1..=50))
                             .labelled_by(l.id)
                             .changed();
                         if f.mode == LayerMode::Fill {
                             let l = ui.label(tr("Interval"));
                             changed |= ui
                                 .add(
-                                    DragValue::new(&mut f.interval_mm)
+                                    crate::calc::drag(&mut f.interval_mm)
                                         .range(0.01..=2.0)
                                         .speed(0.005)
                                         .suffix(" mm"),
@@ -126,7 +126,7 @@ pub fn editor(
                             let l = ui.label(tr("Angle"));
                             changed |= ui
                                 .add(
-                                    DragValue::new(&mut f.angle_offset_deg)
+                                    crate::calc::drag(&mut f.angle_offset_deg)
                                         .range(-180.0..=180.0)
                                         .speed(1.0)
                                         .suffix("°"),
@@ -141,7 +141,7 @@ pub fn editor(
                             let l = ui.label(tr("Focus"));
                             changed |= ui
                                 .add(
-                                    DragValue::new(&mut f.z_offset_mm)
+                                    crate::calc::drag(&mut f.z_offset_mm)
                                         .range(-20.0..=20.0)
                                         .speed(0.1)
                                         .suffix(" mm"),

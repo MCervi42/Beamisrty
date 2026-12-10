@@ -7,7 +7,7 @@ use std::sync::mpsc::{channel, Receiver};
 
 use beamistry_core::{LayerMode, PALETTE};
 use beamistry_pcb::{PcbFiles, PcbResult, PcbSettings, Process};
-use egui::{pos2, vec2, Color32, DragValue, RichText, Sense, Shape, Stroke, Ui};
+use egui::{pos2, vec2, Color32, RichText, Sense, Shape, Stroke, Ui};
 use kurbo::{Affine, BezPath, PathEl};
 
 use crate::app::App;
@@ -284,13 +284,13 @@ fn form(d: &mut PcbDialog, ui: &mut Ui) {
     egui::Grid::new("pcb-settings").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
         if s.process == Process::Isolation {
             let l = ui.label(tr("Isolation width"));
-            ui.add(DragValue::new(&mut s.isolation_mm).range(0.1..=5.0).speed(0.01).suffix(" mm"))
+            ui.add(crate::calc::drag(&mut s.isolation_mm).range(0.1..=5.0).speed(0.01).suffix(" mm"))
                 .labelled_by(l.id)
                 .on_hover_text(tr("How much paint to remove around each trace and pad."));
             ui.end_row();
         }
         let l = ui.label(tr("Laser dot size"));
-        ui.add(DragValue::new(&mut s.spot_mm).range(0.02..=0.5).speed(0.005).suffix(" mm"))
+        ui.add(crate::calc::drag(&mut s.spot_mm).range(0.02..=0.5).speed(0.005).suffix(" mm"))
             .labelled_by(l.id)
             .on_hover_text(tr("Width of a single burned line. Measure it on a test piece: traces are kept exact by allowing for it."));
         ui.end_row();

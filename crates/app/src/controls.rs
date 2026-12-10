@@ -2,7 +2,7 @@
 //! Machine controls shared by the Prepare and Run steps.
 
 use beamistry_drivers::Command;
-use egui::{vec2, CornerRadius, DragValue, Key, Margin, RichText, Ui};
+use egui::{vec2, CornerRadius, Key, Margin, RichText, Ui};
 
 use crate::app::{App, Link, Phase};
 use crate::i18n::{tf, tr};
@@ -128,7 +128,7 @@ pub fn jog_pad(app: &mut App, ui: &mut Ui) {
                 }
                 let lbl = ui.label(small(tr("Speed")));
                 ui.add(
-                    DragValue::new(&mut app.settings.jog_feed_mm_min)
+                    crate::calc::drag(&mut app.settings.jog_feed_mm_min)
                         .range(10.0..=20_000.0)
                         .speed(10.0)
                         .suffix(" mm/min"),
@@ -313,7 +313,7 @@ pub fn focus_section(app: &mut App, ui: &mut Ui) {
             let lbl = ui.label(tr("Material thickness"));
             if ui
                 .add(
-                    DragValue::new(&mut t)
+                    crate::calc::drag(&mut t)
                         .range(0.0..=100.0)
                         .speed(0.05)
                         .max_decimals(2)
@@ -572,6 +572,16 @@ pub fn head_card(app: &mut App, ui: &mut Ui) {
                 app.head_confirm = Some(true);
             }
         }
+        ui.label(
+            RichText::new(tr(
+                "On the printer's screen (Mainsail, Fluidd, KlipperScreen), the macros \
+                 OPENLASER_PRINTER_MODE and OPENLASER_LASER_MODE ask Beamistry to switch while it's \
+                 connected. Klipper can't change its own config files, so Beamistry does it. \
+                 Reinstall the laser config if they're missing.",
+            ))
+            .color(theme::muted())
+            .size(11.0),
+        );
     });
 }
 

@@ -9,7 +9,7 @@ use beamistry_core::make::{
     StorageParams,
 };
 use beamistry_core::{LayerMode, Operation, PALETTE};
-use egui::{pos2, vec2, Color32, DragValue, RichText, Sense, Stroke, Ui};
+use egui::{pos2, vec2, Color32, RichText, Sense, Stroke, Ui};
 use kurbo::{Affine, BezPath, Point, Shape as _};
 
 use crate::app::{App, Phase};
@@ -286,14 +286,19 @@ fn num(
     suffix: &str,
 ) {
     let l = ui.label(label);
-    ui.add(DragValue::new(v).range(range).speed(speed).suffix(suffix))
-        .labelled_by(l.id);
+    ui.add(
+        crate::calc::drag(v)
+            .range(range)
+            .speed(speed)
+            .suffix(suffix),
+    )
+    .labelled_by(l.id);
     ui.end_row();
 }
 
 fn int(ui: &mut Ui, label: &str, v: &mut u32, range: std::ops::RangeInclusive<u32>) {
     let l = ui.label(label);
-    ui.add(DragValue::new(v).range(range)).labelled_by(l.id);
+    ui.add(crate::calc::drag(v).range(range)).labelled_by(l.id);
     ui.end_row();
 }
 
@@ -870,7 +875,7 @@ fn carton_form(c: &mut CartonParams, ui: &mut Ui) {
             if c.window {
                 ui.label(tr("border"));
                 ui.add(
-                    DragValue::new(&mut c.window_margin)
+                    crate::calc::drag(&mut c.window_margin)
                         .range(3.0..=200.0)
                         .speed(0.5)
                         .suffix(" mm"),
@@ -883,13 +888,13 @@ fn carton_form(c: &mut CartonParams, ui: &mut Ui) {
         ui.label(tr("Cut / gap"));
         ui.horizontal(|ui| {
             ui.add(
-                DragValue::new(&mut c.perf_cut)
+                crate::calc::drag(&mut c.perf_cut)
                     .range(0.5..=50.0)
                     .speed(0.1)
                     .suffix(" mm"),
             );
             ui.add(
-                DragValue::new(&mut c.perf_gap)
+                crate::calc::drag(&mut c.perf_gap)
                     .range(0.5..=50.0)
                     .speed(0.1)
                     .suffix(" mm"),
@@ -921,11 +926,11 @@ fn pockets_ui(d: &mut MakeDialog, ui: &mut Ui, has_sel: bool) -> bool {
                 ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(70.0).id_salt(("pn", k)));
                 match &mut p.shape {
                     PocketShape::Rect { w, h, .. } => {
-                        ui.add(DragValue::new(w).range(1.0..=2000.0).speed(0.5).suffix(" mm"));
-                        ui.add(DragValue::new(h).range(1.0..=2000.0).speed(0.5).suffix(" mm"));
+                        ui.add(crate::calc::drag(w).range(1.0..=2000.0).speed(0.5).suffix(" mm"));
+                        ui.add(crate::calc::drag(h).range(1.0..=2000.0).speed(0.5).suffix(" mm"));
                     }
                     PocketShape::Circle { d } => {
-                        ui.add(DragValue::new(d).range(1.0..=2000.0).speed(0.5).prefix("Ø ").suffix(" mm"));
+                        ui.add(crate::calc::drag(d).range(1.0..=2000.0).speed(0.5).prefix("Ø ").suffix(" mm"));
                         ui.label("");
                     }
                     PocketShape::Path(q) => {
@@ -934,9 +939,9 @@ fn pockets_ui(d: &mut MakeDialog, ui: &mut Ui, has_sel: bool) -> bool {
                         ui.label(RichText::new(tr("shape")).small().color(theme::muted()));
                     }
                 }
-                ui.add(DragValue::new(&mut p.x).speed(0.5).suffix(" mm"));
-                ui.add(DragValue::new(&mut p.y).speed(0.5).suffix(" mm"));
-                ui.add(DragValue::new(&mut p.depth).range(0.5..=max_depth.max(0.5)).speed(0.5).suffix(" mm"))
+                ui.add(crate::calc::drag(&mut p.x).speed(0.5).suffix(" mm"));
+                ui.add(crate::calc::drag(&mut p.y).speed(0.5).suffix(" mm"));
+                ui.add(crate::calc::drag(&mut p.depth).range(0.5..=max_depth.max(0.5)).speed(0.5).suffix(" mm"))
                     .on_hover_text(tr("How deep the pocket goes; it's cut through every sheet down to that depth"));
                 ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut p.finger, "").on_hover_text(tr("Finger cut-out at the side"));

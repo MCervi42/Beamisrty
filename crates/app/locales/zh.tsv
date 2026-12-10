@@ -1856,3 +1856,63 @@ Line (L): drag for a straight line, or click point by point; double-click or Ent
 Measure (M): drag between two points for the distance and angle	测量（M）：在两点之间拖动以获得距离和角度
 {} printing macros hidden (Settings › Jobs and safety)	已隐藏 {} 个打印相关宏（设置 › 加工与安全）
 Everything Beamistry reads	Beamistry 可读取的全部格式
+Reconnected to the printer	已重新连接打印机
+The printer asked for laser mode: switching…	打印机请求激光模式：正在切换…
+The printer asked for printer mode: switching…	打印机请求打印模式：正在切换…
+{} backups ({} files).	{} 个备份（{} 个文件）。
+Keep the newest	保留最新的
+Older ones are deleted after each change. The oldest, your config from before Beamistry, always stays. 0 keeps everything.	每次更改后会删除更旧的备份。最早的那个（Beamistry 之前的配置）始终保留。0 表示全部保留。
+Clean up now	立即清理
+Deleted {} backups.	已删除 {} 个备份。
+Yes, delete	是，删除
+and {} older…	以及 {} 个更早的…
+Type the value if you already know it	如果已知数值，可直接输入
+Home X	X 归零
+Home Y	Y 归零
+Back to a known position after the head ran into an end.	打印头撞到尽头后，回到已知位置。
+Stop at the measured ends	在测得的端点处停止
+Stopped at the measured end of the axis.	已在测得的轴端点处停止。
+I know the bed size: find only the front-left corner	我知道台面尺寸：只找左前角
+Measure one corner, type the bed's width and depth, and Beamistry works out the other three.	测量一个角，输入台面的宽度和深度，Beamistry 会算出另外三个角。
+Put the dot on the bed's front-left corner (nearest you, on the left). The other corners come from the bed size below.	把光点移到台面的左前角（靠近你的左侧）。其他角由下面的台面尺寸算出。
+Or type it:	或直接输入：
+Bed size	台面尺寸
+Width along X, depth along Y. The bed is taken as square with the axes.	宽度沿 X，深度沿 Y。假定台面与轴对齐。
+The bed goes past the measured ends of the axes: check the size and the corner.	台面超出了测得的轴端点：请检查尺寸和角点。
+On the printer's screen (Mainsail, Fluidd, KlipperScreen), the macros OPENLASER_PRINTER_MODE and OPENLASER_LASER_MODE ask Beamistry to switch while it's connected. Klipper can't change its own config files, so Beamistry does it. Reinstall the laser config if they're missing.	在打印机屏幕上（Mainsail、Fluidd、KlipperScreen），宏 OPENLASER_PRINTER_MODE 和 OPENLASER_LASER_MODE 会在 Beamistry 连接时请求它切换模式。Klipper 不能修改自己的配置文件，所以由 Beamistry 来完成。如果没有这些宏，请重新安装激光配置。
+Switching modes…	正在切换模式…
+Back to printer mode…	切回打印模式…
+Switch to laser mode…	切换到激光模式…
+The margin leaves no room.	边距太大，没有剩余空间。
+{} parts placed.	已放置 {} 个零件。
+Arrange on material	在材料上排布
+Packs the selected parts (or all of them) close together to save material, and makes copies if you ask. Grouped shapes, holes and engraving inside a part move with it.	将选中的零件（或全部）紧密排布以节省材料，并可按需复制。编组的形状、零件内的孔和雕刻会随零件一起移动。
+Margin from the edge	距边缘的边距
+Copies of each part	每个零件的份数
+As many as fit	尽可能多
+How many of each	每个多少份
+Matrix of copies	阵列复制
+Space between parts	零件间距
+Distance from part to part	零件到零件的距离
+Across	横向
+Down	纵向
+{} copies in all, {} × {} mm	共 {} 份，{} × {} mm
+Runs off the marked material.	超出了标记的材料。
+Runs off the bed.	超出了台面。
+Columns and rows that fit on the material (or the bed), from the selection to the right and down	从选区向右、向下，在材料（或台面）上能放下的列数和行数
+Beamistry shapes	Beamistry 形状
+Paste	粘贴
+Matrix of copies…	阵列复制…
+Arrange on material…	在材料上排布…
+Ctrl/Cmd+C	Ctrl/Cmd+C
+Ctrl/Cmd+V	Ctrl/Cmd+V
+Ctrl/Cmd+D	Ctrl/Cmd+D
+Matrix…	阵列…
+Copies in rows and columns, like 3 × 3 or 10 × 2	按行列复制，如 3 × 3 或 10 × 2
+Packs the parts close together, with as many copies as you ask for	紧密排布零件，并按需复制任意份数
+Type to search fonts	输入以搜索字体
+No fonts match	没有匹配的字体
+Paste here	粘贴到这里
+{}: {} × {} mm, {} mm tall	{}：{} × {} mm，高 {} mm
+Cut to clipboard	剪切
+type	输入
