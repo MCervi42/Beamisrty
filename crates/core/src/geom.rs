@@ -105,6 +105,16 @@ pub fn shapes_to_path(shapes: &[Vec<Vec<[f64; 2]>>]) -> BezPath {
     p
 }
 
+/// Everything covered by any of the polygons (all turning the same way),
+/// as outlines with holes.
+pub fn union_polygons(polys: &[Vec<[f64; 2]>]) -> BezPath {
+    if polys.is_empty() {
+        return BezPath::new();
+    }
+    let shapes = polys.to_vec().simplify_shape(FillRule::NonZero);
+    shapes_to_path(&shapes)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BoolOp {
     /// Everything covered by any shape (weld).

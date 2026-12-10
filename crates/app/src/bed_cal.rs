@@ -8,7 +8,7 @@
 //! the bed's front-left corner, the measured travel as the limits, so the
 //! area outside the bed is the negative part.
 //!
-//! Otherwise (GRBL, a laser that's always fitted) it finds the four corners
+//! Otherwise (a laser that's always fitted) it finds the four corners
 //! and Beamistry uses them as the work area.
 
 use std::sync::mpsc::{channel, Receiver};
@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use egui::{pos2, vec2, RichText, Sense, Stroke, Ui};
 
-use beamistry_core::{Connection, Firmware, LaserFrame};
+use beamistry_core::{Connection, LaserFrame};
 use beamistry_drivers::setup::{FrameWrite, Setup};
 
 use crate::app::App;
@@ -106,7 +106,7 @@ fn url(app: &App) -> Option<String> {
 /// config has the guide's macro.
 fn can_measure_axes(app: &App) -> bool {
     let p = app.settings.profile();
-    p.firmware == Firmware::Klipper && p.klipper.as_ref().is_some_and(|k| k.shared_pins)
+    p.klipper.as_ref().is_some_and(|k| k.shared_pins)
 }
 
 /// The installed laser config has the guide's macro. Unknown (Klipper
@@ -638,15 +638,13 @@ fn body(app: &mut App, c: &mut BedCal, ui: &mut Ui) -> bool {
                     .add_enabled(connected, theme::primary_button(tr("Home all")))
                     .clicked()
                 {
-                    let fw = app.settings.profile().firmware;
                     app.free_pos = None;
                     c.moved_free = false;
                     c.home_pos = None;
                     c.waiting_home = c.full;
                     c.homed_here = true;
-                    app.run_now(if fw == Firmware::Grbl {
-                        "$H".into()
-                    } else if c.full {
+                    app.must_home = None;
+                    app.run_now(if c.full {
                         "G28\nOPENLASER_FREE_RESET\nOPENLASER_FREE_JOG X=0 Y=0".into()
                     } else {
                         "G28".into()
@@ -662,7 +660,6 @@ fn body(app: &mut App, c: &mut BedCal, ui: &mut Ui) -> bool {
                     );
                 }
             });
-            let fw = app.settings.profile().firmware;
             let homed = app
                 .status
                 .homed
@@ -675,7 +672,7 @@ fn body(app: &mut App, c: &mut BedCal, ui: &mut Ui) -> bool {
                     theme::warn(),
                 );
                 can_next = false;
-            } else if fw == Firmware::Klipper && (!homed || (c.full && c.home_pos.is_none())) {
+            } else if !homed || (c.full && c.home_pos.is_none()) {
                 note(ui, tr("Waiting for X and Y to be homed…"), theme::muted());
                 can_next = false;
             }
@@ -971,7 +968,7 @@ fn result(app: &mut App, c: &mut BedCal, ui: &mut Ui) -> bool {
                     )
                     .clicked()
                 {
-                    app.run_now("G28".into());
+                    app.home_all();
                 }
                 if homed {
                     ui.label(RichText::new(tr("Homed in the new coordinates.")).color(theme::ok()));

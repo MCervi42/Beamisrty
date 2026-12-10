@@ -2,7 +2,7 @@
 //! The macro builder: macros made of cards that read like sentences
 //! ("Move to X 10 Y 10", "Set Cooling fan to 60 %", "Wait 2 seconds"),
 //! picked from a palette, stacked top to bottom, and turned into G-code for
-//! Klipper or GRBL. No G-code knowledge needed; the code is there to look
+//! Klipper. No G-code knowledge needed; the code is there to look
 //! at, copy as a Klipper macro, or run straight away.
 
 use beamistry_core::cards::{self, Axes, Card, Spot};

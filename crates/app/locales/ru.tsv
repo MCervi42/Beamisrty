@@ -1027,8 +1027,8 @@ Insert width	Ширина вкладыша
 Keep using mine	Оставить мой
 Klipper macro copied. Paste it into printer.cfg (or a file it includes) and restart Klipper.	Макрос Klipper скопирован. Вставьте его в printer.cfg (или подключаемый файл) и перезапустите Klipper.
 Laser & devices	Лазер и устройства
-Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers. GRBL lasers work too.	Лазерный дизайн и управление для станков на Klipper: принтеров с лазерной головой, сменщиков инструментов и лазеров на Klipper. GRBL тоже поддерживается.
-Laser design and control for Klipper machines · GRBL too	Лазерный дизайн и управление для Klipper · и GRBL
+Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers.	Лазерный дизайн и управление для станков на Klipper: принтеров с лазерной головой, тулчейнджеров и лазеров на Klipper.
+Laser design and control for Klipper machines	Лазерный дизайн и управление для Klipper
 Laser off	Лазер выкл.
 Laser to bed now (optional)	Сейчас от лазера до стола (необязательно)
 Machine from the project	Станок из проекта
@@ -1321,7 +1321,7 @@ Other tools parked and hotends cooling	Остальные инструменты
 # UI pass: fitting text, follow-up passes
 Add [include openlaser.cfg] to printer.cfg	Добавить [include openlaser.cfg] в printer.cfg
 Add a GRBL laser	Добавить лазер на GRBL
-Add a Klipper machine (recommended)	Добавить станок на Klipper (рекомендуется)
+Add a Klipper machine	Добавить станок на Klipper
 Add a pass:	Добавить проход:
 Air	Обдув
 Automatic focus is off: move to focus before starting.	Автофокус выключен: выйдите на фокус перед запуском.
@@ -1484,7 +1484,7 @@ Nothing changes for Z	Для Z ничего не меняется
 A switch the head presses	Концевик, который нажимает голова
 Inductive sensor or switch that moves with the head	Индуктивный датчик или концевик, который движется вместе с головой
 A probe pin that touches the bed	Щуп, который касается стола
-Add your Klipper printer or GRBL laser once. Beamistry sets the laser up in Klipper for you.	Добавьте принтер с Klipper или лазер с GRBL один раз. Beamistry сам настроит лазер в Klipper.
+Add your Klipper printer once. Beamistry sets the laser up in Klipper for you.	Добавьте принтер с Klipper один раз. Beamistry сам настроит лазер в Klipper.
 2  Material	2  Материал
 Pick what you're cutting: power, speed and passes for each kind of line come with it.	Выберите, что режете: мощность, скорость и проходы для каждого вида линий подставятся сами.
 3  Design	3  Макет
@@ -1788,3 +1788,71 @@ Wear laser glasses. The laser at a tiny power so you see where the head is; it s
 Laser on at pointer power: wear laser glasses.	Лазер включён на мощности указки: наденьте защитные очки.
 Bed and axes…	Стол и оси…
 Step by step: find the bed's corners (and the axes' real travel) with the laser's dot	Пошагово: найти углы стола (и реальный ход осей) точкой лазера
+
+# V0.4.0
+Motors off: move the head by hand. Home before the next move or job.	Моторы выключены: двигайте голову рукой. Перед следующим движением или работой сделайте парковку.
+The motors were off: home first, so the position is right.	Моторы были выключены: сначала парковка, чтобы позиция была точной.
+Machine · ready {}/{}	Станок · готово {}/{}
+Motors were off: home {} before moving.	Моторы были выключены: запаркуйте {} перед движением.
+Motors off…	Выключить моторы…
+To move the head by hand. Homing is needed afterwards.	Чтобы двигать голову рукой. Потом нужна парковка.
+Not homed	Не запаркован
+Turn the motors off?	Выключить моторы?
+Then the head moves freely by hand. Beamistry won't move anything or start a job until the machine is homed again, so the position is right.	Голова будет свободно двигаться рукой. Beamistry ничего не сдвинет и не запустит работу, пока станок снова не запаркован, — так позиция останется точной.
+All motors: on many printers the bed or the gantry drops when Z lets go. Hold it, or turn off only X and Y.	Все моторы: на многих принтерах стол или портал падает, когда Z отпускает. Придержите его или выключите только X и Y.
+X and Y only	Только X и Y
+All motors	Все моторы
+Remove this operation from the material	Убрать эту операцию из материала
+Import or draw the design	Импортируйте или нарисуйте макет
+File › Import, drop a file, or the tools on the left	Файл › Импорт, перетащите файл или используйте инструменты слева
+Size it and place it on the bed	Задайте размер и разместите на столе
+Part of it is outside the work area	Часть выходит за рабочую область
+Drag it on the bed; the bed is the machine's real work area	Перетащите на столе; стол — реальная рабочая область станка
+Choose the material and what each layer does	Выберите материал и что делает каждый слой
+Material below, then each layer: cut, score or engrave	Материал ниже, затем каждый слой: резка, надрез или гравировка
+Then Prepare, at the machine: home, place the material, check the position, focus, start.	Затем «Подготовка» у станка: парковка, материал, проверка позиции, фокус, запуск.
+Each colour is a layer. Pick one to draw on it.	Каждый цвет — это слой. Выберите цвет, чтобы рисовать на нём.
+Each colour is a layer. Pick one to move the selection to it.	Каждый цвет — это слой. Выберите цвет, чтобы перенести на него выделенное.
+Layer {}: draw new shapes on it	Слой {}: рисовать на нём новые фигуры
+Layer {}: move the selection to it	Слой {}: перенести выделенное на него
+Inner points	Внутренние вершины
+How far in the star's inner corners sit, as a part of its size	Насколько глубоко лежат внутренние углы звезды, в долях её размера
+Drag on the bed to draw it. Shift keeps it as wide as tall.	Тяните по столу, чтобы нарисовать. Shift — одинаковые ширина и высота.
+Choose all the files…	Выбрать все файлы…
+Select the whole set your PCB tool exported (or its folder): Beamistry sorts out copper, outline, drills and silkscreen	Выберите весь набор, выгруженный из PCB-программы (или его папку): Beamistry сам разложит медь, контур, сверловку и шелкографию
+Folder…	Папка…
+How fast the head speeds up: Klipper's max_accel. Makes job times and the preview match the machine.	Как быстро разгоняется голова: max_accel в Klipper. Время работы и предпросмотр совпадают со станком.
+Not supported any more: delete it	Больше не поддерживается: удалите
+Pre-start checklist and safety reminders	Чек-лист и напоминания о безопасности перед запуском
+Off: no checklist in Prepare and no reminder before a job. Start starts the job at once. Klipper's own safety (door, flame, temperature) stays on.	Выключено: в «Подготовке» нет чек-листа и нет напоминания перед работой. «Запуск» сразу запускает работу. Защита Klipper (дверь, пламя, температура) остаётся.
+Jobs start without a checklist or reminder. Stay with the machine while it runs.	Работы запускаются без чек-листа и напоминаний. Не отходите от станка во время работы.
+Show the printer's printing macros too	Показывать и макросы принтера для печати
+Macros about printing (extruder, filament, purge, heaters) are hidden from the macro buttons: they rarely make sense with a laser.	Макросы для печати (экструдер, филамент, очистка, нагреватели) скрыты из кнопок макросов: с лазером они почти не нужны.
+Import a 3D part (STL)	Импорт 3D-детали (STL)
+Outline from above	Контур сверху
+Everything the part covers on the bed: for cutting its shape or a pocket	Всё, что деталь закрывает на столе: чтобы вырезать её форму или карман
+Cross-section	Сечение
+Where a level cut at one height goes through the part	Где горизонтальный разрез на одной высоте проходит через деталь
+At height	На высоте
+Nothing at this height.	На этой высоте ничего нет.
+STL has no units: Beamistry reads it as millimetres, as CAD programs export it.	В STL нет единиц: Beamistry читает его в миллиметрах, как их выгружают CAD-программы.
+Controls {}/{}	Управление {}/{}
+Machine controls: move X, Y and Z, pointer, homing, motors, devices and macros, and how ready the job is (J)	Управление станком: перемещение X, Y и Z, указка, парковка, моторы, устройства и макросы, а также готовность работы (J)
+At the machine: work down the steps. Start unlocks when every light is green or amber. Moving, the pointer and macros are in the machine controls over the canvas.	У станка: идите по шагам сверху вниз. Запуск откроется, когда все индикаторы зелёные или жёлтые. Перемещение, указка и макросы — в управлении станком поверх холста.
+Show the machine controls (J)	Показать управление станком (J)
+1  Connect and home	1  Подключение и парковка
+2  Place the material	2  Положите материал
+3  Check the position	3  Проверьте позицию
+4  Focus	4  Фокус
+Pre-start checklist	Чек-лист перед запуском
+Home again	Запарковать снова
+Homes X, Y and Z so every position is exact	Паркует X, Y и Z, чтобы все позиции были точными
+The motors were off: home before anything moves	Моторы были выключены: запаркуйте, прежде чем что-то двигать
+Not homed yet	Ещё не запаркован
+Cardboard box…	Картонная коробка…
+Foam insert…	Вставка из поролона…
+Polygon or star (G): drag it out; corners in the side panel	Многоугольник или звезда (G): растяните; число углов — в боковой панели
+Line (L): drag for a straight line, or click point by point; double-click or Enter to finish, click the first point to close	Линия (L): тяните для прямой или ставьте точки щелчками; двойной щелчок или Enter — закончить, щелчок по первой точке — замкнуть
+Measure (M): drag between two points for the distance and angle	Измерение (M): тяните между двумя точками — расстояние и угол
+{} printing macros hidden (Settings › Jobs and safety)	Скрыто макросов для печати: {} (Настройки › Работа и безопасность)
+Everything Beamistry reads	Всё, что читает Beamistry

@@ -3,7 +3,6 @@
 //! slicers. Status, temperatures, homing, the printer's macros, devices,
 //! console, and a link to the printer's web interface.
 
-use beamistry_core::{Connection, Firmware};
 use beamistry_drivers::Command;
 use egui::{vec2, DragValue, RichText, Ui};
 
@@ -77,7 +76,8 @@ fn page(app: &mut App, ui: &mut Ui) {
                 app.job_running = false;
                 app.error(tr("Emergency stop sent."));
             }
-            if let Connection::Moonraker { url } = &prof.connection {
+            let url = prof.connection.url();
+            if !url.is_empty() {
                 if ui
                     .button(tr("Open web interface"))
                     .on_hover_text(tr("Mainsail or Fluidd, in your browser"))
@@ -112,7 +112,8 @@ fn page(app: &mut App, ui: &mut Ui) {
                     controls::head_card(app, ui);
                     ui.add_space(10.0);
                 }
-                if let beamistry_core::Connection::Moonraker { url } = prof.connection.clone() {
+                let url = prof.connection.url().to_string();
+                if !url.is_empty() {
                     theme::card().show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         crate::backups::panel(app, ui, &url);
@@ -125,11 +126,9 @@ fn page(app: &mut App, ui: &mut Ui) {
                     crate::webcam::show(app, ui, w);
                     ui.add_space(10.0);
                 }
-                if prof.firmware == Firmware::Klipper {
-                    theme::section_label(ui, tr("Temperatures"));
-                    temperatures(app, ui);
-                    ui.add_space(10.0);
-                }
+                theme::section_label(ui, tr("Temperatures"));
+                temperatures(app, ui);
+                ui.add_space(10.0);
                 theme::section_label(ui, tr("Movement and focus"));
                 controls::motion_card(app, ui);
             },

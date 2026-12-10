@@ -5,7 +5,7 @@ use anyhow::{bail, Context, Result};
 use beamistry_core::{CutSettings, Document};
 use beamistry_gcode::{Dialect, GcodeOptions};
 use beamistry_plan::PlanOptions;
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -29,8 +29,6 @@ enum Cmd {
         /// Output G-code file
         #[arg(short, long)]
         output: PathBuf,
-        #[arg(long, value_enum, default_value_t = Firmware::Grbl)]
-        firmware: Firmware,
         /// Cutting speed in mm/min (overrides every layer)
         #[arg(long)]
         speed: Option<f64>,
@@ -40,7 +38,7 @@ enum Cmd {
         /// Number of passes (overrides every layer)
         #[arg(long)]
         passes: Option<u32>,
-        /// S value for 100 % power (GRBL $30)
+        /// S value for 100 % power
         #[arg(long, default_value_t = 1000.0)]
         s_max: f64,
         /// Move the design so its bottom-left corner sits at X0 Y0
@@ -64,8 +62,6 @@ enum Cmd {
     RasterTest {
         #[arg(short, long)]
         output: PathBuf,
-        #[arg(long, value_enum, default_value_t = Firmware::Klipper)]
-        firmware: Firmware,
         /// Speeds in mm/min, comma separated
         #[arg(long, default_value = "1000,2000,3000,4000,5000,6000,8000")]
         speeds: String,
@@ -81,8 +77,6 @@ enum Cmd {
     FocusTest {
         #[arg(short, long)]
         output: PathBuf,
-        #[arg(long, value_enum, default_value_t = Firmware::Grbl)]
-        firmware: Firmware,
         /// Z height of the focus, mm
         #[arg(long)]
         focus_z: f64,
@@ -114,19 +108,6 @@ enum Cmd {
         #[arg(long)]
         outline: bool,
     },
-}
-
-fn dialect(f: Firmware) -> Dialect {
-    match f {
-        Firmware::Grbl => Dialect::Grbl,
-        Firmware::Klipper => Dialect::Klipper,
-    }
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum Firmware {
-    Grbl,
-    Klipper,
 }
 
 fn load(path: &PathBuf) -> Result<Document> {
@@ -229,7 +210,6 @@ fn main() -> Result<()> {
         Cmd::Convert {
             input,
             output,
-            firmware,
             speed,
             power,
             passes,
@@ -267,7 +247,7 @@ fn main() -> Result<()> {
             }
             let tp = beamistry_plan::plan(&doc, &plan_opts);
             let gopts = GcodeOptions {
-                dialect: dialect(firmware),
+                dialect: Dialect::Klipper,
                 s_max,
                 travel_speed_mm_min: plan_opts.travel_speed_mm_min,
                 thickness_mm,
@@ -289,7 +269,6 @@ fn main() -> Result<()> {
         }
         Cmd::RasterTest {
             output,
-            firmware,
             speeds,
             dot_mm,
             power,
@@ -301,7 +280,7 @@ fn main() -> Result<()> {
                 .collect::<Result<_, _>>()
                 .context("speeds must be numbers separated by commas")?;
             let opts = GcodeOptions {
-                dialect: dialect(firmware),
+                dialect: Dialect::Klipper,
                 s_max,
                 ..Default::default()
             };
@@ -313,7 +292,6 @@ fn main() -> Result<()> {
         }
         Cmd::FocusTest {
             output,
-            firmware,
             focus_z,
             range,
             step,
@@ -324,7 +302,7 @@ fn main() -> Result<()> {
             let n = (range / step.max(0.05)).round() as i64;
             let offsets: Vec<f64> = (-n..=n).map(|i| i as f64 * step).collect();
             let opts = GcodeOptions {
-                dialect: dialect(firmware),
+                dialect: Dialect::Klipper,
                 s_max,
                 focus_height_mm: Some(focus_z),
                 ..Default::default()

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Machine controls shared by the Prepare and Run steps.
 
-use beamistry_core::{Connection, Firmware};
 use beamistry_drivers::Command;
 use egui::{vec2, CornerRadius, DragValue, Key, Margin, RichText, Ui};
 
@@ -28,11 +27,9 @@ pub fn connection_card(app: &mut App, ui: &mut Ui) {
                 }
             });
         });
-        let target = match &p.connection {
-            Connection::Serial { port, .. } if port.is_empty() => tr("No port chosen").to_string(),
-            Connection::Serial { port, .. } => port.clone(),
-            Connection::Moonraker { url } if url.is_empty() => tr("No address set").to_string(),
-            Connection::Moonraker { url } => url.clone(),
+        let target = match p.connection.url() {
+            "" => tr("No address set").to_string(),
+            url => url.to_string(),
         };
         theme::label_fit(
             ui,
@@ -89,7 +86,7 @@ pub fn jog_pad(app: &mut App, ui: &mut Ui) {
                         for (deg, dx, dy) in cells {
                             if deg < 0 {
                                 if jog_btn(ui, Icon::Home, "Home X and Y") {
-                                    app.machine.send(Command::Home);
+                                    app.home_xy();
                                 }
                             } else if jog_btn(ui, Icon::Arrow(deg), jog_tip(dx, dy)) {
                                 app.jog(dx, dy);
@@ -216,7 +213,6 @@ pub fn pointer_row(app: &mut App, ui: &mut Ui) {
 /// the laser test, the bed corner guide, and focusing.
 pub fn motion_card(app: &mut App, ui: &mut Ui) {
     let connected = app.is_connected();
-    let firmware = app.settings.profile().firmware;
     theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
         jog_pad(app, ui);
@@ -225,7 +221,7 @@ pub fn motion_card(app: &mut App, ui: &mut Ui) {
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             if ui.add_enabled(connected && !app.job_running, egui::Button::new(tr("Home all"))).clicked() {
-                app.run_now(if firmware == Firmware::Grbl { "$H".into() } else { "G28".into() });
+                app.home_all();
             }
             if ui
                 .button(tr("Laser test…"))
@@ -240,12 +236,6 @@ pub fn motion_card(app: &mut App, ui: &mut Ui) {
                 .clicked()
             {
                 crate::bed_cal::open(app);
-            }
-            if connected
-                && firmware == Firmware::Grbl
-                && ui.small_button(tr("Unlock ($X)")).on_hover_text(tr("Clear a GRBL alarm")).clicked()
-            {
-                app.machine.send(Command::Unlock);
             }
             if let Some(h) = &app.status.homed {
                 ui.label(
@@ -314,7 +304,7 @@ pub fn console(app: &mut App, ui: &mut Ui) {
 
 /// Material thickness, focus height and Z movement.
 /// Material thickness and focus (inside the motion card).
-fn focus_section(app: &mut App, ui: &mut Ui) {
+pub fn focus_section(app: &mut App, ui: &mut Ui) {
     let connected = app.is_connected();
     let z = app.settings.profile().z.clone();
     {
@@ -497,6 +487,20 @@ pub fn macros_card(app: &mut App, ui: &mut Ui) {
                     });
             }
         });
+        let hidden = app
+            .all_macros
+            .len()
+            .saturating_sub(app.printer_macros.len());
+        if hidden > 0 {
+            ui.label(
+                RichText::new(tf(
+                    "{} printing macros hidden (Settings › Jobs and safety)",
+                    &[&hidden],
+                ))
+                .size(11.0)
+                .color(theme::muted()),
+            );
+        }
         if ui.small_button(tr("Edit macros…")).clicked() {
             app.settings_tab = crate::settings::Tab::Macros;
             app.settings_open = true;

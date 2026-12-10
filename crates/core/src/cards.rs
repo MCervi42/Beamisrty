@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Macros built from cards, for people who don't speak G-code: "Home all
 //! axes", "Move to X 10 Y 10", "Set Cooling fan to 60 %", "Wait 2 seconds",
-//! "Repeat 3 times". Cards turn into G-code for Klipper or GRBL; the result
+//! "Repeat 3 times". Cards turn into G-code for Klipper; the result
 //! is what runs, so macros made of cards work everywhere macros do.
 
 use std::fmt::Write as _;
@@ -243,15 +243,13 @@ fn n(v: f64) -> String {
 }
 
 fn compile_into(out: &mut String, cards: &[Card], t: &Target, depth: usize) {
-    let klipper = t.firmware == Firmware::Klipper;
     for c in cards {
         match c {
             Card::Home { axes } => {
-                let line = match (klipper, axes) {
-                    (true, Axes::All) => "G28",
-                    (true, Axes::Xy) => "G28 X Y",
-                    (true, Axes::Z) => "G28 Z",
-                    (false, _) => "$H",
+                let line = match axes {
+                    Axes::All => "G28",
+                    Axes::Xy => "G28 X Y",
+                    Axes::Z => "G28 Z",
                 };
                 let _ = writeln!(out, "{line}");
             }
@@ -316,36 +314,28 @@ fn compile_into(out: &mut String, cards: &[Card], t: &Target, depth: usize) {
                 }
             }
             Card::Wait { seconds } => {
-                // Klipper's G4 takes milliseconds; GRBL's takes seconds.
-                if klipper {
-                    let _ = writeln!(out, "G4 P{}", (seconds.max(0.0) * 1000.0).round());
-                } else {
-                    let _ = writeln!(out, "G4 P{}", n(seconds.max(0.0)));
-                }
+                // Klipper's G4 takes milliseconds.
+                let _ = writeln!(out, "G4 P{}", (seconds.max(0.0) * 1000.0).round());
             }
             Card::Finish => {
-                let _ = writeln!(out, "{}", if klipper { "M400" } else { "G4 P0" });
+                let _ = writeln!(out, "M400");
             }
             Card::Heat {
                 heater,
                 target,
                 wait,
             } => {
-                if klipper {
+                let _ = writeln!(
+                    out,
+                    "SET_HEATER_TEMPERATURE HEATER={heater} TARGET={}",
+                    n(*target)
+                );
+                if *wait && *target > 0.0 {
                     let _ = writeln!(
                         out,
-                        "SET_HEATER_TEMPERATURE HEATER={heater} TARGET={}",
-                        n(*target)
+                        "TEMPERATURE_WAIT SENSOR={heater} MINIMUM={}",
+                        n(target - 2.0)
                     );
-                    if *wait && *target > 0.0 {
-                        let _ = writeln!(
-                            out,
-                            "TEMPERATURE_WAIT SENSOR={heater} MINIMUM={}",
-                            n(target - 2.0)
-                        );
-                    }
-                } else {
-                    let _ = writeln!(out, "; heaters aren't controlled on GRBL");
                 }
             }
             Card::WaitTemp {
@@ -353,30 +343,22 @@ fn compile_into(out: &mut String, cards: &[Card], t: &Target, depth: usize) {
                 below,
                 value,
             } => {
-                if klipper {
-                    let which = if *below { "MAXIMUM" } else { "MINIMUM" };
-                    let _ = writeln!(
-                        out,
-                        "TEMPERATURE_WAIT SENSOR=\"{sensor}\" {which}={}",
-                        n(*value)
-                    );
-                } else {
-                    let _ = writeln!(out, "; temperatures aren't read on GRBL");
-                }
+                let which = if *below { "MAXIMUM" } else { "MINIMUM" };
+                let _ = writeln!(
+                    out,
+                    "TEMPERATURE_WAIT SENSOR=\"{sensor}\" {which}={}",
+                    n(*value)
+                );
             }
             Card::Message { text } => {
                 let clean: String = text
                     .chars()
                     .filter(|c| !matches!(c, '"' | '\n' | '\r' | ';'))
                     .collect();
-                if klipper {
-                    let _ = writeln!(out, "M117 {clean}\nRESPOND MSG=\"{clean}\"");
-                } else {
-                    let _ = writeln!(out, "(MSG,{clean})");
-                }
+                let _ = writeln!(out, "M117 {clean}\nRESPOND MSG=\"{clean}\"");
             }
             Card::Pause => {
-                let _ = writeln!(out, "{}", if klipper { "PAUSE" } else { "M0" });
+                let _ = writeln!(out, "PAUSE");
             }
             Card::Repeat { times, cards } => {
                 for _ in 0..(*times).clamp(1, 100) {
@@ -496,10 +478,6 @@ mod tests {
         assert!(k.contains("G0 X295 Y195 F6000"));
         assert!(k.contains("RESPOND MSG=\"Done now\""));
         assert!(k.ends_with("PAUSE"));
-        let g = compile(&cards, &target(Firmware::Grbl, &devs));
-        assert!(g.starts_with("$H"));
-        assert_eq!(g.matches("G4 P1.5").count(), 2, "GRBL waits in seconds");
-        assert!(g.contains("(MSG,Done now)") && g.ends_with("M0"));
         let m = klipper_macro("Cool down", &k);
         assert!(m.starts_with("[gcode_macro COOL_DOWN]") && m.contains("\n  G28\n"));
     }

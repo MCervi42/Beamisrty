@@ -185,6 +185,16 @@ fn save_aside(path: &Path) -> Option<PathBuf> {
 /// Reads the settings, keeping everything that can be read. Returns what
 /// had to be dropped (empty when all of it was fine).
 pub fn parse(text: &str) -> (Settings, Vec<String>) {
+    let (mut s, dropped) = parse_raw(text);
+    // Outputs this version can't drive (GRBL coolant) go.
+    for p in &mut s.profiles {
+        p.devices
+            .retain(|d| d.control != beamistry_core::DeviceControl::Unsupported);
+    }
+    (s, dropped)
+}
+
+fn parse_raw(text: &str) -> (Settings, Vec<String>) {
     if let Ok(s) = serde_json::from_str::<Settings>(text) {
         return (s, Vec::new());
     }

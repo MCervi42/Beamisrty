@@ -5,8 +5,6 @@
 
 use egui::{RichText, Ui};
 
-use beamistry_core::Firmware;
-
 use crate::app::App;
 use crate::i18n::tr;
 use crate::theme;
@@ -83,7 +81,7 @@ pub fn list(p: &beamistry_core::MachineProfile) -> Vec<(Calib, Option<bool>)> {
         v.push((Calib::Focus, None));
     }
     // A laser beside the print head: its spot is offset from the nozzle.
-    if p.firmware == Firmware::Klipper && !swappable {
+    if !swappable {
         v.push((Calib::Offset, Some(p.laser_offset_mm != [0.0, 0.0])));
     }
     v.push((Calib::Direction, Some(p.direction_power.enabled)));
@@ -159,7 +157,6 @@ mod tests {
     #[test]
     fn list_fits_the_machine() {
         let mut p = beamistry_core::MachineProfile {
-            firmware: Firmware::Klipper,
             klipper: Some(Default::default()),
             ..Default::default()
         };

@@ -1101,9 +1101,9 @@ fn add_parts(app: &mut App, parts: Parts) -> Vec<beamistry_core::ShapeId> {
         }
         path.apply_affine(t);
         let (color, mode, op) = match role {
-            Role::Cut => (PALETTE[2], LayerMode::Line, Operation::Cut),
-            Role::Score => (PALETTE[1], LayerMode::Line, Operation::Score),
-            Role::Engrave => (PALETTE[0], LayerMode::Fill, Operation::Engrave),
+            Role::Cut => (PALETTE[1], LayerMode::Line, Operation::Cut),
+            Role::Score => (PALETTE[0], LayerMode::Line, Operation::Score),
+            Role::Engrave => (PALETTE[14], LayerMode::Fill, Operation::Engrave),
         };
         let fresh = !app.doc.layers().any(|(_, l)| l.color == color);
         let layer = app.doc.layer_for_color(color);

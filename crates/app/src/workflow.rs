@@ -5,7 +5,7 @@
 //! lights show what is ready at a glance, and a checklist gates the one
 //! irreversible action, firing the laser. Every step stays reachable.
 
-use beamistry_core::{Connection, Firmware};
+use beamistry_core::Connection;
 use beamistry_drivers::Command;
 use egui::{pos2, vec2, Align2, Color32, FontId, Margin, RichText, Sense, Stroke, Ui};
 
@@ -167,6 +167,24 @@ pub fn phase_bar(app: &mut App, ui: &mut Ui) {
                 |ui| {
                     let mut to = None;
                     let on_device = current == Phase::Device;
+                    // Opens or closes the machine controls over the canvas.
+                    if matches!(current, Phase::Design | Phase::Prepare | Phase::Run)
+                        && app.settings.has_machine()
+                    {
+                        let (ok, total) = readiness(app);
+                        let open = app.settings.dock_open;
+                        if ui
+                            .add(
+                                egui::Button::new(tf("Controls {}/{}", &[&ok, &total]))
+                                    .selected(open)
+                                    .min_size(vec2(0.0, 32.0)),
+                            )
+                            .on_hover_text(tr("Machine controls: move X, Y and Z, pointer, homing, motors, devices and macros, and how ready the job is (J)"))
+                            .clicked()
+                        {
+                            app.settings.dock_open = !open;
+                        }
+                    }
                     let dot = if connected { theme::ok() } else { theme::muted() };
                     // Leading spaces leave room for the status dot.
                     let label = RichText::new(format!("    {}", tr("Device"))).color(if on_device { theme::accent() } else { theme::text() });
@@ -367,8 +385,7 @@ fn lamps(app: &App) -> Vec<Lamp> {
             (Light::Ok, tr("X and Y are homed").to_string())
         }
         (Some(_), _) => (Light::Blocking, tr("Home X and Y first").to_string()),
-        (None, Firmware::Grbl) => (Light::Off, tr("GRBL doesn't report homing").to_string()),
-        (None, Firmware::Klipper) => (Light::Advisory, tr("Waiting for the printer").to_string()),
+        (None, _) => (Light::Advisory, tr("Waiting for the printer").to_string()),
     };
     let bounds = match (app.bounds_problem(), app.material_problem()) {
         (Some(p), _) => (Light::Blocking, p),
@@ -401,17 +418,45 @@ fn lamps(app: &App) -> Vec<Lamp> {
             "Checklist not done (not required in settings)".to_string(),
         )
     };
-    [
+    let mut all = vec![
         ("Connection", link),
         ("Homed", homed),
         ("Fits the bed", bounds),
         ("Laser output", output),
         ("Framed", framed),
-        ("Checklist", check),
-    ]
-    .into_iter()
-    .map(|(label, (light, tip))| Lamp { label, light, tip })
-    .collect()
+    ];
+    if app.settings.safety_prompts {
+        all.push(("Checklist", check));
+    }
+    all.into_iter()
+        .map(|(label, (light, tip))| Lamp { label, light, tip })
+        .collect()
+}
+
+/// How many of the readiness lights are green, of how many.
+pub fn readiness(app: &App) -> (usize, usize) {
+    let l = lamps(app);
+    (l.iter().filter(|x| x.light == Light::Ok).count(), l.len())
+}
+
+/// The readiness lights as a row of small dots with names on hover: for
+/// places with little room (the machine controls).
+pub fn status_dots(app: &App, ui: &mut Ui) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        for lamp in lamps(app) {
+            let fg = match lamp.light {
+                Light::Ok => theme::ok(),
+                Light::Advisory => theme::warn(),
+                Light::Blocking => theme::danger(),
+                Light::Off => theme::muted(),
+            };
+            let (r, resp) = ui.allocate_exact_size(vec2(9.0, 16.0), Sense::hover());
+            ui.painter().circle_filled(r.center(), 4.0, fg);
+            resp.on_hover_text(format!("{}: {}", tr(lamp.label), lamp.tip));
+            ui.label(RichText::new(tr(lamp.label)).size(11.0).color(fg));
+        }
+    });
 }
 
 /// What stops the job from starting, as short instructions.
@@ -497,52 +542,62 @@ fn prepare_panel(app: &mut App, ui: &mut Ui) {
     ui.heading(tr("Prepare the job"));
     ui.label(
         RichText::new(tr(
-            "Work down the list. Start unlocks when every light is green or amber.",
+            "At the machine: work down the steps. Start unlocks when every light is green or amber. Moving, the pointer and macros are in the machine controls over the canvas.",
         ))
         .color(theme::muted()),
     );
     ui.add_space(8.0);
     status_lights(app, ui);
+    if !app.settings.dock_open
+        && ui
+            .small_button(tr("Show the machine controls (J)"))
+            .clicked()
+    {
+        app.settings.dock_open = true;
+    }
 
     ui.add_space(12.0);
-    theme::section_label(ui, tr("1  Machine"));
+    theme::section_label(ui, tr("1  Connect and home"));
     controls::connection_card(app, ui);
     if app.swappable_head() {
         ui.add_space(4.0);
         controls::head_card(app, ui);
     }
-
-    ui.add_space(8.0);
-    theme::section_label(ui, tr("2  Movement and focus"));
-    controls::motion_card(app, ui);
     focus_note(app, ui);
-    ui.add_space(8.0);
-    theme::section_label(ui, tr("3  Position"));
-    crate::position::placement_card(app, ui);
-    if !app.settings.profile().devices.is_empty() || !app.settings.profile().macros.is_empty() {
-        ui.add_space(8.0);
-        theme::section_label(ui, tr("Devices and macros"));
-        controls::devices_card(app, ui);
-        ui.add_space(4.0);
-        controls::macros_card(app, ui);
-    }
+    ui.add_space(4.0);
+    home_card(app, ui);
 
     ui.add_space(8.0);
-    theme::section_label(ui, tr("4  Check placement"));
+    theme::section_label(ui, tr("2  Place the material"));
+    crate::position::placement_card(app, ui);
+
+    ui.add_space(8.0);
+    theme::section_label(ui, tr("3  Check the position"));
     crate::position::frame_card(app, ui);
 
-    ui.add_space(8.0);
-    theme::section_label(ui, tr("5  Pre-start checklist"));
-    theme::card().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        let items = app.checklist_items();
-        if app.checklist.len() < items.len() {
-            app.checklist.resize(items.len(), false);
-        }
-        for (i, item) in items.iter().enumerate() {
-            ui.checkbox(&mut app.checklist[i], item.as_str());
-        }
-    });
+    if app.settings.profile().z.present {
+        ui.add_space(8.0);
+        theme::section_label(ui, tr("4  Focus"));
+        theme::card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            controls::focus_section(app, ui);
+        });
+    }
+
+    if app.settings.safety_prompts {
+        ui.add_space(8.0);
+        theme::section_label(ui, tr("Pre-start checklist"));
+        theme::card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let items = app.checklist_items();
+            if app.checklist.len() < items.len() {
+                app.checklist.resize(items.len(), false);
+            }
+            for (i, item) in items.iter().enumerate() {
+                ui.checkbox(&mut app.checklist[i], item.as_str());
+            }
+        });
+    }
 
     ui.add_space(12.0);
     let blocking = blockers(app);
@@ -575,6 +630,59 @@ fn prepare_panel(app: &mut App, ui: &mut Ui) {
     }
     ui.add_space(8.0);
     controls::console(app, ui);
+}
+
+/// Homing, with what it says now: the first thing at the machine.
+fn home_card(app: &mut App, ui: &mut Ui) {
+    let connected = app.is_connected();
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let homed = app
+            .status
+            .homed
+            .as_deref()
+            .is_some_and(|h| h.contains('x') && h.contains('y'));
+        ui.horizontal_wrapped(|ui| {
+            let b = if homed {
+                egui::Button::new(tr("Home again"))
+            } else {
+                theme::primary_button(tr("Home all"))
+            };
+            if ui
+                .add_enabled(connected && !app.job_running, b)
+                .on_hover_text(tr("Homes X, Y and Z so every position is exact"))
+                .clicked()
+            {
+                app.home_all();
+            }
+            ui.label(
+                RichText::new(if app.must_home.is_some() {
+                    tr("The motors were off: home before anything moves")
+                } else if homed {
+                    tr("Homed")
+                } else {
+                    tr("Not homed yet")
+                })
+                .color(if homed && app.must_home.is_none() { theme::ok() } else { theme::warn() }),
+            );
+        });
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .small_button(tr("Laser test…"))
+                .on_hover_text(tr("Fire the laser on purpose: a dot or a short line at a power you choose"))
+                .clicked()
+            {
+                crate::laser_test::open(app);
+            }
+            if ui
+                .small_button(tr("Bed and axes…"))
+                .on_hover_text(tr("Step by step: find the bed's corners (and the axes' real travel) with the laser's dot"))
+                .clicked()
+            {
+                crate::bed_cal::open(app);
+            }
+        });
+    });
 }
 
 fn focus_note(app: &App, ui: &mut Ui) {

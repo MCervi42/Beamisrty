@@ -255,6 +255,8 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     use crate::make_ui::{Kind, MakeDialog};
                     for (k, label) in [
                         (Kind::Box, "Finger-joint box…"),
+                        (Kind::Carton, "Cardboard box…"),
+                        (Kind::Foam, "Foam insert…"),
                         (Kind::Gear, "Gear…"),
                         (Kind::Hinge, "Living hinge…"),
                         (Kind::Shape, "Shapes…"),
@@ -354,7 +356,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
         });
 }
 
-/// Klipper's and GRBL's state words, in the interface language.
+/// Klipper's state words, in the interface language.
 fn machine_state_label(state: &str) -> &str {
     match state.to_ascii_lowercase().as_str() {
         "" | "ready" | "standby" | "idle" => tr("Connected"),
@@ -414,6 +416,16 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
                 (Tool::Rect, Icon::Rect, "Rectangle (R)"),
                 (Tool::Ellipse, Icon::Ellipse, "Ellipse (E)"),
                 (
+                    Tool::Polygon,
+                    Icon::Polygon,
+                    "Polygon or star (G): drag it out; corners in the side panel",
+                ),
+                (
+                    Tool::Line,
+                    Icon::Line,
+                    "Line (L): drag for a straight line, or click point by point; double-click or Enter to finish, click the first point to close",
+                ),
+                (
                     Tool::Text,
                     Icon::Text,
                     "Text (T): click where the text starts",
@@ -422,6 +434,11 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
                     Tool::Node,
                     Icon::Node,
                     "Edit points (N): drag points and handles, double-click a line to add a point",
+                ),
+                (
+                    Tool::Measure,
+                    Icon::Measure,
+                    "Measure (M): drag between two points for the distance and angle",
                 ),
             ] {
                 if icons::button(ui, icon, app.tool == tool && !app.preview, size, tr(tip))
@@ -468,26 +485,6 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                for color in PALETTE {
-                    let current = app.current_color == color;
-                    let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
-                    let p = ui.painter();
-                    p.rect_filled(r.shrink(2.0), 4.0, theme::color32(color));
-                    if current {
-                        p.rect_stroke(r, 5.0, Stroke::new(2.0, theme::text()), StrokeKind::Inside);
-                    } else if resp.hovered() {
-                        p.rect_stroke(r, 5.0, Stroke::new(1.0, theme::muted()), StrokeKind::Inside);
-                    }
-                    let tip = if app.selection.is_empty() {
-                        tr("Draw new shapes on this layer")
-                    } else {
-                        tr("Move the selection to this layer")
-                    };
-                    if resp.on_hover_text(tip).clicked() {
-                        app.set_selection_color(color);
-                    }
-                }
-
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 16.0;
                     let muted = |t: String| RichText::new(t).color(theme::muted()).size(12.0);
@@ -531,6 +528,122 @@ pub fn right_panel(app: &mut App, ui: &mut Ui) {
         });
 }
 
+/// Design at the computer, in three steps, each with whether it's done.
+fn design_steps(app: &mut App, ui: &mut Ui) {
+    let has = app.doc.shape_count() > 0;
+    let fits = has && app.bounds_problem().is_none();
+    let set = has && app.doc.output_bounds().is_some();
+    let steps = [
+        (
+            has,
+            tr("Import or draw the design"),
+            tr("File › Import, drop a file, or the tools on the left"),
+        ),
+        (
+            fits,
+            tr("Size it and place it on the bed"),
+            if has && !fits {
+                tr("Part of it is outside the work area")
+            } else {
+                tr("Drag it on the bed; the bed is the machine's real work area")
+            },
+        ),
+        (
+            set,
+            tr("Choose the material and what each layer does"),
+            tr("Material below, then each layer: cut, score or engrave"),
+        ),
+    ];
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        for (i, (done, title, help)) in steps.iter().enumerate() {
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                let p = ui.painter();
+                if *done {
+                    p.circle_filled(r.center(), 8.0, theme::ok());
+                    let c = r.center();
+                    let st = Stroke::new(1.8, theme::readable_on(theme::ok()));
+                    p.line_segment([c + vec2(-4.0, 0.0), c + vec2(-1.0, 3.0)], st);
+                    p.line_segment([c + vec2(-1.0, 3.0), c + vec2(4.5, -3.5)], st);
+                } else {
+                    p.circle_stroke(r.center(), 7.5, Stroke::new(1.3, theme::accent()));
+                    p.text(
+                        r.center(),
+                        egui::Align2::CENTER_CENTER,
+                        (i + 1).to_string(),
+                        egui::FontId::proportional(11.0),
+                        theme::accent(),
+                    );
+                }
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(*title).strong().size(12.5));
+                    ui.label(RichText::new(*help).size(11.0).color(if i == 1 && has && !fits {
+                        theme::warn()
+                    } else {
+                        theme::muted()
+                    }));
+                });
+            });
+        }
+        ui.label(
+            RichText::new(tr("Then Prepare, at the machine: home, place the material, check the position, focus, start."))
+                .size(11.0)
+                .color(theme::muted()),
+        );
+    });
+}
+
+/// The layer colours: each colour is a layer. Picking one puts new shapes
+/// on it, or moves the selection to it.
+pub fn layer_palette(app: &mut App, ui: &mut Ui) {
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new(if app.selection.is_empty() {
+                tr("Each colour is a layer. Pick one to draw on it.")
+            } else {
+                tr("Each colour is a layer. Pick one to move the selection to it.")
+            })
+            .size(12.0)
+            .color(theme::muted()),
+        );
+        ui.add_space(2.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+            for color in PALETTE {
+                let current = app.current_color == color;
+                let (r, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
+                let p = ui.painter();
+                p.rect_filled(r.shrink(2.0), 4.0, theme::color32(color));
+                p.rect_stroke(
+                    r.shrink(2.0),
+                    4.0,
+                    Stroke::new(1.0, theme::border()),
+                    StrokeKind::Inside,
+                );
+                if current {
+                    p.rect_stroke(r, 5.0, Stroke::new(2.0, theme::text()), StrokeKind::Inside);
+                } else if resp.hovered() {
+                    p.rect_stroke(r, 5.0, Stroke::new(1.0, theme::muted()), StrokeKind::Inside);
+                }
+                let name = format!(
+                    "C{:02}",
+                    beamistry_core::palette_index(color).map_or(0, |i| i + 1)
+                );
+                let tip = if app.selection.is_empty() {
+                    tf("Layer {}: draw new shapes on it", &[&name])
+                } else {
+                    tf("Layer {}: move the selection to it", &[&name])
+                };
+                if resp.on_hover_text(tip).clicked() {
+                    app.set_selection_color(color);
+                }
+            }
+        });
+    });
+}
+
 fn cuts_tab(app: &mut App, ui: &mut Ui) {
     let layers: Vec<_> = app
         .doc
@@ -539,9 +652,13 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
         .map(|(id, l)| (id, l.clone()))
         .collect();
 
+    design_steps(app, ui);
+    ui.add_space(8.0);
     crate::materials_ui::design_bar(app, ui);
     ui.add_space(8.0);
     theme::section_label(ui, tr("Layers"));
+    layer_palette(app, ui);
+    ui.add_space(6.0);
     if layers.is_empty() {
         theme::card().show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -662,6 +779,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
 
     text_card(app, ui);
     rect_card(app, ui);
+    polygon_card(app, ui);
 
     if let Some(id) = app.selected_layer {
         if let Some(layer) = app.doc.layer(id).cloned() {
@@ -1341,7 +1459,7 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
             ui.label(tf("Version {}", &[&crate::update::current_version()]));
             ui.add_space(6.0);
             ui.label(tr(
-                "Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers. GRBL lasers work too.",
+                "Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers.",
             ));
             ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Developed by"));
@@ -1362,6 +1480,52 @@ pub fn dialogs(app: &mut App, ctx: &egui::Context) {
             app.about_open = false;
         }
     }
+}
+
+/// Corners and star shape for the polygon tool.
+fn polygon_card(app: &mut App, ui: &mut Ui) {
+    if app.tool != crate::app::Tool::Polygon {
+        return;
+    }
+    ui.add_space(8.0);
+    theme::section_label(ui, tr("Polygon"));
+    theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let st = &mut app.settings;
+        egui::Grid::new("poly-card")
+            .num_columns(2)
+            .spacing(vec2(10.0, 6.0))
+            .show(ui, |ui| {
+                let l = ui.label(tr("Corners"));
+                ui.add(egui::Slider::new(&mut st.poly_sides, 3..=32))
+                    .labelled_by(l.id);
+                ui.end_row();
+                let l = ui.label(tr("Shape"));
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut st.poly_star, false, tr("Polygon"));
+                    ui.selectable_value(&mut st.poly_star, true, tr("Star"));
+                })
+                .response
+                .labelled_by(l.id);
+                ui.end_row();
+                if st.poly_star {
+                    let l = ui.label(tr("Inner points"));
+                    ui.add(egui::Slider::new(&mut st.star_inner, 0.1..=0.9).fixed_decimals(2))
+                        .labelled_by(l.id)
+                        .on_hover_text(tr(
+                            "How far in the star's inner corners sit, as a part of its size",
+                        ));
+                    ui.end_row();
+                }
+            });
+        ui.label(
+            RichText::new(tr(
+                "Drag on the bed to draw it. Shift keeps it as wide as tall.",
+            ))
+            .size(11.5)
+            .color(theme::muted()),
+        );
+    });
 }
 
 /// Size and corner radius of a selected rectangle, or the radius new

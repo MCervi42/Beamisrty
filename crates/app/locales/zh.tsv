@@ -1027,8 +1027,8 @@ Insert width	内衬宽度
 Keep using mine	继续用我的
 Klipper macro copied. Paste it into printer.cfg (or a file it includes) and restart Klipper.	Klipper 宏已复制。粘贴到 printer.cfg（或其包含的文件）并重启 Klipper。
 Laser & devices	激光与设备
-Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers. GRBL lasers work too.	专为 Klipper 机器打造的激光设计与控制：带激光头的打印机、换刀器和 Klipper 激光机。也支持 GRBL 激光机。
-Laser design and control for Klipper machines · GRBL too	面向 Klipper 机器的激光设计与控制 · 也支持 GRBL
+Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers.	专为 Klipper 机器打造的激光设计与控制：带激光头的打印机、换刀机和 Klipper 激光机。
+Laser design and control for Klipper machines	面向 Klipper 机器的激光设计与控制
 Laser off	关闭激光
 Laser to bed now (optional)	当前激光到工作台距离（可选）
 Machine from the project	项目中的机器
@@ -1321,7 +1321,7 @@ Other tools parked and hotends cooling	其他工具已停放，热端正在冷�
 # UI pass: fitting text, follow-up passes
 Add [include openlaser.cfg] to printer.cfg	在 printer.cfg 中添加 [include openlaser.cfg]
 Add a GRBL laser	添加 GRBL 激光器
-Add a Klipper machine (recommended)	添加 Klipper 机器（推荐）
+Add a Klipper machine	添加 Klipper 机器
 Add a pass:	添加一遍：
 Air	气辅
 Automatic focus is off: move to focus before starting.	自动对焦已关闭：开始前请先移到焦点。
@@ -1484,7 +1484,7 @@ Nothing changes for Z	Z 轴保持不变
 A switch the head presses	由打印头按下的开关
 Inductive sensor or switch that moves with the head	随打印头移动的电感传感器或开关
 A probe pin that touches the bed	触碰热床的探针
-Add your Klipper printer or GRBL laser once. Beamistry sets the laser up in Klipper for you.	只需添加一次 Klipper 打印机或 GRBL 激光器。Beamistry 会为你在 Klipper 中配置激光。
+Add your Klipper printer once. Beamistry sets the laser up in Klipper for you.	只需添加一次 Klipper 打印机。Beamistry 会为你在 Klipper 中设置好激光。
 2  Material	2  材料
 Pick what you're cutting: power, speed and passes for each kind of line come with it.	选择要加工的材料：每种线条的功率、速度和遍数会一并带入。
 3  Design	3  设计
@@ -1788,3 +1788,71 @@ Wear laser glasses. The laser at a tiny power so you see where the head is; it s
 Laser on at pointer power: wear laser glasses.	激光以指示光功率开启：请戴上激光护目镜。
 Bed and axes…	工作台与轴…
 Step by step: find the bed's corners (and the axes' real travel) with the laser's dot	分步操作：用激光光点找出工作台的角（以及各轴的实际行程）
+
+# V0.4.0
+Motors off: move the head by hand. Home before the next move or job.	电机已关闭：可用手移动打印头。下次移动或加工前请先归零。
+The motors were off: home first, so the position is right.	电机曾关闭：请先归零，确保位置准确。
+Machine · ready {}/{}	机器 · 就绪 {}/{}
+Motors were off: home {} before moving.	电机曾关闭：移动前请先归零 {}。
+Motors off…	关闭电机…
+To move the head by hand. Homing is needed afterwards.	用于手动移动打印头。之后需要归零。
+Not homed	未归零
+Turn the motors off?	关闭电机？
+Then the head moves freely by hand. Beamistry won't move anything or start a job until the machine is homed again, so the position is right.	之后打印头可用手自由移动。在重新归零之前，Beamistry 不会移动任何轴或开始加工，以确保位置准确。
+All motors: on many printers the bed or the gantry drops when Z lets go. Hold it, or turn off only X and Y.	所有电机：很多打印机在 Z 断电后热床或龙门会下落。请扶住，或只关闭 X 和 Y。
+X and Y only	仅 X 和 Y
+All motors	所有电机
+Remove this operation from the material	从材料中删除此操作
+Import or draw the design	导入或绘制设计
+File › Import, drop a file, or the tools on the left	文件 › 导入、拖入文件，或使用左侧工具
+Size it and place it on the bed	调整尺寸并摆放在工作台上
+Part of it is outside the work area	部分超出了工作区域
+Drag it on the bed; the bed is the machine's real work area	在工作台上拖动；工作台就是机器的实际工作区域
+Choose the material and what each layer does	选择材料以及每个图层的用途
+Material below, then each layer: cut, score or engrave	下方选择材料，然后为每个图层选择：切割、划线或雕刻
+Then Prepare, at the machine: home, place the material, check the position, focus, start.	然后在机器旁进入“准备”：归零、放置材料、检查位置、对焦、开始。
+Each colour is a layer. Pick one to draw on it.	每种颜色是一个图层。选择一种即可在该图层上绘制。
+Each colour is a layer. Pick one to move the selection to it.	每种颜色是一个图层。选择一种即可把选中内容移到该图层。
+Layer {}: draw new shapes on it	图层 {}：在其上绘制新形状
+Layer {}: move the selection to it	图层 {}：把选中内容移到此图层
+Inner points	内角点
+How far in the star's inner corners sit, as a part of its size	星形内角的位置，占其尺寸的比例
+Drag on the bed to draw it. Shift keeps it as wide as tall.	在工作台上拖动绘制。按住 Shift 保持宽高相等。
+Choose all the files…	选择全部文件…
+Select the whole set your PCB tool exported (or its folder): Beamistry sorts out copper, outline, drills and silkscreen	选择 PCB 软件导出的整套文件（或其文件夹）：Beamistry 会自动区分铜层、外形、钻孔和丝印
+Folder…	文件夹…
+How fast the head speeds up: Klipper's max_accel. Makes job times and the preview match the machine.	打印头加速有多快：即 Klipper 的 max_accel。让加工时间和预览与机器一致。
+Not supported any more: delete it	已不再支持：请删除
+Pre-start checklist and safety reminders	开始前检查清单和安全提醒
+Off: no checklist in Prepare and no reminder before a job. Start starts the job at once. Klipper's own safety (door, flame, temperature) stays on.	关闭后：“准备”中没有检查清单，加工前也不提醒。“开始”会立即开始加工。Klipper 自身的安全功能（门、火焰、温度）仍然有效。
+Jobs start without a checklist or reminder. Stay with the machine while it runs.	加工将在没有检查清单或提醒的情况下开始。运行时请守在机器旁。
+Show the printer's printing macros too	同时显示打印机的打印相关宏
+Macros about printing (extruder, filament, purge, heaters) are hidden from the macro buttons: they rarely make sense with a laser.	打印相关的宏（挤出机、耗材、清洗、加热）不会显示在宏按钮中：它们对激光几乎没有用。
+Import a 3D part (STL)	导入 3D 零件（STL）
+Outline from above	俯视外形
+Everything the part covers on the bed: for cutting its shape or a pocket	零件在工作台上覆盖的全部区域：用于切割其外形或凹槽
+Cross-section	截面
+Where a level cut at one height goes through the part	在某一高度水平切开零件的截面
+At height	高度
+Nothing at this height.	此高度处没有内容。
+STL has no units: Beamistry reads it as millimetres, as CAD programs export it.	STL 没有单位：Beamistry 按毫米读取，与 CAD 软件的导出一致。
+Controls {}/{}	控制 {}/{}
+Machine controls: move X, Y and Z, pointer, homing, motors, devices and macros, and how ready the job is (J)	机器控制：移动 X、Y、Z，指示光、归零、电机、设备和宏，以及加工就绪状态（J）
+At the machine: work down the steps. Start unlocks when every light is green or amber. Moving, the pointer and macros are in the machine controls over the canvas.	在机器旁：按步骤从上往下进行。所有指示灯为绿色或黄色时即可开始。移动、指示光和宏都在画布上方的机器控制中。
+Show the machine controls (J)	显示机器控制（J）
+1  Connect and home	1  连接并归零
+2  Place the material	2  放置材料
+3  Check the position	3  检查位置
+4  Focus	4  对焦
+Pre-start checklist	开始前检查清单
+Home again	再次归零
+Homes X, Y and Z so every position is exact	将 X、Y、Z 归零，使所有位置准确
+The motors were off: home before anything moves	电机曾关闭：移动前请先归零
+Not homed yet	尚未归零
+Cardboard box…	纸板盒…
+Foam insert…	泡棉内衬…
+Polygon or star (G): drag it out; corners in the side panel	多边形或星形（G）：拖动绘制；角数在侧边栏中设置
+Line (L): drag for a straight line, or click point by point; double-click or Enter to finish, click the first point to close	直线（L）：拖动画直线，或逐点单击；双击或回车结束，单击第一个点闭合
+Measure (M): drag between two points for the distance and angle	测量（M）：在两点之间拖动以获得距离和角度
+{} printing macros hidden (Settings › Jobs and safety)	已隐藏 {} 个打印相关宏（设置 › 加工与安全）
+Everything Beamistry reads	Beamistry 可读取的全部格式

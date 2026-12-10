@@ -91,7 +91,6 @@ fn op_card(
     devices: &[String],
 ) -> Option<OpAction> {
     let mut act = None;
-    let builtin = ["cut", "score", "engrave"].contains(&o.id.as_str());
     let frame = if o.enabled {
         theme::card()
     } else {
@@ -105,7 +104,11 @@ fn op_card(
             ui.selectable_value(&mut o.mode, LayerMode::Line, tr("Line")).on_hover_text(tr("Follows outlines: cutting, scoring, marking"));
             ui.selectable_value(&mut o.mode, LayerMode::Fill, tr("Fill")).on_hover_text(tr("Fills areas line by line: engraving, polishing"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if !builtin && ui.small_button(tr("Delete")).clicked() {
+                if ui
+                    .small_button(tr("Delete"))
+                    .on_hover_text(tr("Remove this operation from the material"))
+                    .clicked()
+                {
                     act = Some(OpAction::Delete(k));
                 }
                 if ui.small_button(tr("Duplicate")).clicked() {

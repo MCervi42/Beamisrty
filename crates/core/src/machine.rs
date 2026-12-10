@@ -5,33 +5,56 @@ use serde::{Deserialize, Serialize};
 
 use crate::devices::{expand_macro, Device, MacroTrigger, MacroVars, UserMacro, ZAxis};
 
-/// Which firmware dialect to write G-code for.
+/// Which firmware the machine runs. Beamistry is Klipper-only for now;
+/// profiles saved for other firmware load as Klipper.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Firmware {
-    /// GRBL 1.1+ in laser mode (`$32=1`).
-    Grbl,
     /// Klipper with `klipper/openlaser.cfg` installed.
+    #[serde(other)]
     Klipper,
 }
 
 impl Firmware {
     pub fn label(self) -> &'static str {
-        match self {
-            Firmware::Grbl => "GRBL",
-            Firmware::Klipper => "Klipper",
-        }
+        "Klipper"
     }
 }
 
-/// How to reach the machine.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// How to reach the machine: Moonraker's HTTP API.
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Connection {
-    /// USB serial port, e.g. `/dev/cu.usbserial-1410` on macOS or `COM3` on Windows.
-    Serial { port: String, baud: u32 },
     /// Moonraker HTTP API, e.g. `http://voron.local:7125`.
     Moonraker { url: String },
+}
+
+impl<'de> Deserialize<'de> for Connection {
+    /// Older profiles may hold a USB serial connection (GRBL): they load
+    /// with an empty address, to be set again.
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(tag = "kind", rename_all = "snake_case")]
+        enum Any {
+            Moonraker {
+                url: String,
+            },
+            #[serde(other)]
+            Other,
+        }
+        Ok(match Any::deserialize(d)? {
+            Any::Moonraker { url } => Connection::Moonraker { url },
+            Any::Other => Connection::Moonraker { url: String::new() },
+        })
+    }
+}
+
+impl Connection {
+    pub fn url(&self) -> &str {
+        match self {
+            Connection::Moonraker { url } => url,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -58,12 +81,12 @@ pub struct MachineProfile {
     pub job_end: Vec<crate::cards::Card>,
     /// Power by direction, for lasers whose spot is longer one way.
     pub direction_power: DirectionPower,
-    /// S value that means 100 % power (GRBL `$30`; 1000 for the Klipper macros).
+    /// S value that means 100 % power (1000 for Beamistry's Klipper macros).
     pub s_max: f64,
     /// Speed for moves with the laser off, in mm/min.
     pub travel_speed_mm_min: f64,
     /// How fast the head speeds up and slows down, mm/s² (Klipper's
-    /// `max_accel`, GRBL's `$120`/`$121`). For job times and the preview.
+    /// `max_accel`). For job times and the preview.
     pub accel_mm_s2: f64,
     /// Optical output of the laser in watts (not electrical input).
     pub laser_watts: f64,
@@ -524,11 +547,8 @@ impl Default for MachineProfile {
     fn default() -> Self {
         Self {
             name: "My laser".into(),
-            firmware: Firmware::Grbl,
-            connection: Connection::Serial {
-                port: String::new(),
-                baud: 115_200,
-            },
+            firmware: Firmware::Klipper,
+            connection: Connection::Moonraker { url: String::new() },
             bed_width_mm: 400.0,
             bed_height_mm: 400.0,
             bed_x0_mm: 0.0,
@@ -637,5 +657,26 @@ mod frame_tests {
         };
         assert_eq!(g.stepper(0), Some((290.0, -14.5, 290.0)));
         assert!(LaserFrame::default().stepper(0).is_none());
+    }
+}
+
+#[cfg(test)]
+mod legacy_tests {
+    use super::*;
+
+    #[test]
+    fn old_grbl_profiles_load_as_klipper() {
+        let p: MachineProfile = serde_json::from_str(
+            r#"{"name":"Old","firmware":"grbl","connection":{"kind":"serial","port":"COM3","baud":115200}}"#,
+        )
+        .unwrap();
+        assert_eq!(p.firmware, Firmware::Klipper);
+        assert_eq!(p.connection, Connection::Moonraker { url: String::new() });
+        assert_eq!(p.name, "Old");
+        let k: MachineProfile = serde_json::from_str(
+            r#"{"firmware":"klipper","connection":{"kind":"moonraker","url":"http://v.local"}}"#,
+        )
+        .unwrap();
+        assert_eq!(k.connection.url(), "http://v.local");
     }
 }

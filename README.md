@@ -5,7 +5,7 @@
 <h1 align="center">Beamistry</h1>
 
 <p align="center">
-  <b>Laser design and control for Klipper machines · GRBL too</b><br>
+  <b>Laser design and control for Klipper machines</b><br>
   3D printers with a laser head, toolchangers and manual head swaps, and Klipper-driven lasers.<br>
   Free and open source, written in Rust, AGPL-3.0-or-later.
 </p>
@@ -87,7 +87,8 @@ More in [`docs/screens/`](docs/screens/).
   homes with the probe, not the laser, over the middle of the bed.
 - **Repair config files:** one button fixes what older versions got wrong
   and keeps everything else.
-- **Several machines:** add, edit, delete and switch. GRBL over USB too.
+- **Several machines:** add, edit, delete and switch. Klipper only (through
+  Moonraker), so everything can use Klipper's own safety and macros.
 - **Real coordinates:** the work area can start below 0 (a head that goes
   past the endstop, Klipper's `position_min`); it's read from the printer.
 - **Laser test** (Device page or Tools): fire a dot for a set time, burn a
@@ -123,8 +124,15 @@ More in [`docs/screens/`](docs/screens/).
 
 - **Canvas:** select, move, scale (free or proportional), rotate, flip,
   group, undo; rulers, guides, snapping, four bed looks.
-- **Import** SVG, DXF and images, or drop files on the window. **Text** with
-  any font or a single-line font for fast scoring.
+- **Import** SVG, DXF (with blocks and layer colours), HPGL/PLT, G-code
+  toolpaths, STL parts (outline from above or a cross-section at a height),
+  Gerber and drill files, and images, or drop files on the window. A whole
+  Gerber set is sorted into copper, outline, drills and silkscreen by itself.
+  **Text** with any font or a single-line font for fast scoring.
+- **Drawing tools:** rectangle (editable corner radius), ellipse, polygon and
+  star, line and polyline, text, point editing, and a measuring tool.
+- **Layer colours** in the Layers panel: pick one to draw on it or move the
+  selection to it.
 - **Rectangles as in CAD:** width, height and corner radius stay editable
   after drawing; the radius stays the same when you resize.
 - **Layers** in Line mode (cutting, scoring) or Fill mode (engraving), each
@@ -144,6 +152,7 @@ More in [`docs/screens/`](docs/screens/).
     (window, finger notch), mailer box without glue, tray with lid, sleeve;
     folds scored or perforated;
   - layered **foam inserts** for cases;
+  - the cardboard box and foam insert are also straight in the Make menu;
   - gears, living hinges, shapes, QR codes, barcodes, serial labels;
   - test pieces: kerf test with calculator, press-fit comb, scale ruler.
 - **Problems before they cost material:** shapes off the bed, open shapes on
@@ -176,8 +185,18 @@ devices.
 
 ### Prepare and run
 
+- **Design at the computer, Prepare at the machine:** Design walks you
+  through importing, sizing and placing on the bed, then material and layers;
+  Prepare through homing, placing the material, checking the position,
+  focus and Start.
+- **Machine controls everywhere:** one panel over the canvas on Design,
+  Prepare and Run (J) with X, Y and Z moves, the pointer, homing, devices,
+  macros and how ready the job is. **Motors off** to move the head by hand,
+  safely: nothing moves until it's homed again.
 - **Status lights** (connection, homed, fits the bed, laser output, framed,
-  checklist) and a checklist that unlocks Start.
+  checklist) and a checklist that unlocks Start; the checklist and safety
+  reminders can be turned off. The printer's printing macros (extruder,
+  filament, heaters) are hidden from the macro buttons.
 - **Placement:** as on the bed, or any of nine points of the job at the
   laser, a saved spot or typed coordinates; frame the box or the real
   outline; a step-by-step guide for placing material.
@@ -246,8 +265,6 @@ the machine.
 
 - **Klipper:** Machine › Add a Klipper machine. The assistant does the rest
   and shows every change before installing.
-- **GRBL:** enable laser mode (`$32=1`) and set **Max power S value** in
-  Machine settings to match `$30` (usually 1000).
 
 ## Build from source
 
@@ -268,7 +285,7 @@ Command line:
 
 ```sh
 cargo run -p beamistry-cli -- info examples/test-card.svg
-cargo run -p beamistry-cli -- convert examples/test-card.svg -o card.gcode --firmware grbl --power 15
+cargo run -p beamistry-cli -- convert examples/test-card.svg -o card.gcode --power 15
 cargo run -p beamistry-cli -- test-grid -o grid.olp
 ```
 
@@ -299,8 +316,8 @@ trackpads pan and pinch, middle or right drag pans (or Space and drag).
 | `crates/core` | Geometry, document, layers, images, undo, machine profiles, projects, Make generators |
 | `crates/import` | SVG, DXF and image import |
 | `crates/plan` | Toolpaths: lines, fills, image rasters, ordering, framing, time |
-| `crates/gcode` | G-code for GRBL and Klipper |
-| `crates/drivers` | GRBL over USB and Moonraker on a background thread; Klipper install, modes, repair |
+| `crates/gcode` | G-code for Klipper |
+| `crates/drivers` | Moonraker on a background thread; Klipper install, modes, repair |
 | `crates/klipper` | Klipper assistant: analyse a config, check answers, write the laser config |
 | `crates/pcb` | PCB mode: Gerber and Excellon to laser layers |
 | `crates/app` | The desktop app (egui + wgpu) |
