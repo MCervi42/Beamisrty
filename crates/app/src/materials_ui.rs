@@ -157,6 +157,21 @@ fn op_card(
             });
             ui.end_row();
         });
+        egui::CollapsingHeader::new(if o.mode == LayerMode::Fill {
+            tr("Fill direction, cross-hatch, overscan…")
+        } else {
+            tr("Line width, tabs, lead-in, order…")
+        })
+        .id_salt(("op-more", k))
+        .show(ui, |ui| {
+            egui::Grid::new(("op-more-grid", k)).num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+                if o.mode == LayerMode::Fill {
+                    crate::layer_opts::fill_rows(ui, &mut o.fill);
+                } else {
+                    crate::layer_opts::cut_rows(ui, &format!("op{k}"), &mut o.cut, false);
+                }
+            });
+        });
         // Fans, lights, pumps: any device at a level.
         let mut remove = None;
         for (j, out) in o.outputs.iter_mut().enumerate() {

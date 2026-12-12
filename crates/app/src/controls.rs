@@ -176,7 +176,7 @@ pub fn pointer_row(app: &mut App, ui: &mut Ui) {
                 power = p;
                 // Already on: change its power at once.
                 if on.is_some() {
-                    app.pointer_on(power, 10.0);
+                    app.pointer_on(power, app.settings.pointer_minutes);
                 }
             }
         }
@@ -194,7 +194,7 @@ pub fn pointer_row(app: &mut App, ui: &mut Ui) {
                     .on_disabled_hover_text(tr("Connect to the machine first."))
                     .clicked()
                 {
-                    app.pointer_on(power, 10.0);
+                    app.pointer_on(power, app.settings.pointer_minutes);
                 }
             }
         }

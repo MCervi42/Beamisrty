@@ -10,11 +10,103 @@ use crate::app::{App, Link, Phase};
 use crate::i18n::{tf, tr};
 use crate::{controls, theme, workflow};
 
-/// Shows the dock over the canvas area `area`.
+/// Where the machine controls sit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum DockSide {
+    /// A window over the canvas, moved anywhere.
+    #[default]
+    Floating,
+    /// A panel along the left edge, next to the tools.
+    Left,
+    /// A panel along the right edge, next to the settings.
+    Right,
+}
+
+impl DockSide {
+    pub const ALL: [DockSide; 3] = [DockSide::Floating, DockSide::Left, DockSide::Right];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            DockSide::Floating => "Floating",
+            DockSide::Left => "Attached left",
+            DockSide::Right => "Attached right",
+        }
+    }
+}
+
+fn shown(app: &App) -> bool {
+    matches!(app.phase, Phase::Design | Phase::Prepare | Phase::Run)
+        && app.settings.has_machine()
+        && app.settings.dock_open
+}
+
+/// Title row buttons: where the panel sits, and close.
+fn place_row(app: &mut App, ui: &mut egui::Ui, title: &str) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(title).strong());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .small_button("×")
+                .on_hover_text(tr("Close (J)"))
+                .clicked()
+            {
+                app.settings.dock_open = false;
+            }
+            for (side, glyph, tip) in [
+                (DockSide::Right, "›", tr("Attach to the right")),
+                (DockSide::Floating, tr("Float"), tr("Float over the canvas")),
+                (DockSide::Left, "‹", tr("Attach to the left")),
+            ] {
+                if app.settings.dock_side != side
+                    && ui.small_button(glyph).on_hover_text(tip).clicked()
+                {
+                    app.settings.dock_side = side;
+                }
+            }
+        });
+    });
+    ui.separator();
+}
+
+/// The panel attached to a side, before the canvas is laid out.
+pub fn attached(app: &mut App, ui: &mut egui::Ui) {
+    if !shown(app) || app.settings.dock_side == DockSide::Floating {
+        return;
+    }
+    let (ok, total) = workflow::readiness(app);
+    let title = tf("Machine · ready {}/{}", &[&ok, &total]);
+    let panel = match app.settings.dock_side {
+        DockSide::Left => egui::Panel::left("machine-dock-side"),
+        _ => egui::Panel::right("machine-dock-side"),
+    };
+    panel
+        .resizable(true)
+        .default_size(310.0)
+        .min_size(280.0)
+        .max_size(420.0)
+        .frame(
+            egui::Frame::new()
+                .fill(theme::panel())
+                .inner_margin(egui::Margin::same(10))
+                .stroke(egui::Stroke::new(1.0, theme::border())),
+        )
+        .show(ui, |ui| {
+            place_row(app, ui, &title);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| body(app, ui));
+        });
+}
+
+/// Shows the dock over the canvas area `area` (when floating).
 pub fn show(app: &mut App, ctx: &egui::Context, area: egui::Rect) {
     if !matches!(app.phase, Phase::Design | Phase::Prepare | Phase::Run)
         || !app.settings.has_machine()
     {
+        return;
+    }
+    if app.settings.dock_side != DockSide::Floating {
+        motors_off_dialog(app, ctx);
         return;
     }
     let mut open = app.settings.dock_open;
@@ -31,11 +123,32 @@ pub fn show(app: &mut App, ctx: &egui::Context, area: egui::Rect) {
         .open(&mut open);
     win.show(ctx, |ui| {
         ui.set_width(300.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(tr("Attach:"))
+                    .color(theme::muted())
+                    .size(12.0),
+            );
+            if ui
+                .small_button("‹")
+                .on_hover_text(tr("Attach to the left"))
+                .clicked()
+            {
+                app.settings.dock_side = DockSide::Left;
+            }
+            if ui
+                .small_button("›")
+                .on_hover_text(tr("Attach to the right"))
+                .clicked()
+            {
+                app.settings.dock_side = DockSide::Right;
+            }
+        });
         egui::ScrollArea::vertical()
             .max_height((area.height() - 80.0).max(200.0))
             .show(ui, |ui| body(app, ui));
     });
-    app.settings.dock_open = open;
+    app.settings.dock_open = open && app.settings.dock_open;
     motors_off_dialog(app, ctx);
 }
 

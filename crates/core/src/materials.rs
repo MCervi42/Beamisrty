@@ -98,6 +98,13 @@ pub struct MaterialOp {
     pub outputs: Vec<OutputLevel>,
     /// Beam width for kerf compensation, mm (Line).
     pub kerf_mm: f64,
+    /// Fill direction, crosshatch, overscan… (Fill).
+    pub fill: crate::FillSettings,
+    /// Inside first, tabs, lead-in, overcut, line width… (Line). Its kerf
+    /// and air are the fields above.
+    pub cut: crate::CutOptions,
+    /// Pictures: dithering, contrast… (Fill).
+    pub image: crate::ImageSettings,
     pub notes: String,
     /// Passes after this one with other settings (clean-up, outline…).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -119,6 +126,9 @@ impl Default for MaterialOp {
             air: AirMode::Machine,
             outputs: Vec::new(),
             kerf_mm: 0.0,
+            fill: crate::FillSettings::default(),
+            cut: crate::CutOptions::default(),
+            image: crate::ImageSettings::default(),
             notes: String::new(),
             follow_ups: Vec::new(),
         }
@@ -192,10 +202,17 @@ impl MaterialOp {
     pub fn apply_to(&self, layer: &mut Layer) {
         layer.settings = self.cut_settings();
         layer.mode = self.mode;
-        layer.cut.air = self.air;
-        if self.mode == LayerMode::Line {
-            layer.cut.kerf_mm = self.kerf_mm;
-        }
+        layer.cut = crate::CutOptions {
+            kerf_mm: if self.mode == LayerMode::Line {
+                self.kerf_mm
+            } else {
+                layer.cut.kerf_mm
+            },
+            air: self.air,
+            ..self.cut
+        };
+        layer.fill = self.fill;
+        layer.image = self.image;
         layer.z_offset_mm = self.z_offset_mm;
         layer.outputs = self.outputs.clone();
         layer.follow_ups = self.follow_ups.clone();
@@ -214,6 +231,9 @@ impl MaterialOp {
         if layer.mode == LayerMode::Line {
             self.kerf_mm = layer.cut.kerf_mm;
         }
+        self.cut = layer.cut;
+        self.fill = layer.fill;
+        self.image = layer.image;
         self.z_offset_mm = layer.z_offset_mm;
         self.outputs = layer.outputs.clone();
         self.follow_ups = layer.follow_ups.clone();

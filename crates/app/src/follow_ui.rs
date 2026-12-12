@@ -10,27 +10,6 @@ use egui::{vec2, RichText, Ui};
 use crate::i18n::tr;
 use crate::theme;
 
-/// A ready-made starting point: name, tooltip, settings.
-type Kind = (&'static str, &'static str, fn() -> FollowUp);
-
-const KINDS: [Kind; 3] = [
-    (
-        "Clean-up",
-        "Low power and fast, across the first lines: lifts soot and residue without marking deeper",
-        FollowUp::clean_up,
-    ),
-    (
-        "Outline",
-        "Traces the shapes' edges once: a crisp border around an engraving",
-        FollowUp::outline,
-    ),
-    (
-        "Polish",
-        "Out of focus and gentle: evens out the surface",
-        FollowUp::polish,
-    ),
-];
-
 /// Edits the list; returns true when anything changed.
 pub fn editor(
     ui: &mut Ui,
@@ -59,7 +38,8 @@ pub fn editor(
                     changed |= ui
                         .add(
                             egui::TextEdit::singleline(&mut f.name)
-                                .desired_width(110.0)
+                                .desired_width(140.0)
+                                .hint_text(tr("Name this pass"))
                                 .id_salt(("fu-name", salt, k)),
                         )
                         .changed();
@@ -154,6 +134,51 @@ pub fn editor(
                         }
                         ui.end_row();
                     });
+                if f.mode == LayerMode::Fill {
+                    ui.horizontal_wrapped(|ui| {
+                        changed |= ui
+                            .checkbox(&mut f.crosshatch, tr("Cross-hatch"))
+                            .on_hover_text(tr(
+                                "A second fill at right angles: darker, more even results.",
+                            ))
+                            .changed();
+                        changed |= ui
+                            .selectable_value(&mut f.bidirectional, true, tr("Both ways"))
+                            .changed();
+                        changed |= ui
+                            .selectable_value(&mut f.bidirectional, false, tr("One way"))
+                            .changed();
+                        ui.label(tr("Overscan"));
+                        changed |= ui
+                            .add(
+                                crate::calc::drag(&mut f.overscan_mm)
+                                    .range(0.0..=20.0)
+                                    .speed(0.1)
+                                    .suffix(" mm"),
+                            )
+                            .changed();
+                    });
+                } else {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(tr("Line width"));
+                        changed |= ui
+                            .add(
+                                crate::calc::drag(&mut f.line_width_mm)
+                                    .range(0.0..=20.0)
+                                    .speed(0.02)
+                                    .suffix(" mm"),
+                            )
+                            .on_hover_text(tr("0 = one line"))
+                            .changed();
+                        if f.line_width_mm > 0.1 {
+                            for side in beamistry_core::LineSide::ALL {
+                                changed |= ui
+                                    .selectable_value(&mut f.line_side, side, tr(side.label()))
+                                    .changed();
+                            }
+                        }
+                    });
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.label(tr("Air"));
                     for (m, t) in [
@@ -171,27 +196,16 @@ pub fn editor(
         list.remove(k);
         changed = true;
     }
-    ui.horizontal_wrapped(|ui| {
-        ui.label(
-            RichText::new(tr("Add a pass:"))
-                .color(theme::muted())
-                .size(12.0),
-        );
-        for (name, tip, make) in KINDS {
-            if ui
-                .small_button(format!("+ {}", tr(name)))
-                .on_hover_text(tr(tip))
-                .clicked()
-            {
-                let mut f = make();
-                f.name = tr(name).to_string();
-                if !has_z {
-                    f.z_offset_mm = 0.0;
-                }
-                list.push(f);
-                changed = true;
-            }
-        }
-    });
+    if ui
+        .small_button(tr("+ Add a pass"))
+        .on_hover_text(tr(
+            "Another run over the same shapes with its own settings: a clean-up, an outline, a polish… Name it and set it up.",
+        ))
+        .clicked()
+    {
+        let name = crate::i18n::tf("Pass {}", &[&(list.len() + 2)]);
+        list.push(FollowUp::blank(&name));
+        changed = true;
+    }
     changed
 }

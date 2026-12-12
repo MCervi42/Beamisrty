@@ -1967,3 +1967,104 @@ Line width	线宽
 A thick outline: wider than the beam is burnt as lines side by side. For text, a bold outline of each letter instead of a fill. 0 = one line.	粗轮廓：比光束宽的部分用并排的多条线烧出。用于文字时，可得到每个字母的粗轮廓而不是填充。0 表示单线。
 Distance between the lines that make the width: about the spot size. Smaller is more even but slower.	组成线宽的各线之间的距离，约等于光斑大小。越小越均匀，但更慢。
 On the line	居中
+{} of the job	任务的{}
+{} of a shape	形状的{}
+From the laser: {} mm across, {} mm up	距激光：X 方向 {} mm，Y 方向 {} mm
+Laser here, pointer on	激光移到这里并开启指示光
+Go there with the visible pointer, to check it against the material.	带着可见指示光移到这里，与材料对照。
+Laser here	激光移到这里
+Move the job so this point is at the laser	移动任务，使这一点对准激光
+Put the laser on a mark on your material first: the job moves so this point lands on it.	先把激光对准材料上的标记：任务会移动，使这一点落在标记上。
+Frame this shape	沿此形状走边框
+Save as a point	保存为点
+Keep this spot for placing later jobs (Exact point › Saved points).	保存此位置供以后的任务使用（精确点 › 已保存的点）。
+Point {}	点 {}
+Saved. Rename it in Prepare › Exact point.	已保存。可在 准备 › 精确点 中重命名。
+Copy the coordinates	复制坐标
+Material corner here	材料角在这里
+Marks a corner of the material: the first click one corner, the next the opposite one.	标记材料的角：第一次点击一个角，下一次点击对角。
+Close (J)	关闭 (J)
+Attach to the right	停靠到右侧
+Float	浮动
+Float over the canvas	浮动在画布上
+Attach to the left	停靠到左侧
+Attach:	停靠：
+Name this pass	为此遍命名
+0 = one line	0 表示单线
++ Add a pass	+ 添加一遍
+Another run over the same shapes with its own settings: a clean-up, an outline, a polish… Name it and set it up.	用自己的设置再走一遍相同的形状：清理、轮廓、抛光……命名并设置它。
+Pass {}	第 {} 遍
+Fill direction, cross-hatch, overscan…	填充方向、交叉填充、过扫描…
+Line width, tabs, lead-in, order…	线宽、连接桥、引入、顺序…
+Runs where it sits on the canvas.	按画布上的位置运行。
+Its {} at X {} Y {}.	任务的{}位于 X {} Y {}。
+Not placed yet.	尚未放置。
+Guide…	向导…
+Which point of the job goes at the laser	任务的哪一点对准激光
+Put it at the laser now	现在放到激光处
+After moving the laser again, press this to follow it.	再次移动激光后，按此让任务跟随。
+Click a corner or the middle of the bed	点击台面的角或中心
+Corners are of the marked material.	角取自标记的材料。
+Move the laser to…	将激光移到…
+The job's…	任务的…
+Coordinates	坐标
+Tip: click a corner or the middle of a shape on the canvas for quick actions there.	提示：在画布上点击形状的角或中心，可执行快捷操作。
+Editing	编辑
+Connection and phone	连接与手机
+Nudging, pasting, undo, zoom, panels	微移、粘贴、撤销、缩放、面板
+Reconnecting, backups, phone control	重新连接、备份、手机控制
+New versions	新版本
+This is Beamistry {}.	当前为 Beamistry {}。
+Also check once a day while Beamistry is open	Beamistry 打开时每天检查一次
+Skipping version {}.	已跳过版本 {}。
+Don't skip	不跳过
+Last checked: {}	上次检查：{}
+Skip this version	跳过此版本
+No reminder about this version; the next one will be offered.	不再提醒此版本；会提示下一个版本。
+All versions and what changed	所有版本及更新内容
+Moving and copying	移动与复制
+Arrow keys move by	方向键移动
+with Shift	按住 Shift
+Each paste lands	每次粘贴偏移
+from the copied shapes, so copies don't hide each other. 0 = on top.	相对于复制的形状，以免副本互相遮挡。0 表示重叠。
+Undo steps	撤销步数
+More steps use more memory with big designs.	步数越多，大型设计占用内存越多。
+Snapping	吸附
+Snap to	吸附到
+Shapes and the bed	形状和台面
+Guides	参考线
+Grid step	网格间距
+Snap distance	吸附距离
+How close the pointer must come, on screen.	鼠标在屏幕上需要靠得多近。
+Wheel zoom speed	滚轮缩放速度
+Reverse	反向
+Tooltips after	提示延迟
+Machine panel (J)	机器面板 (J)
+A window over the canvas, or a panel at the side.	画布上方的窗口，或侧边面板。
+When the connection drops	连接断开时
+Reconnect by itself for	自动重连持续
+Klipper restarts (setup, mode switches) drop the connection for a moment.	Klipper 重启（设置、切换模式）会短暂断开连接。
+Pointer turns off after	指示光关闭时间
+So it isn't left on by mistake.	以免误开着。
+Jobs and backups on the printer	打印机上的任务与备份
+Continuing a job starts	继续任务时提前
+moves earlier	步开始
+The printer reads a little ahead, so the last moves before a stop may not have been cut.	打印机会提前读取一点，所以停止前的最后几步可能没切到。
+Config backups kept	保留的配置备份
+The oldest, your config from before Beamistry, always stays. 0 keeps everything.	最早的那个（Beamistry 之前的配置）始终保留。0 表示全部保留。
+Show the QR code…	显示二维码…
+Updates have their own section.	更新有单独的设置页。
+As drawn	按绘制位置
+At the laser	在激光处
+On the bed	在台面上
+Exact point	精确点
+Corner	角
+Middle	中心
+Edge middle	边中点
+Floating	浮动
+Attached left	停靠左侧
+Attached right	停靠右侧
+The job runs where it sits on the canvas. Put the material under it.	任务按画布上的位置运行。把材料放在它下面。
+Move the laser (with the pointer) to a spot on your material, then put a corner or the middle of the job there. Best for offcuts.	将激光（带指示光）移到材料上的某处，然后把任务的角或中心放在那里。适合边角料。
+One click: the job in a corner or the middle of the bed, or of the marked material.	一键把任务放到台面或标记材料的角或中心。
+Type where a point of the job goes, or use a saved spot (a jig, a fence corner).	输入任务某点的位置，或使用已保存的位置（夹具、靠山角）。

@@ -312,6 +312,35 @@ fn stress() {
             app.material_edit = Some((app.settings.materials[0].clone(), false));
         }),
         ("design", |app| app.phase = Phase::Design),
+        ("settings-editing", |app| {
+            app.settings_open = true;
+            app.settings_tab = crate::settings::Tab::Editing;
+        }),
+        ("settings-connection", |app| {
+            app.settings_open = true;
+            app.settings_tab = crate::settings::Tab::Connection;
+        }),
+        ("settings-updates", |app| {
+            app.settings_open = true;
+            app.settings_tab = crate::settings::Tab::Updates;
+        }),
+        ("place-at-laser", |app| {
+            app.phase = Phase::Prepare;
+            app.place_method = crate::position::PlaceMethod::AtLaser;
+            app.settings.placement.mode = beamistry_core::placement::PlaceMode::AtPoint;
+        }),
+        ("point-menu", |app| {
+            app.phase = Phase::Prepare;
+            if let Some(b) = app.placed_bounds() {
+                let k = crate::bed_points::KeyPoint {
+                    at: kurbo::Point::new(b.x0, b.y1),
+                    what: "Corner",
+                    of: b,
+                    whole_job: true,
+                };
+                app.bed_points.open = Some((k, egui::pos2(300.0, 200.0)));
+            }
+        }),
         ("phone-control", |app| {
             app.phase = Phase::Prepare;
             app.settings.phone_port = 0;
@@ -1428,6 +1457,47 @@ fn screenshots() {
         app.phase = Phase::Design;
         app.settings_open = true;
         app.settings_tab = crate::settings::Tab::Machine;
+    });
+    shoot("51-settings-editing", |app| {
+        app.phase = Phase::Design;
+        app.settings_open = true;
+        app.settings_tab = crate::settings::Tab::Editing;
+    });
+    shoot("52-settings-updates", |app| {
+        app.phase = Phase::Design;
+        app.settings_open = true;
+        app.settings_tab = crate::settings::Tab::Updates;
+    });
+    shoot("53-dock-attached", |app| {
+        app.phase = Phase::Prepare;
+        app.link = Link::Connected("Klipper ready".into());
+        app.status.position = Some([120.0, 80.0, 0.0]);
+        app.settings.dock_open = true;
+        app.settings.dock_side = crate::dock::DockSide::Left;
+    });
+    shoot("54-point-menu", |app| {
+        app.selection.clear();
+        app.phase = Phase::Prepare;
+        app.link = Link::Connected("Klipper ready".into());
+        app.status.position = Some([120.0, 80.0, 0.0]);
+        app.status.homed = Some("xyz".into());
+        let b = app.placed_bounds().unwrap();
+        let k = crate::bed_points::KeyPoint {
+            at: kurbo::Point::new(b.x0, b.y1),
+            what: "Corner",
+            of: b,
+            whole_job: true,
+        };
+        app.bed_points.open = Some((k, egui::pos2(420.0, 260.0)));
+    });
+    shoot("55-place-at-laser", |app| {
+        app.selection.clear();
+        app.phase = Phase::Prepare;
+        app.link = Link::Connected("Klipper ready".into());
+        app.status.position = Some([120.0, 80.0, 0.0]);
+        app.place_method = crate::position::PlaceMethod::AtLaser;
+        app.settings.placement.mode = beamistry_core::placement::PlaceMode::AtPoint;
+        app.settings.placement.point = Some([120.0, 80.0]);
     });
     shoot("15-settings", |app| {
         app.phase = Phase::Design;

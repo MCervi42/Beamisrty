@@ -1,68 +1,128 @@
 <p align="center">
-  <img src="crates/app/assets/icon-256.png" width="96" alt="Beamistry logo">
-</p>
-
-<h1 align="center">Beamistry</h1>
-
-<p align="center">
-  <b>Laser design and control for Klipper machines</b><br>
-  3D printers with a laser head, toolchangers and manual head swaps, and Klipper-driven lasers.<br>
-  Free and open source, written in Rust, AGPL-3.0-or-later.
+  <img src="docs/hero.jpg" alt="Beamistry: laser design and control for Klipper machines" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/MCervi42/Beamistry/releases">Download</a> ·
-  <a href="#what-it-does">Features</a> ·
-  <a href="#klipper-if-something-goes-wrong">Troubleshooting</a> ·
-  <a href="https://github.com/MCervi42/Beamistry/issues">Report a problem or suggest an idea</a>
+  <a href="https://github.com/MCervi42/Beamistry/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MCervi42/Beamistry?include_prereleases&label=release&color=ff7a1a&style=for-the-badge"></a>
+  <a href="https://github.com/MCervi42/Beamistry/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/MCervi42/Beamistry/total?color=2b2f37&style=for-the-badge"></a>
+  <a href="LICENSE"><img alt="Licence: AGPL-3.0-or-later" src="https://img.shields.io/badge/licence-AGPL--3.0-2b2f37?style=for-the-badge"></a>
+  <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-2b2f37?style=for-the-badge">
+  <img alt="Built with Rust" src="https://img.shields.io/badge/built%20with-Rust-2b2f37?style=for-the-badge&logo=rust">
 </p>
 
-![Beamistry: designing a job](docs/screenshot.png)
+<p align="center">
+  <b><a href="https://github.com/MCervi42/Beamistry/releases/latest">⬇ Download</a></b> &nbsp;·&nbsp;
+  <a href="https://mcervi42.github.io/Beamistry/">Website</a> &nbsp;·&nbsp;
+  <a href="#-highlights">Highlights</a> &nbsp;·&nbsp;
+  <a href="#-the-five-steps">How it works</a> &nbsp;·&nbsp;
+  <a href="#-from-your-phone">Phone control</a> &nbsp;·&nbsp;
+  <a href="#-every-feature">Every feature</a> &nbsp;·&nbsp;
+  <a href="#klipper-if-something-goes-wrong">Troubleshooting</a> &nbsp;·&nbsp;
+  <a href="https://github.com/MCervi42/Beamistry/issues">Ideas &amp; problems</a>
+</p>
 
+> [!WARNING]
 > **Early development.** Design, layers, preview, G-code and machine control
 > work, and the Klipper setup has run on real printers. Test at low power,
 > wear glasses rated for your laser, and never leave a running laser.
+
+## ✦ Highlights
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🔧 Sets up the laser in Klipper
+The assistant finds the printer on your network, reads its config, asks how
+the laser is wired, writes the config with backups and one-click undo, and
+restarts Klipper. Old backups are tidied up for you.
+
+</td>
+<td width="50%" valign="top">
+
+### 🛡️ Safety lives in the firmware
+The laser turns off on any error, if the computer stops answering, when the
+door opens, or when a flame or heat sensor trips, even if Beamistry has lost
+the connection.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🔁 Swappable heads, first class
+Hermit Crab and other manual swaps that share pins: one click (or a macro on
+the printer's screen) switches Klipper between printer mode and laser mode.
+
+</td>
+<td valign="top">
+
+### 📱 Run it from your phone
+Design on the computer, walk to the machine, scan a QR code: home, jog,
+pointer, place, frame, start and stop from your phone. No app to install.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🎯 Click the job to line it up
+Click a corner or the middle of any shape on the bed: send the laser there
+with the pointer on, or move the job so that point lands on a mark on your
+material.
+
+</td>
+<td valign="top">
+
+### 💾 Jobs survive interruptions
+Closing the app doesn't stop a job, and a job cut short by a power cut or an
+error can carry on from where it stopped.
+
+</td>
+</tr>
+</table>
+
+## ◆ The five steps
+
+Machine › Material › Design › Prepare › Run. Each step shows its status in
+the bar at the top, so you always know what's left.
+
+<p align="center"><img src="docs/workflow.jpg" alt="Machine, Material, Design, Prepare, Run" width="100%"></p>
+
+## ◆ From your phone
+
+<p align="center"><img src="docs/phone.jpg" alt="Phone control: the page on two phones" width="100%"></p>
+
+Tools › **Phone control** serves a page on your network with its own secret
+key. Scan the QR code with the phone's camera; the phone needs only a
+browser.
+
+## ◆ A closer look
+
+| | |
+| --- | --- |
+| ![Design](docs/screens/3-design.png) | ![Job preview by laser power, with the G-code](docs/screens/41b-preview-power.png) |
+| **Design:** draw, import, arrange, matrix and nest parts, layers with their own settings | **Preview:** play the job, colour by power, the G-code at each move |
+| ![Clicking a corner of the job](docs/screens/54-point-menu.png) | ![Placing the job at the laser](docs/screens/55-place-at-laser.png) |
+| **Bed points:** click a corner for quick actions at the machine | **Placing:** as drawn, at the laser, on the bed, or an exact point |
+| ![Machine panel attached to the side](docs/screens/53-dock-attached.png) | ![Klipper setup review](docs/screens/1b-klipper-review.png) |
+| **Machine panel:** floating or attached to the side (press J) | **Klipper setup:** every change shown before it's installed |
+| ![Folding cardboard boxes](docs/screens/39b-folding-box.png) | ![Phone control window with its QR code](docs/screens/50-phone-control.png) |
+| **Make:** folding boxes, trays, foam inserts, gears, QR codes | **Phone control:** one QR code, a secret key |
+
+<p align="center">More screenshots in <a href="docs/screens/"><code>docs/screens/</code></a>.</p>
 
 > **Formerly OpenLaser.** Beamistry was called OpenLaser up to version 0.2.4.
 > Your machines, materials, history and projects carry over on first start,
 > and printers set up with OpenLaser keep working: on the printer the config
 > keeps its file name, `openlaser.cfg`.
 
-## Why Beamistry
+## ✦ Every feature
 
-Most laser software treats a 3D printer with a laser as an afterthought.
-Beamistry starts from Klipper:
+Click a section to open it.
 
-- **It sets the laser up in Klipper for you.** The assistant finds the
-  printer on your network, reads its config, asks how the laser is wired,
-  writes the config with backups and one-click undo, and restarts Klipper.
-- **Safety lives in the firmware.** The laser turns off on any error, if
-  the computer stops answering, when the door opens, or when a flame or
-  heat sensor trips, even if Beamistry has lost the connection.
-- **Swappable heads are first class.** For Hermit Crab and other manual
-  swaps that share pins, one click switches Klipper between printer mode and
-  laser mode, with the print head's sections turned off and back on, and Z
-  homing your way (frame endstop, inductive sensor on the head, or BLTouch).
-- **One guided path:** Machine › Material › Design › Prepare › Run, each
-  step with its status in the bar at the top. A short "How Beamistry works"
-  strip with pictures greets new users.
-
-## Screens
-
-| | |
-| --- | --- |
-| ![Machines, with the head mode](docs/screens/40-machine-in-laser-mode.png) | ![Folding cardboard boxes](docs/screens/39b-folding-box.png) |
-| Machines: the head mode shows on the card, in the step bar and the badge | Make › Folding boxes: pick a style by its flat layout |
-| ![Z homing choices with pictures](docs/screens/38b-z-homing-inductive-sensor.png) | ![Prepare with the status lights](docs/screens/13-russian.png) |
-| Setup assistant: Z homing with the laser head, explained in pictures | Prepare, here in Russian: status lights and the checklist unlock Start |
-| ![Job preview by layer](docs/screens/41a-preview-layers.png) | ![Job preview by laser power, with the G-code](docs/screens/41b-preview-power.png) |
-| Job preview: play the job, layers along the timeline, the head's state | Colour by laser power (PWM), with the G-code at the current move |
-
-More in [`docs/screens/`](docs/screens/).
-
-## What it does
-
-### Machine
+<details>
+<summary><b>🔧 Machine</b></summary>
 
 - **Finds your printer** on the local network (Moonraker announcements, the
   usual names like `mainsailos.local`, and a quick scan), or type the address.
@@ -130,15 +190,26 @@ More in [`docs/screens/`](docs/screens/).
   fans, lights, air assist and exhaust, console, camera, firmware restart,
   emergency stop, and a link to Mainsail or Fluidd.
 
-### Material
+</details>
+
+<details>
+<summary><b>🪵 Material</b></summary>
 
 - **Your materials, your operations:** each material has as many operations
   as you like (Cut, Score, Engrave, Polish, Photo…), each with power, speed,
-  passes, interval, kerf, focus offset, air and devices at set levels.
+  passes, interval, kerf, focus offset, air and devices at set levels, and
+  the settings that used to live only in Design: fill angle, cross-hatch,
+  direction, overscan, line width, tabs, lead-in and overcut.
+- **Extra passes you name yourself:** add as many passes after an operation
+  as you like (a clean-up, an outline, a polish…), each with its own mode,
+  power, speed, angle, cross-hatch, focus and air.
 - Edit inline in Design, then Save, Revert or Save as new. Import and export
   as `.beammat` (older `.olmat` files open too).
 
-### Design
+</details>
+
+<details>
+<summary><b>✏️ Design</b></summary>
 
 - **Canvas:** select, move, scale (free or proportional), rotate, flip,
   group, cut, copy and paste (right-click too), undo; rulers, guides,
@@ -188,7 +259,10 @@ More in [`docs/screens/`](docs/screens/).
 - **PCB mode:** Gerber copper, outline, drills and silkscreen to laser
   layers for paint-resist boards. Try `examples/pcb/`.
 
-### Job preview
+</details>
+
+<details>
+<summary><b>▶️ Job preview</b></summary>
 
 Press **P** (or Preview) to play the job exactly as the machine will run it.
 Beamistry writes the G-code and runs it through a simulator that follows
@@ -210,23 +284,30 @@ devices.
 - While a job runs, the preview follows the printer.
 - Keys: Space plays or pauses, ← / → step a move (Shift: 5 s), Home / End.
 
-### Prepare and run
+</details>
+
+<details>
+<summary><b>🎯 Prepare and run</b></summary>
 
 - **Design at the computer, Prepare at the machine:** Design walks you
   through importing, sizing and placing on the bed, then material and layers;
   Prepare through homing, placing the material, checking the position,
   focus and Start.
-- **Machine controls everywhere:** one panel over the canvas on Design,
-  Prepare and Run (J) with X, Y and Z moves, the pointer, homing, devices,
+- **Machine controls everywhere:** one panel on Design, Prepare and Run
+  (J), floating over the canvas or attached to either side, with X, Y and Z moves, the pointer, homing, devices,
   macros and how ready the job is. **Motors off** to move the head by hand,
   safely: nothing moves until it's homed again.
 - **Status lights** (connection, homed, fits the bed, laser output, framed,
   checklist) and a checklist that unlocks Start; the checklist and safety
   reminders can be turned off. The printer's printing macros (extruder,
   filament, heaters) are hidden from the macro buttons.
-- **Placement:** as on the bed, or any of nine points of the job at the
-  laser, a saved spot or typed coordinates; frame the box or the real
-  outline; a step-by-step guide for placing material.
+- **Placement in four ways:** as drawn, at the laser (with the pointer),
+  in a corner or the middle of the bed or material, or at an exact point or
+  saved spot; frame the box or the real outline; a step-by-step guide.
+- **Click the job on the bed:** corners, edge middles and centres of every
+  shape (and sharp corners of outlines) light up under the mouse. Click one
+  to send the laser there with the pointer on, move the job so that point
+  is at the laser, frame that shape, save the spot or mark the material.
 - **Focus:** automatic Z for the material thickness, focus calibration
   (height ladder, or the slope test for lasers without Z), and probing the
   material with a probe on the head.
@@ -235,19 +316,30 @@ devices.
 - **G-code, SVG and DXF export**, or send the job to the printer to start
   later.
 
-### Everywhere
+</details>
 
+<details>
+<summary><b>⚙️ Everywhere</b></summary>
+
+- **Settings for how you work:** arrow-key and paste distances, undo
+  steps, snapping, wheel zoom speed and direction, tooltip delay, where the
+  machine panel sits, reconnecting, the pointer's time-out, how far back an
+  interrupted job restarts, how many config backups to keep, and a separate
+  Updates section.
 - **Settings that stay:** saved within a second of any change to
   `settings.json`, written safely with a backup; a value that can't be read
   resets on its own, never the whole file.
 - **Projects** (`.beamistry`) keep the design, material, machine, placement,
   view and notes. Older `.openlaser` and `.olp` files open.
-- **Updates from inside the app** (Settings › About), checked against the
-  release's SHA-256 list.
+- **Updates from inside the app** (Settings › Updates), checked against the
+  release's SHA-256 list; daily checks, test versions and skipping a version
+  are up to you.
 - **Languages:** English, Russian and Chinese (simplified). Long texts are
   checked at small window sizes in every language.
 - **Looks:** seven themes, any accent colour, interface size and density, a
   quiet boot screen, and gentle page transitions (all can be turned off).
+
+</details>
 
 ## Download
 
@@ -261,7 +353,7 @@ Builds are on the [Releases page](https://github.com/MCervi42/Beamistry/releases
   warns, choose **More info › Run anyway**.
 - **Linux** (64-bit): unpack the `.tar.gz` and run `Beamistry/beamistry`.
 
-The app can update itself from Settings › About.
+The app can update itself from Settings › Updates.
 
 ## Klipper: if something goes wrong
 

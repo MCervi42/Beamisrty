@@ -1967,3 +1967,104 @@ Line width	Ширина линии
 A thick outline: wider than the beam is burnt as lines side by side. For text, a bold outline of each letter instead of a fill. 0 = one line.	Толстый контур: шире луча выжигается несколькими линиями рядом. Для текста — жирный контур каждой буквы вместо заливки. 0 — одна линия.
 Distance between the lines that make the width: about the spot size. Smaller is more even but slower.	Расстояние между линиями, из которых складывается ширина: примерно размер пятна. Меньше — ровнее, но дольше.
 On the line	По линии
+{} of the job	{} задания
+{} of a shape	{} фигуры
+From the laser: {} mm across, {} mm up	От лазера: {} мм по X, {} мм по Y
+Laser here, pointer on	Лазер сюда, с указкой
+Go there with the visible pointer, to check it against the material.	Подъехать сюда с видимой указкой, чтобы сверить с материалом.
+Laser here	Лазер сюда
+Move the job so this point is at the laser	Сдвинуть задание: эта точка — под лазер
+Put the laser on a mark on your material first: the job moves so this point lands on it.	Сначала наведите лазер на метку на материале: задание сдвинется так, чтобы эта точка оказалась на ней.
+Frame this shape	Обвести эту фигуру
+Save as a point	Сохранить как точку
+Keep this spot for placing later jobs (Exact point › Saved points).	Запомнить это место для следующих заданий (Точная точка › Сохранённые точки).
+Point {}	Точка {}
+Saved. Rename it in Prepare › Exact point.	Сохранено. Переименовать можно в Подготовке › Точная точка.
+Copy the coordinates	Скопировать координаты
+Material corner here	Угол материала здесь
+Marks a corner of the material: the first click one corner, the next the opposite one.	Отмечает угол материала: первый щелчок — один угол, следующий — противоположный.
+Close (J)	Закрыть (J)
+Attach to the right	Прикрепить справа
+Float	Отдельно
+Float over the canvas	Плавающее окно над холстом
+Attach to the left	Прикрепить слева
+Attach:	Прикрепить:
+Name this pass	Название прохода
+0 = one line	0 — одна линия
++ Add a pass	+ Добавить проход
+Another run over the same shapes with its own settings: a clean-up, an outline, a polish… Name it and set it up.	Ещё один проход по тем же фигурам со своими настройками: очистка, контур, полировка… Назовите и настройте его.
+Pass {}	Проход {}
+Fill direction, cross-hatch, overscan…	Направление заливки, перекрёстная штриховка, перебег…
+Line width, tabs, lead-in, order…	Ширина линии, перемычки, заход, порядок…
+Runs where it sits on the canvas.	Выполняется там, где стоит на холсте.
+Its {} at X {} Y {}.	{} задания — в X {} Y {}.
+Not placed yet.	Ещё не размещено.
+Guide…	Помощник…
+Which point of the job goes at the laser	Какая точка задания встаёт под лазер
+Put it at the laser now	Поставить под лазер
+After moving the laser again, press this to follow it.	Если лазер снова сдвинули, нажмите, чтобы задание последовало за ним.
+Click a corner or the middle of the bed	Нажмите угол или середину стола
+Corners are of the marked material.	Углы берутся от отмеченного материала.
+Move the laser to…	Переместить лазер к…
+The job's…	…задания
+Coordinates	Координаты
+Tip: click a corner or the middle of a shape on the canvas for quick actions there.	Совет: щёлкните угол или середину фигуры на холсте — появятся быстрые действия.
+Editing	Редактирование
+Connection and phone	Подключение и телефон
+Nudging, pasting, undo, zoom, panels	Сдвиг, вставка, отмена, масштаб, панели
+Reconnecting, backups, phone control	Переподключение, копии, телефон
+New versions	Новые версии
+This is Beamistry {}.	Это Beamistry {}.
+Also check once a day while Beamistry is open	Также проверять раз в день, пока Beamistry открыт
+Skipping version {}.	Версия {} пропускается.
+Don't skip	Не пропускать
+Last checked: {}	Последняя проверка: {}
+Skip this version	Пропустить эту версию
+No reminder about this version; the next one will be offered.	Без напоминаний об этой версии; будет предложена следующая.
+All versions and what changed	Все версии и изменения
+Moving and copying	Перемещение и копирование
+Arrow keys move by	Стрелки сдвигают на
+with Shift	с Shift
+Each paste lands	Каждая вставка смещается на
+from the copied shapes, so copies don't hide each other. 0 = on top.	от скопированных фигур, чтобы копии не закрывали друг друга. 0 — поверх.
+Undo steps	Шагов отмены
+More steps use more memory with big designs.	Больше шагов — больше памяти на крупных макетах.
+Snapping	Привязка
+Snap to	Привязывать к
+Shapes and the bed	Фигурам и столу
+Guides	Направляющим
+Grid step	Шаг сетки
+Snap distance	Расстояние привязки
+How close the pointer must come, on screen.	Насколько близко должен подойти курсор на экране.
+Wheel zoom speed	Скорость масштаба колесом
+Reverse	Обратно
+Tooltips after	Подсказки через
+Machine panel (J)	Панель станка (J)
+A window over the canvas, or a panel at the side.	Окно над холстом или панель сбоку.
+When the connection drops	Когда связь пропадает
+Reconnect by itself for	Переподключаться в течение
+Klipper restarts (setup, mode switches) drop the connection for a moment.	Перезапуск Klipper (настройка, смена режима) ненадолго обрывает связь.
+Pointer turns off after	Указка гаснет через
+So it isn't left on by mistake.	Чтобы не осталась включённой по ошибке.
+Jobs and backups on the printer	Задания и копии на принтере
+Continuing a job starts	Продолжение задания начинается на
+moves earlier	ходов раньше
+The printer reads a little ahead, so the last moves before a stop may not have been cut.	Принтер читает файл немного вперёд, поэтому последние ходы перед остановкой могли не прорезаться.
+Config backups kept	Хранить резервных копий
+The oldest, your config from before Beamistry, always stays. 0 keeps everything.	Самая первая — ваш конфиг до Beamistry — остаётся всегда. 0 — хранить все.
+Show the QR code…	Показать QR-код…
+Updates have their own section.	Обновления — в отдельном разделе.
+As drawn	Как нарисовано
+At the laser	Под лазером
+On the bed	На столе
+Exact point	Точная точка
+Corner	Угол
+Middle	Середина
+Edge middle	Середина края
+Floating	Отдельным окном
+Attached left	Слева
+Attached right	Справа
+The job runs where it sits on the canvas. Put the material under it.	Задание выполняется там, где стоит на холсте. Положите материал под него.
+Move the laser (with the pointer) to a spot on your material, then put a corner or the middle of the job there. Best for offcuts.	Подведите лазер (с указкой) к месту на материале и поставьте туда угол или середину задания. Удобно для обрезков.
+One click: the job in a corner or the middle of the bed, or of the marked material.	Одним щелчком: задание в угол или в середину стола либо отмеченного материала.
+Type where a point of the job goes, or use a saved spot (a jig, a fence corner).	Введите, куда встаёт точка задания, или выберите сохранённую (оснастка, угол упора).

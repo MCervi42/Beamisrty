@@ -177,6 +177,15 @@ pub struct FollowUp {
     /// Focus offset, mm (+ = laser higher, softer and wider). Needs Z.
     pub z_offset_mm: f64,
     pub air: AirMode,
+    /// Fill: a second set of lines at right angles.
+    pub crosshatch: bool,
+    /// Fill: burn in both directions (faster) or one (more even).
+    pub bidirectional: bool,
+    /// Fill: run-up past each line with the laser off, mm.
+    pub overscan_mm: f64,
+    /// Line: how wide the line is, lines side by side (0: one line).
+    pub line_width_mm: f64,
+    pub line_side: LineSide,
 }
 
 impl Default for FollowUp {
@@ -200,6 +209,25 @@ impl FollowUp {
             angle_offset_deg: 90.0,
             z_offset_mm: 0.0,
             air: AirMode::On,
+            crosshatch: false,
+            bidirectional: true,
+            overscan_mm: 0.0,
+            line_width_mm: 0.0,
+            line_side: LineSide::Centre,
+        }
+    }
+
+    /// A new pass for the user to set up: one outline, moderate settings.
+    pub fn blank(name: &str) -> Self {
+        Self {
+            name: name.into(),
+            mode: LayerMode::Line,
+            power_pct: 20.0,
+            speed_mm_min: 1000.0,
+            interval_mm: 0.1,
+            angle_offset_deg: 0.0,
+            air: AirMode::Machine,
+            ..Self::clean_up()
         }
     }
 
@@ -239,12 +267,16 @@ impl FollowUp {
             interval_mm: self.interval_mm,
         };
         l.fill.angle_deg = base.fill.angle_deg + self.angle_offset_deg;
-        l.fill.crosshatch = false;
+        l.fill.crosshatch = self.crosshatch;
+        l.fill.bidirectional = self.bidirectional;
+        l.fill.overscan_mm = self.overscan_mm;
         l.z_offset_mm = self.z_offset_mm;
         // Retrace the outlines as drawn: no kerf, tabs, lead-in or overcut.
         l.cut = CutOptions {
             air: self.air,
             inside_first: base.cut.inside_first,
+            line_width_mm: self.line_width_mm,
+            line_side: self.line_side,
             ..CutOptions::default()
         };
         l.follow_ups = Vec::new();
@@ -1013,6 +1045,8 @@ pub mod primitives {
 pub struct History {
     undo: Vec<Document>,
     redo: Vec<Document>,
+    /// Most undo steps kept (0: the default, 200).
+    pub limit: usize,
 }
 
 impl History {
@@ -1020,7 +1054,12 @@ impl History {
 
     pub fn checkpoint(&mut self, doc: &Document) {
         self.undo.push(doc.clone());
-        if self.undo.len() > Self::LIMIT {
+        let limit = if self.limit == 0 {
+            Self::LIMIT
+        } else {
+            self.limit
+        };
+        while self.undo.len() > limit {
             self.undo.remove(0);
         }
         self.redo.clear();

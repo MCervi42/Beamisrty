@@ -134,6 +134,13 @@ impl LastJob {
     }
 }
 
+/// Seconds since 1970.
+pub fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
 /// Settings kept between runs.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -167,6 +174,33 @@ pub struct Settings {
     pub phone_key: String,
     /// The machine controls panel over the canvas is open.
     pub dock_open: bool,
+    /// Where the machine controls panel sits.
+    pub dock_side: crate::dock::DockSide,
+    /// Arrow keys move the selection this far, mm; with Shift, `nudge_big_mm`.
+    pub nudge_mm: f64,
+    pub nudge_big_mm: f64,
+    /// Each paste lands this far from the last, mm.
+    pub paste_offset_mm: f64,
+    /// Undo steps kept.
+    pub undo_steps: usize,
+    /// Mouse-wheel zoom speed (1 = normal) and direction.
+    pub zoom_speed: f64,
+    pub invert_zoom: bool,
+    /// Seconds before tooltips show.
+    pub tooltip_delay_s: f32,
+    /// The pointer turns itself off after this long, minutes.
+    pub pointer_minutes: f64,
+    /// Reconnect by itself when the connection drops, for this long (s).
+    pub auto_reconnect: bool,
+    pub reconnect_s: u64,
+    /// Cutting moves to go back when continuing an interrupted job.
+    pub continue_back: usize,
+    /// Check for updates once a day while Beamistry is open.
+    pub update_daily: bool,
+    /// A version the user chose to skip.
+    pub update_skip: String,
+    /// When updates were last checked (seconds since 1970).
+    pub update_last: u64,
     /// Skip the welcome steps and open straight into Design.
     pub start_in_design: bool,
     /// The user's own pre-start checklist; `None` for the built-in one.
@@ -212,6 +246,21 @@ impl Default for Settings {
             phone_port: 8765,
             phone_key: String::new(),
             show_print_macros: false,
+            dock_side: crate::dock::DockSide::Floating,
+            nudge_mm: 1.0,
+            nudge_big_mm: 10.0,
+            paste_offset_mm: 5.0,
+            undo_steps: 200,
+            zoom_speed: 1.0,
+            invert_zoom: false,
+            tooltip_delay_s: 0.5,
+            pointer_minutes: 10.0,
+            auto_reconnect: true,
+            reconnect_s: 120,
+            continue_back: 10,
+            update_daily: true,
+            update_skip: String::new(),
+            update_last: 0,
             dock_open: true,
             start_in_design: false,
             checklist_items: None,
@@ -382,8 +431,6 @@ pub struct App {
     /// Copied shapes (with their layers), and how many times they were
     /// pasted, so each paste lands a little further on.
     pub clipboard: Vec<(beamistry_core::Shape, beamistry_core::Layer)>,
-    /// Cutting moves to go back when continuing an interrupted job.
-    pub continue_back: usize,
     /// The phone page's server while phone control is on.
     pub remote: Option<crate::remote::Remote>,
     /// Why it couldn't start (port, message).
@@ -392,6 +439,10 @@ pub struct App {
     pub remote_outline: Option<((u64, [f64; 2]), String)>,
     /// The Phone control window is open.
     pub phone_open: bool,
+    /// How the job is being placed (Prepare).
+    pub place_method: crate::position::PlaceMethod,
+    /// Clickable points of the job on the bed.
+    pub bed_points: crate::bed_points::Points,
     pub pastes: u32,
     /// The motors-off question is open.
     pub motors_off_ask: bool,
@@ -527,6 +578,7 @@ impl App {
         // Tests build the app too; they must not go online.
         if app.settings.check_updates && !cfg!(test) {
             app.updater.check(app.settings.update_prereleases);
+            app.settings.update_last = now_secs();
         }
         app
     }
@@ -598,11 +650,12 @@ impl App {
             must_home: None,
             reconnect: None,
             clipboard: Vec::new(),
-            continue_back: 10,
             remote: None,
             remote_error: None,
             remote_outline: None,
             phone_open: false,
+            place_method: Default::default(),
+            bed_points: Default::default(),
             pastes: 0,
             motors_off_ask: false,
             stl: None,
@@ -705,7 +758,7 @@ impl App {
         }
         self.checkpoint();
         self.pastes = self.pastes.wrapping_add(1);
-        let d = 5.0 * f64::from(self.pastes);
+        let d = self.settings.paste_offset_mm * f64::from(self.pastes);
         let items = self.clipboard.clone();
         self.selection = self.doc.paste(&items, d, -d);
         self.touched();
@@ -1499,6 +1552,12 @@ impl App {
     }
 
     /// Frames the marked material.
+    /// Goes around a box (a shape's, say) as the job would run it.
+    pub fn frame_rect(&mut self, r: Rect) {
+        let tp = beamistry_plan::frame_box(r, self.pointer());
+        self.run_frame(tp);
+    }
+
     pub fn frame_material(&mut self) {
         let Some(m) = self.material_rect() else {
             return self.error(tr("Mark the material first."));
@@ -1566,12 +1625,16 @@ impl App {
                 Event::Disconnected { reason } => {
                     if let Some(r) = &reason {
                         self.error(tf("Disconnected: {}", &[r]));
-                        // Lost on its own: keep trying for two minutes.
+                        // Lost on its own: keep trying for a while.
                         let now = std::time::Instant::now();
-                        self.reconnect = Some((
-                            now + std::time::Duration::from_secs(3),
-                            now + std::time::Duration::from_secs(120),
-                        ));
+                        self.reconnect = self.settings.auto_reconnect.then(|| {
+                            (
+                                now + std::time::Duration::from_secs(3),
+                                now + std::time::Duration::from_secs(
+                                    self.settings.reconnect_s.max(5),
+                                ),
+                            )
+                        });
                     } else {
                         self.reconnect = None;
                         self.log("Disconnected".into());
@@ -2014,7 +2077,11 @@ impl App {
             self.tool = Tool::Select;
             self.canvas.nodes = Default::default();
         }
-        let step = if shift { 10.0 } else { 1.0 };
+        let step = if shift {
+            self.settings.nudge_big_mm
+        } else {
+            self.settings.nudge_mm
+        };
         let (dx, dy) = (
             (right as i32 - left as i32) as f64 * step,
             (up as i32 - down as i32) as f64 * step,
@@ -2453,6 +2520,20 @@ impl eframe::App for App {
             apply_language(&ctx, self.settings.language, &mut self.cjk_loaded);
             self.applied_lang = Some(self.settings.language);
         }
+        self.history.limit = self.settings.undo_steps.max(1);
+        // A daily look for new versions while open.
+        if self.settings.check_updates
+            && self.settings.update_daily
+            && !cfg!(test)
+            && now_secs().saturating_sub(self.settings.update_last) > 86_400
+        {
+            self.settings.update_last = now_secs();
+            self.updater.check(self.settings.update_prereleases);
+        }
+        let delay = self.settings.tooltip_delay_s.max(0.0);
+        if (ctx.global_style().interaction.tooltip_delay - delay).abs() > 1e-3 {
+            ctx.all_styles_mut(|st| st.interaction.tooltip_delay = delay);
+        }
         beamistry_drivers::setup::KEEP_BACKUPS.store(
             self.settings.backups_keep,
             std::sync::atomic::Ordering::Relaxed,
@@ -2495,6 +2576,7 @@ impl eframe::App for App {
                 panels::status_bar(self, ui);
                 panels::toolbar(self, ui);
                 panels::right_panel(self, ui);
+                crate::dock::attached(self, ui);
                 let area = egui::CentralPanel::no_frame()
                     .show(ui, |ui| canvas::show(self, ui))
                     .response
@@ -2510,6 +2592,7 @@ impl eframe::App for App {
             Phase::Prepare | Phase::Run => {
                 self.preview = true;
                 workflow::side_panel(self, ui);
+                crate::dock::attached(self, ui);
                 let area = egui::CentralPanel::no_frame()
                     .show(ui, |ui| canvas::show(self, ui))
                     .response
@@ -2528,6 +2611,7 @@ impl eframe::App for App {
         self.check_pointer(&ctx);
         crate::controls::head_confirm_dialog(self, &ctx);
         crate::remote_app::window(self, &ctx);
+        crate::bed_points::popup(self, &ctx);
         crate::materials_ui::editor_window(self, &ctx);
         crate::edit::windows(self, &ctx);
         crate::make_ui::window(self, &ctx);

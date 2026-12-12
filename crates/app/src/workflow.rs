@@ -156,7 +156,6 @@ pub fn phase_bar(app: &mut App, ui: &mut Ui) {
                         }
                         let (done, sub) = &states[i];
                         if phase_button(ui, width, i + 1, p.label(), sub, p == current, *done)
-                            .on_hover_text(format!("{}\n{sub}", p.label()))
                             .clicked()
                         {
                             to = Some(p);
@@ -751,7 +750,7 @@ pub fn continue_card(app: &mut App, ui: &mut Ui) {
             );
             ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Start earlier by"));
-                ui.add(crate::calc::drag(&mut app.continue_back).range(0..=500))
+                ui.add(crate::calc::drag(&mut app.settings.continue_back).range(0..=500))
                     .on_hover_text(tr(
                         "Cutting moves to do again: the printer reads a little ahead, so the last few \
                          may not have been cut. Engraving gets a little darker where it overlaps.",
@@ -765,7 +764,7 @@ pub fn continue_card(app: &mut App, ui: &mut Ui) {
                     .on_disabled_hover_text(tr("Connect and home X and Y first."))
                     .clicked()
                 {
-                    app.continue_job(app.continue_back);
+                    app.continue_job(app.settings.continue_back);
                 }
                 if !homed && app.is_connected() && ui.button(tr("Home all")).clicked() {
                     app.home_all();

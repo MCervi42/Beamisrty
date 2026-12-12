@@ -115,6 +115,8 @@ pub struct CanvasState {
     pub(crate) textures: Textures,
     /// Where the right-click menu was opened, mm.
     menu_at: Option<Point>,
+    /// The job's point the right-click menu was opened on.
+    pub menu_point: Option<crate::bed_points::KeyPoint>,
     drag: Drag,
     pub fit_requested: bool,
     initialized: bool,
@@ -214,11 +216,32 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         crate::preview::overlays(app, ui, r);
     }
 
+    // Points of the job: hover shows them, a click offers actions there.
+    if placing && app.preview {
+        let near = resp
+            .hover_pos()
+            .and_then(|h| crate::bed_points::near(app, r, h));
+        if let Some(k) = &near {
+            crate::bed_points::draw_hover(app, &painter, r, k);
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if resp.clicked() {
+            if let (Some(k), Some(at)) = (near.clone(), resp.interact_pointer_pos()) {
+                app.bed_points.open = Some((k, at));
+            }
+        }
+        if resp.secondary_clicked() {
+            app.canvas.menu_point = near;
+        }
+    }
     // Right-click menu: copy and paste in Design; move the laser, place
     // the job, mark the material.
     if placing || app.phase == crate::app::Phase::Design {
         if resp.secondary_clicked() {
             app.canvas.menu_at = resp.interact_pointer_pos().map(|p| app.view.to_world(r, p));
+            if !placing {
+                app.canvas.menu_point = None;
+            }
         }
         if let Some(at) = app.canvas.menu_at {
             resp.context_menu(|ui| crate::position::canvas_menu(app, ui, at));
@@ -257,7 +280,9 @@ fn handle_zoom_and_scroll(app: &mut App, ui: &Ui, resp: &egui::Response) {
         (i.zoom_delta(), lines, pan)
     });
     // Mouse wheel zooms, trackpad scroll pans, pinch zooms.
-    let factor = pinch * (wheel_lines * 0.12).exp();
+    let dir = if app.settings.invert_zoom { -1.0 } else { 1.0 };
+    let factor =
+        pinch * (wheel_lines * 0.12 * app.settings.zoom_speed.clamp(0.1, 5.0) as f32 * dir).exp();
     if (factor - 1.0).abs() > 1e-4 {
         app.view.zoom_at(r, hover, factor);
     }

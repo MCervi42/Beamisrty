@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beamistry: laser design and control for Klipper machines</title>
+<meta name="description" content="Free, open-source laser software built for Klipper: 3D printers with a laser head, toolchangers, manual head swaps and Klipper lasers. Set up the laser in Klipper, design, place and run, from the computer or your phone.">
+<meta property="og:title" content="Beamistry">
+<meta property="og:description" content="Laser design and control, built for Klipper machines.">
+<meta property="og:image" content="hero.jpg">
+<meta name="theme-color" content="#111317">
+<link rel="icon" href="icon.png">
+<style>
+:root { --bg:#0e1014; --bg2:#151821; --card:#1a1d24; --line:#2a2f39; --text:#e8e9ec; --muted:#9aa1ad;
+  --accent:#ff7a1a; --accent2:#ffb57f; }
+* { box-sizing:border-box; margin:0; padding:0; }
+html { scroll-behavior:smooth; }
+body { background:var(--bg); color:var(--text); font:17px/1.6 "Inter", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+a { color:var(--accent2); text-decoration:none; }
+img { max-width:100%; display:block; }
+.wrap { max-width:1180px; margin:0 auto; padding:0 24px; }
+
+/* Menu */
+nav { position:sticky; top:0; z-index:10; background:rgba(14,16,20,.82); backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line); }
+nav .wrap { display:flex; align-items:center; gap:22px; height:62px; }
+nav .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:19px; color:var(--text); }
+nav .brand img { width:30px; height:30px; }
+nav .links { display:flex; gap:20px; margin-left:auto; align-items:center; }
+nav .links a { color:var(--muted); font-size:15px; font-weight:500; }
+nav .links a:hover { color:var(--text); }
+.btn { display:inline-flex; align-items:center; gap:8px; padding:11px 20px; border-radius:11px; font-weight:700;
+  font-size:15px; border:1px solid var(--line); color:var(--text); background:#20242c; transition:transform .15s, box-shadow .15s; }
+.btn:hover { transform:translateY(-1px); }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:#16110c;
+  box-shadow:0 10px 30px rgba(255,122,26,.30); }
+nav .btn { padding:8px 16px; }
+#menu-toggle { display:none; margin-left:auto; background:none; border:1px solid var(--line); color:var(--text);
+  border-radius:9px; padding:6px 11px; font-size:18px; }
+
+/* Hero */
+.hero { position:relative; overflow:hidden; padding:90px 0 70px;
+  background:radial-gradient(900px 520px at 80% 20%, rgba(255,122,26,.18), transparent 60%),
+             radial-gradient(700px 500px at 0% 100%, rgba(60,110,255,.10), transparent 60%),
+             linear-gradient(160deg, #0d0f13, #151821 60%, #0e1014); }
+.hero::before { content:""; position:absolute; inset:0;
+  background-image:linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+  background-size:40px 40px; mask-image:radial-gradient(900px 500px at 60% 40%, #000 30%, transparent 85%); }
+.hero .wrap { position:relative; display:grid; grid-template-columns: 1fr 1.25fr; gap:40px; align-items:center; }
+.eyebrow { display:inline-block; padding:6px 13px; border-radius:999px; background:rgba(255,122,26,.13);
+  border:1px solid rgba(255,122,26,.45); color:var(--accent2); font-size:13px; font-weight:700; letter-spacing:.04em; }
+h1 { font-size:64px; line-height:1.02; letter-spacing:-2px; font-weight:800; margin-top:18px;
+  background:linear-gradient(90deg, #fff, #ffd2ad 60%, var(--accent)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.lead { font-size:21px; color:#c9cdd4; margin-top:18px; }
+.cta { display:flex; flex-wrap:wrap; gap:12px; margin-top:30px; }
+.small { color:var(--muted); font-size:14px; margin-top:14px; }
+.shot { position:relative; perspective:1800px; }
+.shot .win { border-radius:14px; overflow:hidden; transform:rotateY(-14deg) rotateX(6deg);
+  box-shadow:0 50px 110px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.1), 0 0 70px rgba(255,122,26,.12); }
+.shot .bar { height:26px; background:#1c1f26; display:flex; align-items:center; gap:7px; padding-left:12px; }
+.shot .bar i { width:10px; height:10px; border-radius:50%; }
+.beam { position:absolute; left:52%; top:-160px; width:3px; height:330px; border-radius:3px; transform:rotate(8deg); transform-origin:top;
+  background:linear-gradient(#ff7a1a00, #ffb57f 60%, #fff); box-shadow:0 0 16px 4px rgba(255,122,26,.7), 0 0 50px 12px rgba(255,122,26,.3);
+  animation:pulse 2.8s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity:.65; } }
+
+/* Sections */
+section { padding:84px 0; }
+section.alt { background:var(--bg2); border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+h2 { font-size:40px; letter-spacing:-1px; line-height:1.1; font-weight:800; }
+h2 em { font-style:normal; color:var(--accent); }
+.sub { color:var(--muted); font-size:19px; margin-top:10px; max-width:760px; }
+.grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; margin-top:40px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px; transition:border-color .2s, transform .2s; }
+.card:hover { border-color:rgba(255,122,26,.6); transform:translateY(-2px); }
+.card .ic { width:44px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:22px;
+  background:rgba(255,122,26,.13); border:1px solid rgba(255,122,26,.35); }
+.card h3 { font-size:19px; margin-top:14px; }
+.card p { color:var(--muted); font-size:15.5px; margin-top:6px; }
+.wide { margin-top:36px; border-radius:16px; overflow:hidden; border:1px solid var(--line); }
+
+/* Tabs (feature menu) */
+.tabs { display:flex; flex-wrap:wrap; gap:8px; margin-top:34px; }
+.tabs button { font:inherit; font-size:15px; font-weight:600; color:var(--muted); background:#1d2028; border:1px solid var(--line);
+  border-radius:999px; padding:8px 16px; cursor:pointer; }
+.tabs button.on { color:#16110c; background:var(--accent); border-color:var(--accent); }
+.panel { display:none; grid-template-columns:1.1fr 1fr; gap:34px; margin-top:28px; align-items:center; }
+.panel.on { display:grid; }
+.panel img { border-radius:14px; border:1px solid var(--line); box-shadow:0 30px 70px rgba(0,0,0,.45); cursor:zoom-in; }
+.panel ul { list-style:none; }
+.panel li { padding:9px 0 9px 30px; position:relative; color:#cfd3da; border-bottom:1px solid #22262e; }
+.panel li::before { content:""; position:absolute; left:2px; top:17px; width:12px; height:12px; border-radius:50%;
+  background:var(--accent); box-shadow:0 0 10px rgba(255,122,26,.7); }
+
+/* Gallery */
+.gallery { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; margin-top:36px; }
+.gallery figure { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; cursor:zoom-in; }
+.gallery figcaption { padding:10px 12px; font-size:14px; color:var(--muted); }
+#lightbox { position:fixed; inset:0; background:rgba(0,0,0,.88); display:none; align-items:center; justify-content:center; z-index:20; padding:30px; cursor:zoom-out; }
+#lightbox img { max-height:92vh; border-radius:10px; }
+
+/* Download */
+.dl { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; margin-top:36px; }
+.dl .card { text-align:left; }
+.dl .card .btn { margin-top:16px; }
+.dl code { background:#111317; border:1px solid var(--line); padding:1px 6px; border-radius:6px; font-size:14px; }
+.warn { margin-top:28px; padding:16px 18px; border-radius:12px; border:1px solid rgba(227,179,65,.45); background:rgba(227,179,65,.08); color:#f0d48c; font-size:15.5px; }
+footer { padding:40px 0 60px; color:var(--muted); font-size:14px; border-top:1px solid var(--line); }
+footer .wrap { display:flex; flex-wrap:wrap; gap:16px; justify-content:space-between; }
+
+@media (max-width: 900px) {
+  h1 { font-size:46px; }
+  .hero .wrap, .panel, .panel.on { grid-template-columns:1fr; }
+  .grid, .gallery, .dl { grid-template-columns:1fr; }
+  #menu-toggle { display:block; }
+  nav .links { display:none; position:absolute; top:62px; left:0; right:0; flex-direction:column; align-items:flex-start;
+    background:#111317; border-bottom:1px solid var(--line); padding:16px 24px; gap:14px; }
+  nav .links.open { display:flex; }
+  .shot .win { transform:none; }
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="icon.png" alt="">Beamistry</a>
+    <button id="menu-toggle" aria-label="Menu">☰</button>
+    <div class="links" id="links">
+      <a href="#features">Features</a>
+      <a href="#steps">How it works</a>
+      <a href="#tour">Tour</a>
+      <a href="#phone">Phone</a>
+      <a href="#screens">Screens</a>
+      <a href="https://github.com/MCervi42/Beamistry">GitHub</a>
+      <a class="btn primary" href="#download">Download</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">FREE · OPEN SOURCE · KLIPPER-NATIVE</span>
+      <h1>Laser work for Klipper machines.</h1>
+      <p class="lead">For 3D printers with a laser head, toolchangers, manual head swaps and Klipper lasers. Beamistry sets the laser up in Klipper, then takes you from design to a finished job, from the computer or your phone.</p>
+      <div class="cta">
+        <a class="btn primary" href="#download">⬇ Download</a>
+        <a class="btn" href="https://github.com/MCervi42/Beamistry">★ Source on GitHub</a>
+      </div>
+      <p class="small">macOS · Windows · Linux &nbsp;·&nbsp; AGPL-3.0-or-later &nbsp;·&nbsp; written in Rust</p>
+    </div>
+    <div class="shot">
+      <div class="beam"></div>
+      <div class="win"><div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+        <img src="screenshot.png" alt="Beamistry designing a job"></div>
+    </div>
+  </div>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Built around <em>Klipper</em>, not bolted on.</h2>
+    <p class="sub">Most laser software treats a printer with a laser as an afterthought. Beamistry starts from the firmware.</p>
+    <div class="grid">
+      <div class="card"><div class="ic">🔧</div><h3>Sets up the laser in Klipper</h3><p>Finds the printer, reads its config, asks how the laser is wired, writes the config with backups and one-click undo, restarts Klipper.</p></div>
+      <div class="card"><div class="ic">🛡️</div><h3>Safety in the firmware</h3><p>The laser turns off on any error, if the computer stops answering, when the door opens, or when a flame or heat sensor trips.</p></div>
+      <div class="card"><div class="ic">🔁</div><h3>Swappable heads</h3><p>One click, or a macro on the printer's screen, switches between printer mode and laser mode, with Z homing your way.</p></div>
+      <div class="card"><div class="ic">📱</div><h3>Phone control</h3><p>Scan a QR code at the machine: home, jog, pointer, place, frame, start and stop. Nothing to install.</p></div>
+      <div class="card"><div class="ic">🎯</div><h3>Click the job to line it up</h3><p>Click a corner of any shape on the bed: send the laser there with the pointer on, or move the job onto a mark.</p></div>
+      <div class="card"><div class="ic">💾</div><h3>Jobs survive interruptions</h3><p>Closing the app doesn't stop a job. A job cut short by a power cut can carry on from where it stopped.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="steps">
+  <div class="wrap">
+    <h2>One guided path, <em>five steps</em>.</h2>
+    <p class="sub">Machine › Material › Design › Prepare › Run. Each step shows its status in the bar at the top, so you always know what's left.</p>
+    <div class="wide"><img src="workflow.jpg" alt="The five steps"></div>
+  </div>
+</section>
+
+<section id="tour">
+  <div class="wrap">
+    <h2>A quick <em>tour</em>.</h2>
+    <div class="tabs" id="tabs">
+      <button class="on" data-p="p-design">Design</button>
+      <button data-p="p-material">Materials</button>
+      <button data-p="p-prepare">Prepare</button>
+      <button data-p="p-preview">Preview</button>
+      <button data-p="p-klipper">Klipper setup</button>
+      <button data-p="p-make">Make</button>
+    </div>
+    <div class="panel on" id="p-design">
+      <img src="screens/3-design.png" alt="Design">
+      <ul>
+        <li>Draw rectangles with rounded corners, ellipses, polygons, stars, lines, text with any font</li>
+        <li>Import SVG, DXF, PDF, HPGL, G-code, STL, images and Gerber PCB sets</li>
+        <li>Copy, paste, group, matrix of copies (3 × 3, 10 × 2, as many as fit), nesting</li>
+        <li>Sums in every number box: type <code>90-20.3</code></li>
+        <li>Layers: cut, score, engrave, with thick lines for bold outlines</li>
+      </ul>
+    </div>
+    <div class="panel" id="p-material">
+      <img src="screens/27-material-ops.png" alt="Material operations">
+      <ul>
+        <li>Each material has as many operations as you like</li>
+        <li>Power, speed, passes, focus, air, devices at set levels</li>
+        <li>Fill angle, cross-hatch, overscan, line width, tabs and lead-in kept with the material</li>
+        <li>Extra passes you name yourself: clean-up, outline, polish…</li>
+      </ul>
+    </div>
+    <div class="panel" id="p-prepare">
+      <img src="screens/55-place-at-laser.png" alt="Prepare">
+      <ul>
+        <li>Status lights that unlock Start</li>
+        <li>Place the job as drawn, at the laser, on the bed, or at an exact point</li>
+        <li>Frame the box or the real outline, with the visible pointer</li>
+        <li>Automatic focus for the material, or probe it</li>
+        <li>Machine panel floating over the canvas or attached to the side</li>
+      </ul>
+    </div>
+    <div class="panel" id="p-preview">
+      <img src="screens/41b-preview-power.png" alt="Preview">
+      <ul>
+        <li>Play the job before it runs, at real speed or faster</li>
+        <li>Colour by layer, laser power or move type</li>
+        <li>The G-code at the current move</li>
+        <li>Time estimates that include acceleration</li>
+      </ul>
+    </div>
+    <div class="panel" id="p-klipper">
+      <img src="screens/1b-klipper-review.png" alt="Klipper setup review">
+      <ul>
+        <li>Finds Klipper printers on your network</li>
+        <li>Reads pins, tools, fans and macros already in use</li>
+        <li>Shows every change before installing, with backups and one-click undo</li>
+        <li>Calibrations: bed and axes, laser offset, focus</li>
+      </ul>
+    </div>
+    <div class="panel" id="p-make">
+      <img src="screens/39b-folding-box.png" alt="Folding boxes">
+      <ul>
+        <li>Folding cardboard boxes, picked by their flat layout</li>
+        <li>Finger-jointed boxes, trays, storage cubbies</li>
+        <li>Foam inserts traced from your tools</li>
+        <li>Gears, QR codes, test grids for materials</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="phone">
+  <div class="wrap">
+    <h2>Your phone is the <em>remote</em> at the laser.</h2>
+    <p class="sub">Tools › Phone control serves a page on your network with a secret key. Scan the QR code; the phone needs only a browser.</p>
+    <div class="wide"><img src="phone.jpg" alt="Phone control"></div>
+  </div>
+</section>
+
+<section id="screens">
+  <div class="wrap">
+    <h2>More <em>screens</em>.</h2>
+    <div class="gallery">
+      <figure><img src="screens/54-point-menu.png" alt=""><figcaption>Click a corner of the job for quick actions</figcaption></figure>
+      <figure><img src="screens/53-dock-attached.png" alt=""><figcaption>The machine panel attached to the side</figcaption></figure>
+      <figure><img src="screens/50-phone-control.png" alt=""><figcaption>Phone control: one QR code</figcaption></figure>
+      <figure><img src="screens/40-machine-in-laser-mode.png" alt=""><figcaption>Machines and their head mode</figcaption></figure>
+      <figure><img src="screens/38b-z-homing-inductive-sensor.png" alt=""><figcaption>Z homing with the laser head, in pictures</figcaption></figure>
+      <figure><img src="screens/46-bed-axes.png" alt=""><figcaption>Bed and axes guide</figcaption></figure>
+      <figure><img src="screens/24-foam-insert.png" alt=""><figcaption>Foam inserts</figcaption></figure>
+      <figure><img src="screens/51-settings-editing.png" alt=""><figcaption>Settings for how you work</figcaption></figure>
+      <figure><img src="screens/13-russian.png" alt=""><figcaption>English, Russian and Chinese</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="download">
+  <div class="wrap">
+    <h2><em>Download</em> Beamistry.</h2>
+    <p class="sub">Free. The app updates itself from Settings › Updates.</p>
+    <div class="dl">
+      <div class="card"><div class="ic">⌘</div><h3>macOS</h3><p>Apple silicon and Intel, macOS 11 or later. Open the <code>.dmg</code> and drag Beamistry to Applications. The first time, right-click it and choose Open.</p><a class="btn primary" href="https://github.com/MCervi42/Beamistry/releases/latest">Download for macOS</a></div>
+      <div class="card"><div class="ic">⊞</div><h3>Windows</h3><p>64-bit. Run the <code>.exe</code>, no installer needed. If SmartScreen warns, choose More info › Run anyway.</p><a class="btn primary" href="https://github.com/MCervi42/Beamistry/releases/latest">Download for Windows</a></div>
+      <div class="card"><div class="ic">🐧</div><h3>Linux</h3><p>64-bit. Unpack the <code>.tar.gz</code> and run <code>Beamistry/beamistry</code>.</p><a class="btn primary" href="https://github.com/MCervi42/Beamistry/releases/latest">Download for Linux</a></div>
+    </div>
+    <div class="warn"><b>Early development.</b> Test at low power, wear glasses rated for your laser's wavelength, and never leave a running laser.</div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>Beamistry · free and open source under the GNU AGPL v3 or later · by <a href="https://github.com/MCervi42">MCervi42</a></span>
+    <span><a href="https://github.com/MCervi42/Beamistry">Source</a> · <a href="https://github.com/MCervi42/Beamistry/releases">Releases</a> · <a href="https://github.com/MCervi42/Beamistry/issues">Ideas &amp; problems</a></span>
+  </div>
+</footer>
+
+<div id="lightbox"><img alt=""></div>
+
+<script>
+document.getElementById('menu-toggle').onclick = () => document.getElementById('links').classList.toggle('open');
+document.querySelectorAll('#links a').forEach(a => a.onclick = () => document.getElementById('links').classList.remove('open'));
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === b.dataset.p));
+});
+const lb = document.getElementById('lightbox');
+document.querySelectorAll('.gallery img, .panel img, .wide img').forEach(img => img.onclick = () => {
+  lb.querySelector('img').src = img.src; lb.style.display = 'flex';
+});
+lb.onclick = () => lb.style.display = 'none';
+document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.style.display = 'none'; });
+</script>
+</body>
+</html>

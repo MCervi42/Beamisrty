@@ -86,7 +86,9 @@ fn apply(app: &mut App, c: Cmd) {
             app.jog_z(dz.clamp(-50.0, 50.0));
         }
         Cmd::MoveTo { x, y } if idle => app.move_to(kurbo::Point::new(x, y)),
-        Cmd::PointerOn { power } if idle => app.pointer_on(power.clamp(0.0, 5.0), 15.0),
+        Cmd::PointerOn { power } if idle => {
+            app.pointer_on(power.clamp(0.0, 5.0), app.settings.pointer_minutes)
+        }
         Cmd::LaserOff => app.laser_off_now(),
         Cmd::Frame { pointer } if idle => {
             app.frame_pointer = pointer;
@@ -333,7 +335,7 @@ pub fn state(app: &mut App) -> Value {
             "printer": app.printer_macros,
         },
         "continue": cont.flatten(),
-        "continue_back": app.continue_back,
+        "continue_back": app.settings.continue_back,
         "notice": notice,
         "log": log,
         "jog_step": app.settings.jog_step_mm,

@@ -77,17 +77,82 @@ fn fmt_point(p: Point) -> String {
 }
 
 /// "Where does the job go?" and moving the laser.
+/// How the user places the job (the job itself only knows "as on the bed"
+/// or "at a point").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PlaceMethod {
+    /// Where it sits on the canvas.
+    #[default]
+    AsDrawn,
+    /// One of its points at the laser.
+    AtLaser,
+    /// In a corner or the middle of the bed or material.
+    OnBed,
+    /// One of its points at typed or saved coordinates.
+    Exact,
+}
+
+impl PlaceMethod {
+    const ALL: [PlaceMethod; 4] = [
+        PlaceMethod::AsDrawn,
+        PlaceMethod::AtLaser,
+        PlaceMethod::OnBed,
+        PlaceMethod::Exact,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            PlaceMethod::AsDrawn => "As drawn",
+            PlaceMethod::AtLaser => "At the laser",
+            PlaceMethod::OnBed => "On the bed",
+            PlaceMethod::Exact => "Exact point",
+        }
+    }
+
+    fn tip(self) -> &'static str {
+        match self {
+            PlaceMethod::AsDrawn => "The job runs where it sits on the canvas. Put the material under it.",
+            PlaceMethod::AtLaser => "Move the laser (with the pointer) to a spot on your material, then put a corner or the middle of the job there. Best for offcuts.",
+            PlaceMethod::OnBed => "One click: the job in a corner or the middle of the bed, or of the marked material.",
+            PlaceMethod::Exact => "Type where a point of the job goes, or use a saved spot (a jig, a fence corner).",
+        }
+    }
+}
+
+/// One line that says where the job will run.
+fn place_summary(app: &App) -> String {
+    let pl = &app.settings.placement;
+    match (pl.mode, pl.point) {
+        (PlaceMode::Bed, _) => tr("Runs where it sits on the canvas.").to_string(),
+        (PlaceMode::AtPoint, Some([x, y])) => tf(
+            "Its {} at X {} Y {}.",
+            &[
+                &tr(pl.anchor.label()),
+                &format!("{x:.1}"),
+                &format!("{y:.1}"),
+            ],
+        ),
+        (PlaceMode::AtPoint, None) => tr("Not placed yet.").to_string(),
+    }
+}
+
 pub fn placement_card(app: &mut App, ui: &mut Ui) {
     let connected = app.is_connected();
     let laser = app.laser_xy();
     let saved = app.settings.profile().saved_points.clone();
+    // The method follows the placement when it was changed elsewhere.
+    if app.settings.placement.mode == PlaceMode::Bed {
+        app.place_method = PlaceMethod::AsDrawn;
+    } else if app.place_method == PlaceMethod::AsDrawn {
+        app.place_method = PlaceMethod::Exact;
+    }
     theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             ui.label(RichText::new(tr("Where does the job go?")).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .button(tr("Step by step…"))
+                    .small_button(tr("Guide…"))
                     .on_hover_text(tr("A guide: what size of material to use, where to put it, and checking it under the laser."))
                     .clicked()
                 {
@@ -95,91 +160,122 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
                 }
             });
         });
-        let pl = &mut app.settings.placement;
+        ui.label(RichText::new(place_summary(app)).color(theme::accent()));
+        ui.add_space(4.0);
+        // The four ways, as tabs.
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut pl.mode, PlaceMode::Bed, tr("As on the bed"))
-                .on_hover_text(tr("The job runs exactly where it sits on the canvas. Needs a homed machine."));
-            if ui
-                .selectable_value(&mut pl.mode, PlaceMode::AtPoint, tr("At a point"))
-                .on_hover_text(tr("Pick a point of the job and where it goes: the laser's position, a saved spot, or coordinates."))
-                .clicked()
-                && pl.point.is_none()
-            {
-                pl.point = laser.map(|p| [p.x, p.y]);
+            for m in PlaceMethod::ALL {
+                if ui
+                    .selectable_label(app.place_method == m, tr(m.label()))
+                    .on_hover_text(tr(m.tip()))
+                    .clicked()
+                {
+                    app.place_method = m;
+                    let pl = &mut app.settings.placement;
+                    pl.mode = if m == PlaceMethod::AsDrawn {
+                        PlaceMode::Bed
+                    } else {
+                        PlaceMode::AtPoint
+                    };
+                    if m == PlaceMethod::AtLaser {
+                        if let Some(p) = laser {
+                            pl.point = Some([p.x, p.y]);
+                        }
+                    }
+                }
             }
         });
-        // One click: the job in the middle or a corner of the bed (or the
-        // marked material), no numbers needed.
+        ui.label(RichText::new(tr(app.place_method.tip())).color(theme::muted()).size(12.0));
+        ui.add_space(4.0);
         let job = app.doc.output_bounds();
-        let bed = {
-            let p = app.settings.profile();
-            p.bed_rect()
-        };
+        let bed = app.settings.profile().bed_rect();
         let material = app.material_rect();
-        let pl = &mut app.settings.placement;
-        if let Some(j) = job {
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                let quick = anchor_grid(ui, "quick-place", None, true);
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(tr("Quick: put the job at the bed's…")).size(12.0).color(theme::muted()));
-                    let mut centre_of = None;
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.add(theme::primary_button(tr("Middle of the bed"))).clicked() {
-                            centre_of = Some(bed);
-                        }
-                        if let Some(m) = material {
-                            if ui.button(tr("Middle of the material")).clicked() {
-                                centre_of = Some(m);
+        match app.place_method {
+            PlaceMethod::AsDrawn => {}
+            PlaceMethod::AtLaser => {
+                ui.horizontal(|ui| {
+                    let pl = &mut app.settings.placement;
+                    let picked = anchor_grid(ui, "at-laser", Some(pl.anchor), true);
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(tr("Which point of the job goes at the laser")).size(12.0));
+                        if let Some(a) = picked {
+                            pl.anchor = a;
+                            if let Some(p) = laser {
+                                pl.point = Some([p.x, p.y]);
                             }
                         }
-                    });
-                    if let Some(area) = centre_of {
-                        pl.mode = PlaceMode::AtPoint;
-                        pl.anchor = Anchor::Center;
-                        pl.point = Some([area.center().x, area.center().y]);
-                    }
-                    if let Some(a) = quick {
-                        let spot = crate::quickbar::spot_on_bed(bed, a, j.size());
-                        let p = a.point(spot);
-                        pl.mode = PlaceMode::AtPoint;
-                        pl.anchor = a;
-                        pl.point = Some([p.x, p.y]);
-                    }
-                });
-            });
-        }
-        if pl.mode == PlaceMode::AtPoint {
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                if let Some(a) = anchor_grid(ui, "anchor", Some(pl.anchor), true) {
-                    pl.anchor = a;
-                }
-                ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new(tf("The job's {} goes at:", &[&tr(pl.anchor.label())]))
-                            .color(theme::muted())
-                            .size(12.0),
-                    );
-                    let mut pt = pl.point.unwrap_or([0.0, 0.0]);
-                    let before = pt;
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("X");
-                        ui.add(crate::calc::drag(&mut pt[0]).speed(0.5).suffix(" mm"));
-                        ui.label("Y");
-                        ui.add(crate::calc::drag(&mut pt[1]).speed(0.5).suffix(" mm"));
-                    });
-                    if pt != before {
-                        pl.point = Some(pt);
-                    }
-                    ui.horizontal_wrapped(|ui| {
                         if ui
-                            .add_enabled(laser.is_some(), egui::Button::new(tr("Laser position")))
-                            .on_hover_text(tr("Use where the laser is now. Jog it to the spot first."))
+                            .add_enabled(laser.is_some(), theme::primary_button(tr("Put it at the laser now")))
+                            .on_hover_text(tr("After moving the laser again, press this to follow it."))
                             .on_disabled_hover_text(tr("Connect so Beamistry knows where the laser is"))
                             .clicked()
                         {
                             pl.point = laser.map(|p| [p.x, p.y]);
+                        }
+                        if let Some(p) = laser {
+                            ui.label(RichText::new(tf("Laser now: {}", &[&fmt_point(p)])).monospace().size(11.5).color(theme::muted()));
+                        }
+                    });
+                });
+                crate::controls::pointer_row(app, ui);
+            }
+            PlaceMethod::OnBed => {
+                if let Some(j) = job {
+                    let pl = &mut app.settings.placement;
+                    ui.horizontal(|ui| {
+                        let quick = anchor_grid(ui, "quick-place", None, true);
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(tr("Click a corner or the middle of the bed")).size(12.0));
+                            let mut centre_of = None;
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.button(tr("Middle of the bed")).clicked() {
+                                    centre_of = Some(bed);
+                                }
+                                if let Some(m) = material {
+                                    if ui.button(tr("Middle of the material")).clicked() {
+                                        centre_of = Some(m);
+                                    }
+                                }
+                            });
+                            if let Some(area) = centre_of {
+                                pl.anchor = Anchor::Center;
+                                pl.point = Some([area.center().x, area.center().y]);
+                            }
+                            if let Some(a) = quick {
+                                let area = material.unwrap_or(bed);
+                                let spot = crate::quickbar::spot_on_bed(area, a, j.size());
+                                let p = a.point(spot);
+                                pl.anchor = a;
+                                pl.point = Some([p.x, p.y]);
+                            }
+                            if material.is_some() {
+                                ui.label(RichText::new(tr("Corners are of the marked material.")).size(11.5).color(theme::muted()));
+                            }
+                        });
+                    });
+                }
+            }
+            PlaceMethod::Exact => {
+                let pl = &mut app.settings.placement;
+                ui.horizontal(|ui| {
+                    if let Some(a) = anchor_grid(ui, "anchor", Some(pl.anchor), true) {
+                        pl.anchor = a;
+                    }
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new(tf("The job's {} goes at:", &[&tr(pl.anchor.label())]))
+                                .size(12.0),
+                        );
+                        let mut pt = pl.point.unwrap_or([0.0, 0.0]);
+                        let before = pt;
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("X");
+                            ui.add(crate::calc::drag(&mut pt[0]).speed(0.5).suffix(" mm"));
+                            ui.label("Y");
+                            ui.add(crate::calc::drag(&mut pt[1]).speed(0.5).suffix(" mm"));
+                        });
+                        if pt != before {
+                            pl.point = Some(pt);
                         }
                         if !saved.is_empty() {
                             ui.menu_button(tr("Saved points"), |ui| {
@@ -192,57 +288,51 @@ pub fn placement_card(app: &mut App, ui: &mut Ui) {
                             });
                         }
                     });
-                    if pl.point.is_none() {
-                        ui.label(
-                            RichText::new(tr("Not set yet: jog the laser to the spot and press Laser position, or right-click the canvas."))
-                                .color(theme::warn())
-                                .size(12.0),
-                        );
-                    }
                 });
-            });
-            save_point_row(app, ui);
+                save_point_row(app, ui);
+            }
         }
 
-        ui.separator();
-        ui.label(RichText::new(tr("Move the laser")).strong());
-        ui.add_enabled_ui(connected && !app.job_running, |ui| {
-            ui.horizontal(|ui| {
-                let target = app.placed_bounds();
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(tr("To the job's…")).color(theme::muted()).size(12.0));
-                    if let Some(a) = anchor_grid(ui, "goto", None, target.is_some()) {
-                        if let Some(b) = target {
-                            app.move_to(a.point(b));
-                        }
-                    }
-                });
-                ui.add_space(6.0);
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(tr("To coordinates")).color(theme::muted()).size(12.0));
-                    let id = ui.scope_id().with("goto-xy");
-                    let mut xy: [f64; 2] = ui.data_mut(|d| d.get_temp(id).unwrap_or([0.0, 0.0]));
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("X");
-                        ui.add(crate::calc::drag(&mut xy[0]).speed(0.5));
-                        ui.label("Y");
-                        ui.add(crate::calc::drag(&mut xy[1]).speed(0.5));
+        // Moving the laser: rarely needed here, so folded away.
+        egui::CollapsingHeader::new(tr("Move the laser to…"))
+            .id_salt("move-laser-to")
+            .default_open(false)
+            .show(ui, |ui| {
+                ui.add_enabled_ui(connected && !app.job_running, |ui| {
+                    ui.horizontal(|ui| {
+                        let target = app.placed_bounds();
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(tr("The job's…")).color(theme::muted()).size(12.0));
+                            if let Some(a) = anchor_grid(ui, "goto", None, target.is_some()) {
+                                if let Some(b) = target {
+                                    app.move_to(a.point(b));
+                                }
+                            }
+                        });
+                        ui.add_space(6.0);
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(tr("Coordinates")).color(theme::muted()).size(12.0));
+                            let id = ui.scope_id().with("goto-xy");
+                            let mut xy: [f64; 2] = ui.data_mut(|d| d.get_temp(id).unwrap_or([0.0, 0.0]));
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label("X");
+                                ui.add(crate::calc::drag(&mut xy[0]).speed(0.5));
+                                ui.label("Y");
+                                ui.add(crate::calc::drag(&mut xy[1]).speed(0.5));
+                            });
+                            ui.data_mut(|d| d.insert_temp(id, xy));
+                            if ui.button(tr("Go")).clicked() {
+                                app.move_to(Point::new(xy[0], xy[1]));
+                            }
+                        });
                     });
-                    ui.data_mut(|d| d.insert_temp(id, xy));
-                    if ui.button(tr("Go")).clicked() {
-                        app.move_to(Point::new(xy[0], xy[1]));
-                    }
-                    if let Some(p) = laser {
-                        ui.label(RichText::new(tf("Laser now: {}", &[&fmt_point(p)])).monospace().size(11.5).color(theme::muted()));
-                    }
                 });
             });
-            ui.label(
-                RichText::new(tr("Tip: right-click the canvas to move the laser there or put the job there."))
-                    .color(theme::muted())
-                    .size(11.5),
-            );
-        });
+        ui.label(
+            RichText::new(tr("Tip: click a corner or the middle of a shape on the canvas for quick actions there."))
+                .color(theme::muted())
+                .size(11.5),
+        );
     });
 }
 
@@ -487,6 +577,12 @@ pub fn draw_overlays(app: &mut App, p: &egui::Painter, r: Rect) {
 
 /// Right-click menu on the canvas in Prepare and Run.
 pub fn canvas_menu(app: &mut App, ui: &mut Ui, at: Point) {
+    if let Some(k) = app.canvas.menu_point.clone() {
+        if crate::bed_points::menu(app, ui, &k) {
+            ui.close();
+        }
+        return;
+    }
     ui.label(
         RichText::new(fmt_point(at))
             .monospace()

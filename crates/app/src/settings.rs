@@ -18,21 +18,27 @@ use crate::theme::{self, Accent};
 pub enum Tab {
     General,
     Appearance,
+    Editing,
     Machine,
     Devices,
     Macros,
     Jobs,
+    Connection,
+    Updates,
     About,
 }
 
 impl Tab {
-    const ALL: [Tab; 7] = [
+    const ALL: [Tab; 10] = [
         Tab::General,
         Tab::Appearance,
+        Tab::Editing,
         Tab::Machine,
         Tab::Devices,
         Tab::Macros,
         Tab::Jobs,
+        Tab::Connection,
+        Tab::Updates,
         Tab::About,
     ];
 
@@ -44,6 +50,9 @@ impl Tab {
             Tab::Devices => t("Devices"),
             Tab::Macros => t("Macros"),
             Tab::Jobs => t("Jobs and safety"),
+            Tab::Editing => t("Editing"),
+            Tab::Connection => t("Connection and phone"),
+            Tab::Updates => t("Updates"),
             Tab::About => t("About"),
         }
     }
@@ -56,6 +65,9 @@ impl Tab {
             Tab::Devices => t("Fans, lights, air assist"),
             Tab::Macros => t("G-code buttons"),
             Tab::Jobs => t("Checklist, jogging, placement"),
+            Tab::Editing => t("Nudging, pasting, undo, zoom, panels"),
+            Tab::Connection => t("Reconnecting, backups, phone control"),
+            Tab::Updates => t("New versions"),
             Tab::About => t("Version and licence"),
         }
     }
@@ -141,6 +153,41 @@ impl Tab {
                 "position",
                 "pointer",
                 "safety",
+            ],
+            Tab::Editing => &[
+                "nudge",
+                "arrow",
+                "paste",
+                "copy",
+                "duplicate",
+                "undo",
+                "zoom",
+                "wheel",
+                "scroll",
+                "tooltip",
+                "panel",
+                "dock",
+                "machine panel",
+                "attach",
+            ],
+            Tab::Connection => &[
+                "reconnect",
+                "connection",
+                "backup",
+                "phone",
+                "port",
+                "pointer",
+                "continue",
+                "interrupted",
+                "resume",
+            ],
+            Tab::Updates => &[
+                "update",
+                "version",
+                "release",
+                "pre-release",
+                "beta",
+                "skip",
             ],
             Tab::About => &["version", "licence", "license", "about", "github"],
         }
@@ -232,6 +279,9 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                             Tab::Devices => devices(app, ui),
                             Tab::Macros => macros(app, ui),
                             Tab::Jobs => jobs(app, ui),
+                            Tab::Editing => editing(app, ui),
+                            Tab::Connection => connection(app, ui),
+                            Tab::Updates => updates(app, ui),
                             Tab::About => about(app, ui),
                         });
                 });
@@ -243,7 +293,10 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
 }
 
 fn resettable(tab: Tab) -> bool {
-    matches!(tab, Tab::Appearance | Tab::Jobs | Tab::General)
+    matches!(
+        tab,
+        Tab::Appearance | Tab::Jobs | Tab::General | Tab::Editing | Tab::Connection
+    )
 }
 
 fn reset(app: &mut App, tab: Tab) {
@@ -262,6 +315,24 @@ fn reset(app: &mut App, tab: Tab) {
             s.jog_feed_mm_min = d.jog_feed_mm_min;
             s.z_step_mm = d.z_step_mm;
             s.placement = d.placement;
+        }
+        Tab::Editing => {
+            s.nudge_mm = d.nudge_mm;
+            s.nudge_big_mm = d.nudge_big_mm;
+            s.paste_offset_mm = d.paste_offset_mm;
+            s.undo_steps = d.undo_steps;
+            s.zoom_speed = d.zoom_speed;
+            s.invert_zoom = d.invert_zoom;
+            s.tooltip_delay_s = d.tooltip_delay_s;
+            s.dock_side = d.dock_side;
+            s.snap = d.snap;
+        }
+        Tab::Connection => {
+            s.auto_reconnect = d.auto_reconnect;
+            s.reconnect_s = d.reconnect_s;
+            s.pointer_minutes = d.pointer_minutes;
+            s.continue_back = d.continue_back;
+            s.backups_keep = d.backups_keep;
         }
         _ => {}
     }
@@ -1606,44 +1677,17 @@ fn jobs(app: &mut App, ui: &mut Ui) {
     crate::history::section(app, ui);
 }
 
-fn about(app: &mut App, ui: &mut Ui) {
+fn updates(app: &mut App, ui: &mut Ui) {
     use crate::update::State;
-    ui.label(
-        RichText::new(format!("Beamistry {}", crate::update::current_version()))
-            .size(18.0)
-            .strong(),
-    );
-    ui.label(t(
-        "Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers.",
-    ));
-    ui.label(t(
-        "Free and open-source. Licensed under the GNU Affero GPL (AGPL), version 3 or later: anything built from it, also when offered over a network, must stay open too.",
-    ));
-    ui.add_space(6.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.label(t("Developed by"));
-        ui.hyperlink_to("MCervi42", "https://github.com/MCervi42");
-    });
-    ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.hyperlink_to(t("Source code"), crate::update::REPO_URL);
-        ui.label("·");
-        ui.hyperlink_to(
-            t("Releases"),
-            format!("{}/releases", crate::update::REPO_URL),
-        );
-        ui.label("·");
-        ui.hyperlink_to(
-            t("Report a problem or suggest an idea"),
-            format!("{}/issues", crate::update::REPO_URL),
-        );
-        ui.label("·");
-        ui.hyperlink_to(t("Licence"), "https://www.gnu.org/licenses/gpl-3.0.html");
-    });
-
-    ui.add_space(12.0);
-    theme::section_label(ui, t("Updates"));
     let s = &mut app.settings;
+    ui.label(
+        RichText::new(crate::i18n::tf(
+            "This is Beamistry {}.",
+            &[&crate::update::current_version()],
+        ))
+        .strong(),
+    );
+    ui.add_space(4.0);
     ui.checkbox(
         &mut s.check_updates,
         t("Check for updates when Beamistry starts"),
@@ -1655,6 +1699,36 @@ fn about(app: &mut App, ui: &mut Ui) {
     .on_hover_text(t(
         "Newer features sooner, but less tested. Recommended while Beamistry is young.",
     ));
+    ui.checkbox(
+        &mut s.update_daily,
+        t("Also check once a day while Beamistry is open"),
+    );
+    if !s.update_skip.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(crate::i18n::tf("Skipping version {}.", &[&s.update_skip]));
+            if ui.small_button(t("Don't skip")).clicked() {
+                s.update_skip.clear();
+            }
+        });
+    }
+    if s.update_last > 0 {
+        let ago = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs())
+            .saturating_sub(s.update_last);
+        let when = if ago < 3600 {
+            crate::i18n::tf("{} min ago", &[&(ago / 60)])
+        } else if ago < 86_400 {
+            crate::i18n::tf("{} h ago", &[&(ago / 3600)])
+        } else {
+            crate::i18n::tf("{} days ago", &[&(ago / 86_400)])
+        };
+        ui.label(
+            RichText::new(crate::i18n::tf("Last checked: {}", &[&when]))
+                .color(theme::muted())
+                .size(12.0),
+        );
+    }
     let pre = s.update_prereleases;
     ui.add_space(6.0);
     let state = app.updater.state();
@@ -1671,6 +1745,7 @@ fn about(app: &mut App, ui: &mut Ui) {
             }
             if ui.button(t("Check for updates")).clicked() {
                 app.updater.check(pre);
+                app.settings.update_last = crate::app::now_secs();
             }
         }
         State::Checking => {
@@ -1714,6 +1789,13 @@ fn about(app: &mut App, ui: &mut Ui) {
                 }
                 if !page.is_empty() {
                     ui.hyperlink_to(t("Release page"), page);
+                }
+                if ui
+                    .button(t("Skip this version"))
+                    .on_hover_text(t("No reminder about this version; the next one will be offered."))
+                    .clicked()
+                {
+                    app.settings.update_skip = version.clone();
                 }
             });
             if let Some(b) = blocker {
@@ -1769,6 +1851,263 @@ fn about(app: &mut App, ui: &mut Ui) {
         }
     }
 
+    ui.add_space(10.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.hyperlink_to(
+            t("All versions and what changed"),
+            format!("{}/releases", crate::update::REPO_URL),
+        );
+    });
+}
+
+fn editing(app: &mut App, ui: &mut Ui) {
+    let s = &mut app.settings;
+    theme::section_label(ui, t("Moving and copying"));
+    grid(ui, "editing", |ui| {
+        row(
+            ui,
+            t("Arrow keys move by"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(
+                        crate::calc::drag(&mut s.nudge_mm)
+                            .range(0.01..=100.0)
+                            .speed(0.05)
+                            .suffix(" mm"),
+                    );
+                    ui.label(t("with Shift"));
+                    ui.add(
+                        crate::calc::drag(&mut s.nudge_big_mm)
+                            .range(0.1..=500.0)
+                            .speed(0.5)
+                            .suffix(" mm"),
+                    )
+                })
+                .inner
+            },
+            "",
+        );
+        row(
+            ui,
+            t("Each paste lands"),
+            |ui| {
+                ui.add(
+                    crate::calc::drag(&mut s.paste_offset_mm)
+                        .range(0.0..=100.0)
+                        .speed(0.1)
+                        .suffix(" mm"),
+                )
+            },
+            t("from the copied shapes, so copies don't hide each other. 0 = on top."),
+        );
+        row(
+            ui,
+            t("Undo steps"),
+            |ui| ui.add(crate::calc::drag(&mut s.undo_steps).range(10..=1000)),
+            t("More steps use more memory with big designs."),
+        );
+    });
+    ui.add_space(10.0);
+    theme::section_label(ui, t("Snapping"));
+    grid(ui, "snapping", |ui| {
+        row(
+            ui,
+            t("Snap to"),
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(&mut s.snap.grid, t("Grid"));
+                    ui.checkbox(&mut s.snap.objects, t("Shapes and the bed"));
+                    ui.checkbox(&mut s.snap.guides, t("Guides"))
+                })
+                .inner
+            },
+            "",
+        );
+        row(
+            ui,
+            t("Grid step"),
+            |ui| {
+                ui.add(
+                    crate::calc::drag(&mut s.snap.grid_mm)
+                        .range(0.1..=100.0)
+                        .speed(0.1)
+                        .suffix(" mm"),
+                )
+            },
+            "",
+        );
+        row(
+            ui,
+            t("Snap distance"),
+            |ui| {
+                ui.add(
+                    crate::calc::drag(&mut s.snap.distance_px)
+                        .range(1.0..=40.0)
+                        .speed(0.2)
+                        .suffix(" px"),
+                )
+            },
+            t("How close the pointer must come, on screen."),
+        );
+    });
+    ui.add_space(10.0);
+    theme::section_label(ui, t("View"));
+    grid(ui, "view", |ui| {
+        row(
+            ui,
+            t("Wheel zoom speed"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Slider::new(&mut s.zoom_speed, 0.2..=3.0).max_decimals(1));
+                    ui.checkbox(&mut s.invert_zoom, t("Reverse"))
+                })
+                .inner
+            },
+            "",
+        );
+        row(
+            ui,
+            t("Tooltips after"),
+            |ui| {
+                ui.add(
+                    egui::Slider::new(&mut s.tooltip_delay_s, 0.0..=2.0)
+                        .suffix(" s")
+                        .max_decimals(1),
+                )
+            },
+            "",
+        );
+        row(
+            ui,
+            t("Machine panel (J)"),
+            |ui| {
+                egui::ComboBox::from_id_salt("dock-side")
+                    .selected_text(t(s.dock_side.label()))
+                    .show_ui(ui, |ui| {
+                        for d in crate::dock::DockSide::ALL {
+                            ui.selectable_value(&mut s.dock_side, d, t(d.label()));
+                        }
+                    })
+                    .response
+            },
+            t("A window over the canvas, or a panel at the side."),
+        );
+    });
+}
+
+fn connection(app: &mut App, ui: &mut Ui) {
+    let s = &mut app.settings;
+    theme::section_label(ui, t("Connection"));
+    grid(ui, "conn", |ui| {
+        row(
+            ui,
+            t("When the connection drops"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut s.auto_reconnect, t("Reconnect by itself for"));
+                    ui.add_enabled(
+                        s.auto_reconnect,
+                        crate::calc::drag(&mut s.reconnect_s)
+                            .range(10..=3600)
+                            .suffix(" s"),
+                    )
+                })
+                .inner
+            },
+            t("Klipper restarts (setup, mode switches) drop the connection for a moment."),
+        );
+        row(
+            ui,
+            t("Pointer turns off after"),
+            |ui| {
+                ui.add(
+                    crate::calc::drag(&mut s.pointer_minutes)
+                        .range(0.5..=120.0)
+                        .speed(0.1)
+                        .suffix(" min"),
+                )
+            },
+            t("So it isn't left on by mistake."),
+        );
+    });
+    ui.add_space(10.0);
+    theme::section_label(ui, t("Jobs and backups on the printer"));
+    grid(ui, "printer-files", |ui| {
+        row(
+            ui,
+            t("Continuing a job starts"),
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(crate::calc::drag(&mut s.continue_back).range(0..=500));
+                    ui.label(t("moves earlier"))
+                })
+                .inner
+            },
+            t("The printer reads a little ahead, so the last moves before a stop may not have been cut."),
+        );
+        row(
+            ui,
+            t("Config backups kept"),
+            |ui| ui.add(crate::calc::drag(&mut s.backups_keep).range(0..=100)),
+            t("The oldest, your config from before Beamistry, always stays. 0 keeps everything."),
+        );
+    });
+    ui.add_space(10.0);
+    theme::section_label(ui, t("Phone control"));
+    ui.checkbox(
+        &mut s.phone_control,
+        t("Serve the phone page on this network"),
+    );
+    ui.horizontal(|ui| {
+        ui.label(t("Port"));
+        ui.add(crate::calc::drag(&mut s.phone_port).range(1024..=65535));
+        if ui.button(t("Show the QR code…")).clicked() {
+            app.phone_open = true;
+        }
+    });
+}
+
+fn about(app: &mut App, ui: &mut Ui) {
+    ui.label(
+        RichText::new(format!("Beamistry {}", crate::update::current_version()))
+            .size(18.0)
+            .strong(),
+    );
+    ui.label(t(
+        "Laser design and control built for Klipper machines: printers with a laser head, toolchangers and Klipper lasers.",
+    ));
+    ui.label(t(
+        "Free and open-source. Licensed under the GNU Affero GPL (AGPL), version 3 or later: anything built from it, also when offered over a network, must stay open too.",
+    ));
+    ui.add_space(6.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(t("Developed by"));
+        ui.hyperlink_to("MCervi42", "https://github.com/MCervi42");
+    });
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.hyperlink_to(t("Source code"), crate::update::REPO_URL);
+        ui.label("·");
+        ui.hyperlink_to(
+            t("Releases"),
+            format!("{}/releases", crate::update::REPO_URL),
+        );
+        ui.label("·");
+        ui.hyperlink_to(
+            t("Report a problem or suggest an idea"),
+            format!("{}/issues", crate::update::REPO_URL),
+        );
+        ui.label("·");
+        ui.hyperlink_to(t("Licence"), "https://www.gnu.org/licenses/gpl-3.0.html");
+    });
+
+    ui.add_space(12.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(t("Updates have their own section.")).color(theme::muted()));
+        if ui.small_button(t("Updates")).clicked() {
+            app.settings_tab = Tab::Updates;
+        }
+    });
     ui.add_space(10.0);
     ui.label(
         RichText::new(t("Wear laser safety glasses rated for your laser's wavelength. Never leave a running laser unattended."))
