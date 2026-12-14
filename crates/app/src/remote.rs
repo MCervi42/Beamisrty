@@ -25,16 +25,32 @@ pub enum Cmd {
     HomeAll,
     HomeX,
     HomeY,
-    Jog { dx: f64, dy: f64, step: f64 },
-    Z { dz: f64 },
-    MoveTo { x: f64, y: f64 },
-    PointerOn { power: f64 },
+    Jog {
+        dx: f64,
+        dy: f64,
+        step: f64,
+    },
+    Z {
+        dz: f64,
+    },
+    MoveTo {
+        x: f64,
+        y: f64,
+    },
+    PointerOn {
+        power: f64,
+    },
     LaserOff,
-    Frame { pointer: bool },
+    Frame {
+        pointer: bool,
+    },
     FrameMaterial,
     PlaceHere,
     PlaceCentre,
-    Check { index: usize, done: bool },
+    Check {
+        index: usize,
+        done: bool,
+    },
     Start,
     Pause,
     Resume,
@@ -42,19 +58,79 @@ pub enum Cmd {
     EmergencyStop,
     FirmwareRestart,
     MotorsOff,
-    Mode { laser: bool },
-    Macro { name: String },
-    UserMacro { index: usize },
-    Continue { back: usize },
+    Mode {
+        laser: bool,
+    },
+    Macro {
+        name: String,
+    },
+    UserMacro {
+        index: usize,
+    },
+    Continue {
+        back: usize,
+    },
     ForgetJob,
     Focus,
     ProbeFocus,
+    /// The laser to a point, with the pointer on or not.
+    LaserTo {
+        x: f64,
+        y: f64,
+        pointer: bool,
+    },
+    /// Moves the job so its point (x, y) lands where the laser is.
+    PointToLaser {
+        x: f64,
+        y: f64,
+    },
+    /// The job's anchor at (x, y).
+    PlaceAt {
+        x: f64,
+        y: f64,
+    },
+    /// Moves the placed job by (dx, dy) mm.
+    NudgeJob {
+        dx: f64,
+        dy: f64,
+    },
+    /// Which point of the job is placed: index into `Anchor::ALL`.
+    Anchor {
+        index: usize,
+    },
+    PlaceSaved {
+        index: usize,
+    },
+    FrameOutline,
+    /// A layer's settings (index in layer order); missing ones stay.
+    Layer {
+        index: usize,
+        power: Option<f64>,
+        speed: Option<f64>,
+        passes: Option<u32>,
+        enabled: Option<bool>,
+    },
+    /// A device (fan, light, air) at a level, 0–1.
+    Device {
+        index: usize,
+        level: f64,
+    },
+    /// Job speed while it runs, % (Klipper's M220).
+    SpeedFactor {
+        percent: f64,
+    },
+    ZStep {
+        mm: f64,
+    },
 }
 
 pub struct Remote {
     pub port: u16,
     pub token: String,
     state: Arc<Mutex<Value>>,
+    texts: Arc<Mutex<Value>>,
+    /// The language the texts are in.
+    pub texts_lang: String,
     rx: Receiver<Cmd>,
     last_state: Option<Instant>,
     /// When the phone last asked for the state.
@@ -98,22 +174,26 @@ impl Remote {
         let server = tiny_http::Server::http(("0.0.0.0", port)).map_err(|e| e.to_string())?;
         let server = Arc::new(server);
         let state = Arc::new(Mutex::new(json!({})));
+        let texts = Arc::new(Mutex::new(json!({})));
         let seen = Arc::new(Mutex::new(None));
         let (tx, rx) = channel();
         {
             let server = server.clone();
             let state = state.clone();
+            let texts = texts.clone();
             let seen = seen.clone();
             let token = token.clone();
             thread::Builder::new()
                 .name("phone-control".into())
-                .spawn(move || serve(&server, &state, &seen, &token, &tx, &ctx))
+                .spawn(move || serve(&server, &state, &texts, &seen, &token, &tx, &ctx))
                 .map_err(|e| e.to_string())?;
         }
         Ok(Self {
             port,
             token,
             state,
+            texts,
+            texts_lang: String::new(),
             rx,
             last_state: None,
             seen,
@@ -149,6 +229,14 @@ impl Remote {
         self.last_state = Some(Instant::now());
     }
 
+    /// The page's words, in the app's language.
+    pub fn set_texts(&mut self, lang: String, v: Value) {
+        if let Ok(mut t) = self.texts.lock() {
+            *t = v;
+        }
+        self.texts_lang = lang;
+    }
+
     /// A phone looked in the last few seconds.
     pub fn phone_connected(&self) -> bool {
         self.seen
@@ -167,6 +255,7 @@ fn query_key(url: &str) -> Option<&str> {
 fn serve(
     server: &tiny_http::Server,
     state: &Mutex<Value>,
+    texts: &Mutex<Value>,
     seen: &Mutex<Option<Instant>>,
     token: &str,
     tx: &Sender<Cmd>,
@@ -192,27 +281,56 @@ fn serve(
             r
         };
         let resp = match (req.method(), path.as_str()) {
+            (tiny_http::Method::Get, "/icon.png") => {
+                let mut r = tiny_http::Response::from_data(ICON.to_vec());
+                if let Some(h) = header("Content-Type", "image/png") {
+                    r.add_header(h);
+                }
+                r.boxed()
+            }
+            (tiny_http::Method::Get, "/manifest.webmanifest") if key_ok => {
+                // "Add to home screen": opens full screen, with the key.
+                let m = json!({
+                    "name": "Beamistry",
+                    "short_name": "Beamistry",
+                    "start_url": format!("/?k={token}"),
+                    "display": "standalone",
+                    "background_color": "#16181c",
+                    "theme_color": "#16181c",
+                    "icons": [{"src": "/icon.png", "sizes": "256x256", "type": "image/png"}],
+                });
+                let mut r = tiny_http::Response::from_string(m.to_string());
+                if let Some(h) = header("Content-Type", "application/manifest+json") {
+                    r.add_header(h);
+                }
+                r.boxed()
+            }
             (tiny_http::Method::Get, "/") => {
                 if key_ok {
-                    let mut r = tiny_http::Response::from_string(PAGE);
+                    let mut r = tiny_http::Response::from_string(PAGE.replace("__KEY__", token));
                     if let Some(h) = header("Content-Type", "text/html; charset=utf-8") {
                         r.add_header(h);
                     }
-                    r
+                    r.boxed()
                 } else {
                     tiny_http::Response::from_string(
                         "Beamistry: open the full address shown in the app (it has a key).",
                     )
                     .with_status_code(403)
+                    .boxed()
                 }
             }
-            _ if !key_ok => json_reply(json!({"error": "wrong key"}), 403),
+            _ if !key_ok => json_reply(json!({"error": "wrong key"}), 403).boxed(),
+            (tiny_http::Method::Get, "/api/texts") => {
+                let v = texts.lock().map(|s| s.clone()).unwrap_or_default();
+                json_reply(v, 200).boxed()
+            }
             (tiny_http::Method::Get, "/api/state") => {
                 if let Ok(mut s) = seen.lock() {
                     *s = Some(Instant::now());
                 }
                 let v = state.lock().map(|s| s.clone()).unwrap_or_default();
-                json_reply(v, 200)
+                json_reply(v, 200).boxed()
             }
             (tiny_http::Method::Post, "/api/cmd") => {
                 let mut body = String::new();
@@ -221,12 +339,12 @@ fn serve(
                     Ok(c) => {
                         let _ = tx.send(c);
                         ctx.request_repaint();
-                        json_reply(json!({"ok": true}), 200)
+                        json_reply(json!({"ok": true}), 200).boxed()
                     }
-                    Err(e) => json_reply(json!({"error": e.to_string()}), 400),
+                    Err(e) => json_reply(json!({"error": e.to_string()}), 400).boxed(),
                 }
             }
-            _ => json_reply(json!({"error": "not found"}), 404),
+            _ => json_reply(json!({"error": "not found"}), 404).boxed(),
         };
         let _ = req.respond(resp);
     }
@@ -235,6 +353,24 @@ fn serve(
 /// The phone page: plain HTML, CSS and a little JavaScript, no outside
 /// files, so it works without internet.
 const PAGE: &str = include_str!("remote_page.html");
+const ICON: &[u8] = include_bytes!("../assets/icon-256.png");
+
+/// The page's words that need translating: every `T('…')` in it.
+pub fn page_words() -> Vec<&'static str> {
+    let mut out = Vec::new();
+    let mut rest = PAGE;
+    while let Some(i) = rest.find("T('") {
+        rest = &rest[i + 3..];
+        if let Some(j) = rest.find("')") {
+            let w = &rest[..j];
+            if !w.contains('\n') && !out.contains(&w) {
+                out.push(w);
+            }
+            rest = &rest[j + 2..];
+        }
+    }
+    out
+}
 
 #[cfg(test)]
 mod tests {
@@ -260,6 +396,21 @@ mod tests {
             }
         );
         assert!(serde_json::from_str::<Cmd>(r#"{"cmd":"nope"}"#).is_err());
+        let c: Cmd = serde_json::from_str(r#"{"cmd":"layer","index":1,"power":40}"#).unwrap();
+        assert_eq!(
+            c,
+            Cmd::Layer {
+                index: 1,
+                power: Some(40.0),
+                speed: None,
+                passes: None,
+                enabled: None
+            }
+        );
+        // Every word the page asks for is found, and none has a quote in it.
+        let w = page_words();
+        assert!(w.contains(&"Start") && w.contains(&"Nudge the job"));
+        assert!(w.iter().all(|w| !w.contains('\'') && !w.is_empty()));
         assert_eq!(query_key("/api/state?k=abc&x=1"), Some("abc"));
         assert_eq!(new_token().len(), 12);
     }
@@ -285,8 +436,36 @@ mod tests {
             .call()
             .unwrap();
         assert_eq!(bad.status(), 403);
-        let page = agent.get(format!("{base}/?k=secret")).call().unwrap();
+        let mut page = agent.get(format!("{base}/?k=secret")).call().unwrap();
         assert_eq!(page.status(), 200);
+        let html = page.body_mut().read_to_string().unwrap();
+        assert!(html.contains("manifest.webmanifest?k=secret") && !html.contains("__KEY__"));
+        let mut m = agent
+            .get(format!("{base}/manifest.webmanifest?k=secret"))
+            .call()
+            .unwrap();
+        assert!(m
+            .body_mut()
+            .read_to_string()
+            .unwrap()
+            .contains("/?k=secret"));
+        assert_eq!(
+            agent
+                .get(format!("{base}/icon.png"))
+                .call()
+                .unwrap()
+                .status(),
+            200
+        );
+        r.set_texts("English".into(), json!({"Start": "Start"}));
+        let mut t = agent
+            .get(format!("{base}/api/texts?k=secret"))
+            .call()
+            .unwrap();
+        assert_eq!(
+            t.body_mut().read_to_string().unwrap(),
+            r#"{"Start":"Start"}"#
+        );
         agent
             .post(format!("{base}/api/cmd?k=secret"))
             .send(r#"{"cmd":"home_all"}"#)

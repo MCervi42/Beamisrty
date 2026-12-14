@@ -66,8 +66,9 @@ the printer's screen) switches Klipper between printer mode and laser mode.
 <td valign="top">
 
 ### 📱 Run it from your phone
-Design on the computer, walk to the machine, scan a QR code: home, jog,
-pointer, place, frame, start and stop from your phone. No app to install.
+Design on the computer, walk to the machine, scan a QR code: tap the bed to
+send the laser anywhere, place and frame the job, change layers, start and
+stop from your phone. No app to install.
 
 </td>
 </tr>
@@ -103,7 +104,24 @@ the bar at the top, so you always know what's left.
 
 Tools › **Phone control** serves a page on your network with its own secret
 key. Scan the QR code with the phone's camera; the phone needs only a
-browser.
+browser. Five tabs:
+
+- **Job:** progress and time left, pause, stop, job speed (50–150 %) while it
+  runs, the ready lights, the checklist and Start. A beep, a buzz and a big
+  tick when the job is done.
+- **Move:** home, jog (hold an arrow to keep going), Z with its own step,
+  focus, the pointer at a few powers, motors off.
+- **Place:** the bed with the job on it. Tap a point of the job or any spot
+  to send the laser there (pointer on or off), move the job so that point is
+  at the laser, or put the job there. Pick which point of the job is placed,
+  use saved spots, nudge the job, frame the box, the outline or the material.
+- **Layers:** turn layers on or off, change power, speed and passes.
+- **More:** fans, lights and air assist, macros, temperatures, laser or
+  printer mode, messages, emergency stop.
+
+Add the page to the home screen and it opens full screen like an app, key
+included. The screen stays on while the page is open, where the browser
+allows it.
 
 ## ◆ A closer look
 
@@ -177,8 +195,10 @@ Click a section to open it.
 - **Framing at your speed,** with the pointer or with the laser off.
 - **Phone control:** Tools › Phone control serves a page on your network.
   Scan the QR code with your phone and, at the machine, home, move, use the
-  pointer, focus, frame, put the job where the laser is, tick the checklist,
-  start, pause and stop, run macros and switch modes. The design is still
+  pointer, focus, frame, tap the bed to send the laser to any point of the
+  job, place and nudge the job, change layer power, speed and passes, set fans
+  and lights, tick the checklist, start, pause, change the job speed and stop,
+  run macros and switch modes. The design is still
   made on the computer, and Beamistry has to stay open. The address carries
   a secret key; allow Beamistry through the firewall if the page won't open.
 - **Jobs survive the app closing:** the job runs from the printer's own copy,

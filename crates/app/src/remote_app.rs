@@ -42,6 +42,14 @@ pub fn tick(app: &mut App, ctx: &egui::Context) {
     for c in cmds {
         apply(app, c);
     }
+    // The page's words, again whenever the language changes.
+    let lang = format!("{:?}", app.settings.language);
+    if app.remote.as_ref().is_some_and(|r| r.texts_lang != lang) {
+        let t = texts();
+        if let Some(r) = &mut app.remote {
+            r.set_texts(lang, t);
+        }
+    }
     let wants = app.remote.as_ref().is_some_and(Remote::wants_state);
     if wants {
         let v = state(app);
@@ -164,6 +172,97 @@ fn apply(app: &mut App, c: Cmd) {
         Cmd::ForgetJob => app.settings.last_job = None,
         Cmd::Focus if idle => app.move_to_focus(),
         Cmd::ProbeFocus if idle => app.probe_focus_here(),
+        Cmd::LaserTo { x, y, pointer } if idle => {
+            let power = app.settings.profile().pointer_power_pct;
+            if pointer && power > 0.0 {
+                app.pointer_on(power, app.settings.pointer_minutes);
+            }
+            app.move_to(kurbo::Point::new(x, y));
+        }
+        Cmd::PointToLaser { x, y } => match app.laser_xy() {
+            Some(l) if !app.job_running => {
+                crate::bed_points::shift_job(app, kurbo::Point::new(x, y), l);
+                app.info(tr("The job moved: that point is now at the laser."));
+            }
+            _ => app.error(tr("The machine hasn't reported its position yet.")),
+        },
+        Cmd::PlaceAt { x, y } if !app.job_running => {
+            let pl = &mut app.settings.placement;
+            pl.mode = PlaceMode::AtPoint;
+            pl.point = Some([x, y]);
+            app.place_method = crate::position::PlaceMethod::Exact;
+        }
+        Cmd::NudgeJob { dx, dy } if !app.job_running => {
+            if let Some(b) = app.placed_bounds() {
+                let pl = &mut app.settings.placement;
+                let at = pl.anchor.point(b);
+                pl.mode = PlaceMode::AtPoint;
+                pl.point = Some([
+                    at.x + dx.clamp(-500.0, 500.0),
+                    at.y + dy.clamp(-500.0, 500.0),
+                ]);
+                if app.place_method == crate::position::PlaceMethod::AsDrawn {
+                    app.place_method = crate::position::PlaceMethod::Exact;
+                }
+            }
+        }
+        Cmd::Anchor { index } if !app.job_running => {
+            if let Some(&a) = Anchor::ALL.get(index) {
+                // Keep the job where it is: the new anchor's point now.
+                let b = app.placed_bounds();
+                let pl = &mut app.settings.placement;
+                if let (PlaceMode::AtPoint, Some(b)) = (pl.mode, b) {
+                    let p = a.point(b);
+                    pl.point = Some([p.x, p.y]);
+                }
+                pl.anchor = a;
+            }
+        }
+        Cmd::PlaceSaved { index } if !app.job_running => {
+            if let Some(sp) = app.settings.profile().saved_points.get(index).cloned() {
+                let pl = &mut app.settings.placement;
+                pl.mode = PlaceMode::AtPoint;
+                pl.point = Some([sp.x, sp.y]);
+                app.place_method = crate::position::PlaceMethod::Exact;
+            }
+        }
+        Cmd::FrameOutline if idle => app.frame_outline(),
+        Cmd::Layer {
+            index,
+            power,
+            speed,
+            passes,
+            enabled,
+        } if !app.job_running => {
+            let id = app.doc.layers().nth(index).map(|(id, _)| id);
+            if let Some(id) = id {
+                app.checkpoint();
+                if let Some(l) = app.doc.layer_mut(id) {
+                    if let Some(p) = power {
+                        l.settings.power_pct = p.clamp(0.0, 100.0);
+                    }
+                    if let Some(v) = speed {
+                        l.settings.speed_mm_min = v.clamp(1.0, 100_000.0);
+                    }
+                    if let Some(n) = passes {
+                        l.settings.passes = n.clamp(1, 100);
+                    }
+                    if let Some(e) = enabled {
+                        l.enabled = e;
+                    }
+                }
+                app.touched();
+            }
+        }
+        Cmd::Device { index, level } if app.is_connected() => {
+            app.set_device(index, level.clamp(0.0, 1.0));
+        }
+        Cmd::SpeedFactor { percent } if app.is_connected() => {
+            let p = percent.clamp(10.0, 300.0).round();
+            app.speed_factor = p;
+            app.machine.send(Command::RunLines(format!("M220 S{p}")));
+        }
+        Cmd::ZStep { mm } => app.settings.z_step_mm = mm.clamp(0.01, 50.0),
         _ => app.error(tr("Not now: connect first, or wait for the job.")),
     }
 }
@@ -279,12 +378,68 @@ pub fn state(app: &mut App) -> Value {
         .collect();
     let job_bounds = app.placed_bounds();
     let outline = outline(app);
+    let points: Vec<Value> = crate::bed_points::points(app)
+        .iter()
+        .take(400)
+        .map(|k| json!([round2(k.at.x), round2(k.at.y), k.whole_job]))
+        .collect();
+    let layers: Vec<Value> = app
+        .doc
+        .layers()
+        .enumerate()
+        .filter(|(_, (id, _))| app.doc.shapes_on(*id).next().is_some())
+        .map(|(i, (_, l))| {
+            json!({
+                "index": i,
+                "name": l.name,
+                "color": format!("#{:02x}{:02x}{:02x}", l.color[0], l.color[1], l.color[2]),
+                "mode": tr(l.mode.label()),
+                "power": l.settings.power_pct,
+                "speed": l.settings.speed_mm_min,
+                "passes": l.settings.passes,
+                "enabled": l.enabled,
+            })
+        })
+        .collect();
+    let devices: Vec<Value> = prof
+        .devices
+        .iter()
+        .enumerate()
+        .map(|(i, d)| {
+            json!({
+                "index": i,
+                "name": d.name,
+                "kind": tr(d.kind.label()),
+                "level": app.device_levels.get(&i).copied().unwrap_or(0.0),
+                "dimmable": d.dimmable(),
+            })
+        })
+        .collect();
+    let temps: Vec<Value> = app
+        .status
+        .temps
+        .iter()
+        .map(|t| json!({"name": t.name, "actual": t.actual, "target": t.target}))
+        .collect();
+    let saved: Vec<Value> = prof
+        .saved_points
+        .iter()
+        .map(|p| json!({"name": p.name, "x": p.x, "y": p.y}))
+        .collect();
+    let anchor = Anchor::ALL
+        .iter()
+        .position(|a| *a == app.settings.placement.anchor)
+        .unwrap_or(6);
+    let material = app
+        .doc
+        .material
+        .as_ref()
+        .map(|m| json!({"name": m.name, "thickness": m.thickness_mm}));
     let pos = app
         .laser_xy()
         .map(|p| json!([p.x, p.y, app.status.position.map_or(0.0, |q| q[2])]));
     json!({
         "lang": format!("{:?}", app.settings.language),
-        "t": texts(),
         "name": prof.name,
         "link": link,
         "state": app.status.state,
@@ -310,8 +465,18 @@ pub fn state(app: &mut App) -> Value {
             "bounds": job_bounds.map(rect),
             "outline": outline,
             "anchor": tr(app.settings.placement.anchor.label()),
+            "anchor_index": anchor,
             "placed": app.settings.placement.mode == PlaceMode::AtPoint,
+            "points": points,
+            "size": job_bounds.map(|b| json!([b.width(), b.height()])),
         },
+        "layers": layers,
+        "material_info": material,
+        "devices": devices,
+        "temps": temps,
+        "saved": saved,
+        "speed_factor": app.speed_factor,
+        "pointer_power": prof.pointer_power_pct,
         "bed": rect(prof.bed_rect()),
         "material": app.material_rect().map(rect),
         "lamps": lamps,
@@ -345,76 +510,15 @@ pub fn state(app: &mut App) -> Value {
 
 /// The page's words in the app's language.
 fn texts() -> Value {
-    let keys = [
-        "Connect",
-        "Not connected",
-        "Connecting…",
-        "Connected",
-        "Home all",
-        "Home X",
-        "Home Y",
-        "Motors off…",
-        "Move",
-        "Step (mm)",
-        "Pointer",
-        "Laser off",
-        "Frame",
-        "Frame the material",
-        "with the pointer",
-        "Job",
-        "Put the job here",
-        "Middle of the bed",
-        "Checklist",
-        "Start",
-        "Pause",
-        "Resume",
-        "STOP: laser off",
-        "Emergency stop",
-        "Restart firmware",
-        "Macros",
-        "Printer mode",
-        "Laser mode",
-        "Back to printer mode…",
-        "Switch to laser mode…",
-        "Unfinished job",
-        "Continue the job",
-        "Forget it",
-        "Start earlier by",
-        "moves",
-        "Messages",
-        "Not homed",
-        "Homed",
-        "Elapsed",
-        "Remaining",
-        "No job running",
-        "Running",
-        "Paused",
-        "Job complete",
-        "Start the job?",
-        "Turn the motors off? Home again before the next move.",
-        "Stop the job and turn the laser off?",
-        "Halt the printer at once? Klipper needs a restart after.",
-        "Switch modes? Klipper restarts.",
-        "Run this macro?",
-        "Focus",
-        "Move Z to focus",
-        "Touch the material and focus",
-        "Ready",
-        "Not ready",
-        "The design is made on the computer; this page runs it.",
-        "Start unlocks when every light is green or amber.",
-        "Nothing to run: make a design on the computer first.",
-        "Z up",
-        "Z down",
-        "Ready lights",
-        "Where",
-        "Phone control",
-    ];
     let mut m = serde_json::Map::new();
-    for k in keys {
+    for k in crate::remote::page_words() {
         m.insert(k.into(), json!(tr(k)));
     }
     Value::Object(m)
+}
+
+fn round2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
 }
 
 /// The Phone control window: on/off, the address and its QR code.

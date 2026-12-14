@@ -2120,3 +2120,29 @@ Corners and middles of the shapes light up under the mouse. Click one to send th
 Move X, Y and Z, the pointer, homing, motors off, fans and macros, on every page with a canvas. Float it or attach it to a side.	在每个有画布的页面上移动 X、Y、Z，指示光、归零、关闭电机、风扇和宏。可浮动或停靠在侧边。
 5 · Run, and from your phone	5 · 运行，也可用手机
 Run shows the progress and has Pause and Stop. Tools › Phone control lets you do Prepare and Run from your phone at the laser. Help › Take the tour shows this again.	“运行”显示进度，并有暂停和停止。工具 › 手机控制 可让你在激光旁用手机完成准备和运行。帮助 › 开始导览 可再次查看本导览。
+Motors off	关闭电机
+A point of the job	任务上的点
+A point of a shape	形状上的点
+This spot	此位置
+Place	放置
+More	更多
+STOP	停止
+left	剩余
+Stop	停止
+Job speed	任务速度
+This job	此任务
+Hold an arrow to keep moving.	按住箭头可持续移动。
+Tap the bed: a point of the job, or any spot.	点击台面：任务上的点或任意位置。
+Zoom to the job	放大到任务
+Which point of the job	任务的哪一点
+Put it at the laser	放到激光处
+Nudge the job	微移任务
+The box	外框
+The outline	轮廓
+None chosen	未选择
+Changes go to the design on the computer. Undo there if needed.	更改会同步到电脑上的设计，需要时可在电脑上撤销。
+On your home screen	添加到主屏幕
+Add this page to the home screen (Share › Add to Home Screen on iPhone, the ⋮ menu on Android): it opens full screen, like an app, with the key built in.	把此页面添加到主屏幕（iPhone：分享 › 添加到主屏幕；Android：⋮ 菜单）：它会像应用一样全屏打开，并自带密钥。
+OK	好
+Beamistry is not answering. Is it still open on the computer, on the same network? Trying again…	Beamistry 没有响应。它是否仍在电脑上打开，并处于同一网络？正在重试…
+The job moved: that point is now at the laser.	任务已移动：该点现在位于激光处。

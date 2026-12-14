@@ -451,6 +451,8 @@ pub struct App {
     pub bed_points: crate::bed_points::Points,
     /// The guided tour.
     pub tour: crate::welcome::Tour,
+    /// Job speed set from the phone, % (Klipper's M220).
+    pub speed_factor: f64,
     /// Tidying older loose backup files on the printer after connecting.
     pub backup_tidy: Option<std::sync::mpsc::Receiver<Result<usize, String>>>,
     pub pastes: u32,
@@ -673,6 +675,7 @@ impl App {
             bed_points: Default::default(),
             backup_tidy: None,
             tour: Default::default(),
+            speed_factor: 100.0,
             pastes: 0,
             motors_off_ask: false,
             stl: None,

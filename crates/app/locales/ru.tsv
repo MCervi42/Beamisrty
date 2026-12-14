@@ -2120,3 +2120,29 @@ Corners and middles of the shapes light up under the mouse. Click one to send th
 Move X, Y and Z, the pointer, homing, motors off, fans and macros, on every page with a canvas. Float it or attach it to a side.	Перемещение по X, Y и Z, указка, парковка, отключение моторов, вентиляторы и макросы — на каждой странице с холстом. Панель может быть отдельным окном или прикреплена сбоку.
 5 · Run, and from your phone	5 · Запуск — и с телефона
 Run shows the progress and has Pause and Stop. Tools › Phone control lets you do Prepare and Run from your phone at the laser. Help › Take the tour shows this again.	Запуск показывает ход работы, тут же Пауза и Стоп. Инструменты › Управление с телефона позволяет готовить и запускать задание с телефона прямо у лазера. Справка › Пройти обзор покажет это снова.
+Motors off	Выключить моторы
+A point of the job	Точка задания
+A point of a shape	Точка фигуры
+This spot	Это место
+Place	Место
+More	Ещё
+STOP	СТОП
+left	осталось
+Stop	Стоп
+Job speed	Скорость задания
+This job	Это задание
+Hold an arrow to keep moving.	Удерживайте стрелку, чтобы ехать дальше.
+Tap the bed: a point of the job, or any spot.	Нажмите на стол: точку задания или любое место.
+Zoom to the job	Приблизить задание
+Which point of the job	Какая точка задания
+Put it at the laser	Поставить под лазер
+Nudge the job	Подвинуть задание
+The box	Рамка
+The outline	Контур
+None chosen	Не выбран
+Changes go to the design on the computer. Undo there if needed.	Изменения попадают в макет на компьютере. При необходимости отмените их там.
+On your home screen	На главном экране
+Add this page to the home screen (Share › Add to Home Screen on iPhone, the ⋮ menu on Android): it opens full screen, like an app, with the key built in.	Добавьте эту страницу на главный экран (на iPhone: Поделиться › На экран «Домой», на Android: меню ⋮): она откроется на весь экран, как приложение, с уже встроенным ключом.
+OK	ОК
+Beamistry is not answering. Is it still open on the computer, on the same network? Trying again…	Beamistry не отвечает. Он ещё открыт на компьютере, в той же сети? Пробую снова…
+The job moved: that point is now at the laser.	Задание сдвинуто: эта точка теперь под лазером.
