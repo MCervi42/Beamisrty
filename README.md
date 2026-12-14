@@ -22,9 +22,17 @@
 </p>
 
 > [!WARNING]
-> **Early development.** Design, layers, preview, G-code and machine control
-> work, and the Klipper setup has run on real printers. Test at low power,
-> wear glasses rated for your laser, and never leave a running laser.
+> **Laser safety first.** Wear glasses rated for your laser's wavelength,
+> never leave a running laser, and start at low power. Beamistry is free
+> software, given as it is, without any warranty.
+>
+> **Not everything is tested yet.** The core (design, layers, preview, G-code,
+> machine control, Klipper setup) runs on real printers, but some features
+> haven't been tried on every machine yet: phone control, continuing an
+> interrupted job, and some Klipper setups. If something goes wrong or looks
+> odd, please [open an issue](https://github.com/MCervi42/Beamistry/issues)
+> with what you did, your Beamistry version and Klipper's log, or, if you
+> can, [propose the full fix as a pull request](https://github.com/MCervi42/Beamistry/pulls).
 
 ## ✦ Highlights
 
@@ -334,6 +342,8 @@ devices.
 - **Updates from inside the app** (Settings › Updates), checked against the
   release's SHA-256 list; daily checks, test versions and skipping a version
   are up to you.
+- **A guided tour** on first start (ten short stops), and again any time
+  from Help › Take the tour or Settings › General; safety notes to read once.
 - **Languages:** English, Russian and Chinese (simplified). Long texts are
   checked at small window sizes in every language.
 - **Looks:** seven themes, any accent colour, interface size and density, a
@@ -369,13 +379,18 @@ The app can update itself from Settings › Updates.
 - **"Option 'serial' in section 'mcu' must be specified"**: `printer.cfg`
   was replaced by another file. `openlaser.cfg` only *adds* the laser; never
   use it instead of `printer.cfg`.
-- **Restoring:** every config file is backed up before it changes
-  (`<file>.openlaser-backup-<time>`). The Device page and the setup assistant
-  list the backups; Restore puts all files of that moment back and restarts
-  Klipper. The oldest is your config from before Beamistry changed anything
-  and is always kept; of the rest, the newest 10 are kept (change it, or
-  delete backups, on the Device page). A mode switch that works deletes its
-  own copies, as switching back undoes it.
+- **Restoring:** backups live in one folder, `beamistry-backups/`, in the
+  printer's config folder: one subfolder per change (named by date and what
+  it was for: the laser setup, a repair, saving the laser position…), and
+  `original/` with your config from before Beamistry changed anything, kept
+  for good. Of the rest, the newest 10 are kept (change it, or delete
+  backups, on the Device page). The Device page and the setup assistant list
+  them; Restore puts all files of that moment back and restarts Klipper.
+- **Mode switches leave nothing behind:** switching back undoes a switch
+  exactly, so a switch keeps a copy only while it runs, to put things back
+  if Klipper doesn't start. Loose `*.openlaser-backup-*` files from older
+  versions are tidied into the folder the next time Beamistry connects
+  (identical ones merged).
 
 All repairs back up first, keep the current mode, and restart Klipper.
 

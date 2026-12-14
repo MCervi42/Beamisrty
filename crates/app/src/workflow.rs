@@ -90,6 +90,7 @@ pub fn phase_bar(app: &mut App, ui: &mut Ui) {
                 .stroke(Stroke::new(1.0, theme::border())),
         )
         .show(ui, |ui| {
+            crate::welcome::mark(ui.ctx(), "phase-bar", ui.max_rect());
             let current = app.phase;
             let states: Vec<(bool, String)> =
                 Phase::ALL.into_iter().map(|p| phase_state(app, p)).collect();
@@ -544,6 +545,7 @@ pub fn side_panel(app: &mut App, ui: &mut Ui) {
                 .stroke(Stroke::new(1.0, theme::border())),
         )
         .show(ui, |ui| {
+            crate::welcome::mark(ui.ctx(), "side", ui.max_rect());
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| match app.phase {

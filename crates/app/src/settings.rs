@@ -393,6 +393,18 @@ fn general(app: &mut App, ui: &mut Ui) {
             "",
         );
     });
+    ui.add_space(10.0);
+    theme::section_label(ui, t("Help"));
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(t("Take the tour")).clicked() {
+            app.settings_open = false;
+            crate::welcome::Tour::start(app);
+        }
+        if ui.button(t("Read the safety notes again")).clicked() {
+            app.settings_open = false;
+            app.settings.ack_version = 0;
+        }
+    });
 }
 
 /// A clickable tile with a little painted preview.
@@ -2109,8 +2121,5 @@ fn about(app: &mut App, ui: &mut Ui) {
         }
     });
     ui.add_space(10.0);
-    ui.label(
-        RichText::new(t("Wear laser safety glasses rated for your laser's wavelength. Never leave a running laser unattended."))
-            .color(theme::warn()),
-    );
+    crate::welcome::notes(ui);
 }

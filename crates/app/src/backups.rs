@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Restoring Klipper config files from the backups Beamistry makes before
-//! every change (install, mode switch).
+//! every change. They live in `beamistry-backups/` in the printer's config
+//! folder: one folder per change, and `original/` for the config from
+//! before Beamistry changed anything.
 
 use std::sync::mpsc::{channel, Receiver};
 
@@ -39,6 +41,22 @@ fn when(stamp: u64) -> String {
         90..=5399 => tf("{} min ago", &[&(ago / 60)]),
         5400..=172_799 => tf("{} h ago", &[&(ago / 3600)]),
         _ => tf("{} days ago", &[&(ago / 86_400)]),
+    }
+}
+
+/// What a backup was made for, in words.
+pub fn reason_label(set: &BackupSet) -> &'static str {
+    if set.original {
+        return tr("Your config from before Beamistry");
+    }
+    match set.reason.as_str() {
+        "install" => tr("Before the laser setup"),
+        "repair" => tr("Before a repair"),
+        "laser-position" => tr("Before saving the laser position"),
+        "mode-switch" => tr("Before a mode switch"),
+        "mode-switch-unfinished" => tr("A mode switch that didn't finish"),
+        "before-restore" => tr("Before a restore"),
+        _ => tr("Older backup"),
     }
 }
 
@@ -110,9 +128,15 @@ pub fn panel(app: &mut App, ui: &mut Ui, url: &str) {
                 if ui.button(tr("Show backups")).clicked() {
                     let (tx, rx) = channel();
                     let url = url.to_string();
+                    let keep = app.settings.backups_keep;
                     std::thread::spawn(move || {
                         let r = Setup::new(&url)
-                            .and_then(|s| s.backup_sets())
+                            .and_then(|s| {
+                                // Loose files from older versions go into
+                                // the folder first.
+                                let _ = s.tidy_older_backups(keep);
+                                s.backup_sets()
+                            })
                             .map_err(|e| e.to_string());
                         let _ = tx.send(Job::List(r));
                     });
@@ -129,7 +153,7 @@ pub fn panel(app: &mut App, ui: &mut Ui, url: &str) {
                 ui.label(tr("Keep the newest"));
                 ui.add(crate::calc::drag(&mut keep).range(0..=100))
                     .on_hover_text(tr(
-                        "Older ones are deleted after each change. The oldest, your config from before Beamistry, always stays. 0 keeps everything.",
+                        "Older ones are deleted after each change. Your config from before Beamistry always stays. 0 keeps everything.",
                     ));
                 prune = ui
                     .add_enabled(
@@ -158,17 +182,21 @@ pub fn panel(app: &mut App, ui: &mut Ui, url: &str) {
             } else {
                 ui.label(
                     RichText::new(tr(
-                        "Newest first. The oldest one is your config from before Beamistry changed anything.",
+                        "Newest first, in the beamistry-backups folder of the printer's config. Your config from before Beamistry is always kept.",
                     ))
                     .color(theme::muted())
                     .size(12.0),
                 );
             }
             for (i, set) in sets.iter().enumerate().take(12) {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(when(set.stamp)).strong());
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(reason_label(set)).strong());
+                    if !set.original {
+                        ui.label(RichText::new(when(set.stamp)).color(theme::muted()));
+                    }
                     let names: Vec<&str> = set.files.iter().map(|(o, _)| o.as_str()).collect();
-                    ui.label(RichText::new(names.join(", ")).color(theme::muted()).size(12.0));
+                    ui.label(RichText::new(names.join(", ")).color(theme::muted()).size(12.0))
+                        .on_hover_text(set.dir.clone().unwrap_or_default());
                     if b.confirm == Some(i) {
                         if ui
                             .add(theme::primary_button(tr("Yes, restore")))
@@ -201,7 +229,7 @@ pub fn panel(app: &mut App, ui: &mut Ui, url: &str) {
                         if ui.button(tr("Restore")).clicked() {
                             b.confirm = Some(i);
                         }
-                        if ui.button(tr("Delete")).clicked() {
+                        if !set.original && ui.button(tr("Delete")).clicked() {
                             b.confirm_delete = Some(i);
                         }
                     }

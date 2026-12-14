@@ -91,6 +91,7 @@ pub fn attached(app: &mut App, ui: &mut egui::Ui) {
                 .stroke(egui::Stroke::new(1.0, theme::border())),
         )
         .show(ui, |ui| {
+            crate::welcome::mark(ui.ctx(), "dock", ui.max_rect());
             place_row(app, ui, &title);
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
@@ -121,7 +122,7 @@ pub fn show(app: &mut App, ctx: &egui::Context, area: egui::Rect) {
         .collapsible(true)
         .constrain_to(area)
         .open(&mut open);
-    win.show(ctx, |ui| {
+    let shown = win.show(ctx, |ui| {
         ui.set_width(300.0);
         ui.horizontal(|ui| {
             ui.label(
@@ -148,6 +149,9 @@ pub fn show(app: &mut App, ctx: &egui::Context, area: egui::Rect) {
             .max_height((area.height() - 80.0).max(200.0))
             .show(ui, |ui| body(app, ui));
     });
+    if let Some(r) = shown {
+        crate::welcome::mark(ctx, "dock", r.response.rect);
+    }
     app.settings.dock_open = open && app.settings.dock_open;
     motors_off_dialog(app, ctx);
 }

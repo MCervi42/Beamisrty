@@ -2068,3 +2068,55 @@ The job runs where it sits on the canvas. Put the material under it.	任务按�
 Move the laser (with the pointer) to a spot on your material, then put a corner or the middle of the job there. Best for offcuts.	将激光（带指示光）移到材料上的某处，然后把任务的角或中心放在那里。适合边角料。
 One click: the job in a corner or the middle of the bed, or of the marked material.	一键把任务放到台面或标记材料的角或中心。
 Type where a point of the job goes, or use a saved spot (a jig, a fence corner).	输入任务某点的位置，或使用已保存的位置（夹具、靠山角）。
+Tidied {} old backup files on the printer into the beamistry-backups folder.	已将打印机上 {} 个旧备份文件整理到 beamistry-backups 文件夹。
+Your config from before Beamistry	Beamistry 之前的配置
+Before the laser setup	激光设置之前
+Before a repair	修复之前
+Before saving the laser position	保存激光位置之前
+Before a mode switch	切换模式之前
+A mode switch that didn't finish	未完成的模式切换
+Before a restore	恢复之前
+Older backup	旧备份
+Older ones are deleted after each change. Your config from before Beamistry always stays. 0 keeps everything.	每次更改后会删除更旧的备份。Beamistry 之前的配置始终保留。0 表示全部保留。
+Newest first, in the beamistry-backups folder of the printer's config. Your config from before Beamistry is always kept.	最新的在前，位于打印机配置的 beamistry-backups 文件夹中。Beamistry 之前的配置始终保留。
+Take the tour	开始导览
+Safety notes	安全须知
+Report a problem…	报告问题…
+Read the safety notes again	再次阅读安全须知
+Laser safety	激光安全
+Wear safety glasses rated for your laser's wavelength, and so must anyone nearby.	佩戴适合你激光波长的防护眼镜，旁边的人也要佩戴。
+Never leave a running laser. Keep a fire extinguisher close and the area clear.	激光运行时切勿离开。附近备好灭火器，周围保持整洁。
+Some materials give off toxic or corrosive fumes (PVC, vinyl, some plastics): never laser them. Vent the fumes outside.	某些材料会释放有毒或腐蚀性烟雾（PVC、乙烯基、部分塑料）：切勿用激光加工。将烟雾排到室外。
+Start at low power and check the position with the pointer before a real job.	先用低功率，正式任务前用指示光检查位置。
+Not everything is tested yet	尚未全部测试
+Beamistry is young. Some features haven't been tried on every machine yet (phone control, continuing an interrupted job, some Klipper setups). If something goes wrong or looks odd, please tell us: open an issue on GitHub with what you did, your Beamistry version and Klipper's log. If you can fix it, a pull request with the full fix is very welcome.	Beamistry 还很年轻。部分功能尚未在所有机器上测试过（手机控制、继续中断的任务、某些 Klipper 配置）。如果出现问题或看起来不对，请告诉我们：在 GitHub 上提交 issue，写明你的操作、Beamistry 版本和 Klipper 日志。如果你能修复，非常欢迎提交包含完整修复的 pull request。
+Report a problem (GitHub Issues)	报告问题（GitHub Issues）
+Propose a fix (pull request)	提交修复（pull request）
+Beamistry is free software under the GNU AGPL, given as it is, without any warranty. You are responsible for your machine and what it does.	Beamistry 是 GNU AGPL 下的自由软件，按原样提供，不附带任何担保。你对自己的机器及其行为负责。
+Before you start	开始之前
+I have read this and I understand	我已阅读并理解
+Continue	继续
+A quick tour?	快速导览？
+A minute, ten short stops: where everything is and how a job goes from design to the laser. You can take it again any time from Help › Take the tour.	一分钟、十个短站：各功能的位置，以及任务如何从设计到激光。随时可通过 帮助 › 开始导览 再次查看。
+Show me around	带我看看
+Not now	以后再说
+End the tour	结束导览
+Five steps, left to right	五个步骤，从左到右
+Machine, Material, Design, Prepare, Run. Each step shows what's done and what's left; click one to go there.	机器、材料、设计、准备、运行。每一步都显示已完成和剩余的内容；点击即可前往。
+1 · Machine	1 · 机器
+Add your Klipper printer. The setup assistant finds it on the network, asks how the laser is wired, and sets the laser up in Klipper with backups. Swappable heads switch between printer and laser mode here.	添加你的 Klipper 打印机。设置助手会在网络上找到它，询问激光的接线方式，并在 Klipper 中设置激光（带备份）。可更换的打印头也在这里切换打印模式和激光模式。
+2 · Material	2 · 材料
+Pick what you're working with and its thickness. Its operations (cut, score, engrave…) bring power, speed and passes to your layers; make your own and test them with Tools › Material test grid.	选择要加工的材料及其厚度。它的操作（切割、划线、雕刻…）为图层提供功率、速度和遍数；可以自建操作并用 工具 › 材料测试网格 测试。
+3 · Design: tools	3 · 设计：工具
+Draw rectangles, ellipses, polygons, lines and text, or import SVG, DXF, PDF, images and more (File › Import, or drop a file). Make › has boxes, inserts, gears and tests.	绘制矩形、椭圆、多边形、线条和文字，或导入 SVG、DXF、PDF、图片等（文件 › 导入，或拖入文件）。“制作”菜单里有盒子、内衬、齿轮和测试。
+The bed	台面
+The canvas is your machine's real bed. Drag to move, right-click for copy, paste, group and matrix. Number boxes take sums like 90-20.3.	画布就是机器的真实台面。拖动可移动，右键可复制、粘贴、编组和阵列。数字框可以输入算式，如 90-20.3。
+Layers and settings	图层与设置
+Each colour is a layer with its own operation: cut, score or engrave, power, speed, passes, line width. The checklist at the top says what's left before Prepare.	每种颜色是一个图层，有自己的操作：切割、划线或雕刻，以及功率、速度、遍数、线宽。顶部的清单显示进入“准备”前还剩什么。
+4 · Prepare, at the machine	4 · 准备，在机器旁
+Home, place the job on the material (as drawn, at the laser, on the bed or at a point), frame it, focus, and tick the checklist. The lights at the top unlock Start.	归零，把任务放到材料上（按绘制位置、在激光处、在台面上或在某点），走边框，对焦，并勾选检查清单。顶部的指示灯全部就绪后即可开始。
+Click the job	点击任务
+Corners and middles of the shapes light up under the mouse. Click one to send the laser there with the pointer on, or to move the job onto a mark on your material.	鼠标经过时，形状的角和中点会高亮。点击即可让激光带着指示光移到那里，或把任务移到材料上的标记处。
+Move X, Y and Z, the pointer, homing, motors off, fans and macros, on every page with a canvas. Float it or attach it to a side.	在每个有画布的页面上移动 X、Y、Z，指示光、归零、关闭电机、风扇和宏。可浮动或停靠在侧边。
+5 · Run, and from your phone	5 · 运行，也可用手机
+Run shows the progress and has Pause and Stop. Tools › Phone control lets you do Prepare and Run from your phone at the laser. Help › Take the tour shows this again.	“运行”显示进度，并有暂停和停止。工具 › 手机控制 可让你在激光旁用手机完成准备和运行。帮助 › 开始导览 可再次查看本导览。

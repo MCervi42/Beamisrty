@@ -6,7 +6,7 @@
 
 use beamistry_core::geom;
 use beamistry_core::{
-    AirMode, CutOptions, CutSettings, Document, FillGrouping, FillSettings, LayerMode,
+    AirMode, CutOptions, CutSettings, Document, FillGrouping, FillSettings, LayerMode, LineSide,
 };
 use kurbo::{BezPath, PathEl, Point};
 use serde::Serialize;
@@ -150,13 +150,26 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
                 AirMode::On => air.push((ops.len(), true)),
                 AirMode::Off => air.push((ops.len(), false)),
             }
+            // A wide line is engraving: no kerf, tabs, lead-in or overcut on
+            // each of its lines.
+            let cut_opts = if layer.cut.line_width_mm > layer.cut.line_step_mm {
+                CutOptions {
+                    kerf_mm: 0.0,
+                    tabs: 0,
+                    lead_in_mm: 0.0,
+                    overcut_mm: 0.0,
+                    ..layer.cut
+                }
+            } else {
+                layer.cut
+            };
             let cuts = if layer.mode == LayerMode::Line {
                 let paths: Vec<BezPath> = doc
                     .shapes_on(id)
                     .filter(|s| s.image.is_none())
                     .flat_map(|s| widen(&s.path, &layer.cut))
                     .collect();
-                prepare_cuts(paths.iter(), &layer.cut, opts.tolerance_mm)
+                prepare_cuts(paths.iter(), &cut_opts, opts.tolerance_mm)
             } else {
                 Vec::new()
             };
@@ -183,7 +196,7 @@ pub fn plan(doc: &Document, opts: &PlanOptions) -> Toolpath {
                 match layer.mode {
                     LayerMode::Line => {
                         for c in order_cuts(cuts.clone(), pos, layer.cut.inside_first) {
-                            emit_cut(&c, &layer.cut, &cut, &mut ops, &mut pos);
+                            emit_cut(&c, &cut_opts, &cut, &mut ops, &mut pos);
                         }
                     }
                     LayerMode::Fill => {
@@ -275,34 +288,71 @@ fn widen(path: &BezPath, o: &CutOptions) -> Vec<BezPath> {
             .iter()
             .map(|r| r.iter().map(|p| [p.x, p.y]).collect())
             .collect()]);
+        // Sharp corners: every line keeps the shape's own corners, as the
+        // lines of a bold letter do. Round ones drift further from the
+        // shape with every line.
         for &d in &offs {
-            if let Some(p) = geom::offset(&closed, d, geom::Corners::Round) {
+            if let Some(p) = geom::offset(&closed, d, geom::Corners::Sharp) {
                 out.push(p);
             }
         }
     }
-    if !f.open.is_empty() {
-        let mut open = BezPath::new();
-        for line in &f.open {
-            for (i, p) in line.iter().enumerate() {
-                if i == 0 {
-                    open.move_to(*p);
-                } else {
-                    open.line_to(*p);
+    // An open line (a single-line font, a drawn line): lines alongside it,
+    // the same way, across the width.
+    let centred = LineSide::Centre.offsets(o.line_width_mm, o.line_step_mm);
+    for line in &f.open {
+        for &d in &centred {
+            let pts = offset_polyline(line, d);
+            if pts.len() >= 2 {
+                let mut p = BezPath::new();
+                p.move_to(pts[0]);
+                for q in &pts[1..] {
+                    p.line_to(*q);
                 }
-            }
-        }
-        out.push(open.clone());
-        // A line has no inside or outside: loops out to half the width.
-        let step = o.line_step_mm.max(0.01);
-        let mut d = step;
-        while d <= o.line_width_mm / 2.0 + 1e-9 {
-            if let Some(p) = geom::offset(&open, d, geom::Corners::Round) {
                 out.push(p);
             }
-            d += step;
         }
     }
+    out
+}
+
+/// A polyline moved sideways by `d` (+ to the left of its direction), with
+/// sharp corners (cut off past four times `d`, so spikes don't shoot out).
+fn offset_polyline(pts: &[Point], d: f64) -> Vec<Point> {
+    let pts: Vec<Point> = pts
+        .iter()
+        .copied()
+        .fold(Vec::new(), |mut v: Vec<Point>, p| {
+            if v.last().is_none_or(|q| q.distance(p) > 1e-6) {
+                v.push(p);
+            }
+            v
+        });
+    if pts.len() < 2 || d.abs() < 1e-9 {
+        return pts;
+    }
+    let normal = |a: Point, b: Point| {
+        let v = (b - a).normalize();
+        kurbo::Vec2::new(-v.y, v.x)
+    };
+    let n = pts.len();
+    let mut out = Vec::with_capacity(n);
+    out.push(pts[0] + normal(pts[0], pts[1]) * d);
+    for i in 1..n - 1 {
+        let n1 = normal(pts[i - 1], pts[i]);
+        let n2 = normal(pts[i], pts[i + 1]);
+        let bis = n1 + n2;
+        let len = bis.hypot();
+        let cos = if len > 1e-9 { (bis / len).dot(n1) } else { 0.0 };
+        if cos > 0.25 {
+            out.push(pts[i] + bis / len * (d / cos));
+        } else {
+            // Too sharp a turn: cut the corner off.
+            out.push(pts[i] + n1 * d);
+            out.push(pts[i] + n2 * d);
+        }
+    }
+    out.push(pts[n - 1] + normal(pts[n - 2], pts[n - 1]) * d);
     out
 }
 
@@ -984,6 +1034,23 @@ mod tests {
         assert_eq!(travels(&doc), 4);
         // No more than a step: one line.
         assert_eq!(LineSide::Centre.offsets(0.1, 0.25), vec![0.0]);
+    }
+
+    #[test]
+    fn open_lines_widen_alongside_themselves() {
+        let line = [
+            Point::new(0.0, 0.0),
+            Point::new(10.0, 0.0),
+            Point::new(10.0, 10.0),
+        ];
+        let left = super::offset_polyline(&line, 0.5);
+        // Same direction, half a millimetre to the left, a sharp corner.
+        assert_eq!(left.len(), 3);
+        assert!((left[0] - Point::new(0.0, 0.5)).hypot() < 1e-9);
+        assert!((left[1] - Point::new(9.5, 0.5)).hypot() < 1e-9);
+        assert!((left[2] - Point::new(9.5, 10.0)).hypot() < 1e-9);
+        let right = super::offset_polyline(&line, -0.5);
+        assert!((right[1] - Point::new(10.5, -0.5)).hypot() < 1e-9);
     }
 
     #[test]

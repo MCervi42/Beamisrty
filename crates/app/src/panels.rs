@@ -38,6 +38,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                 .inner_margin(Margin::symmetric(8, 4)),
         )
         .show(ui, |ui| {
+            crate::welcome::mark(ui.ctx(), "menu", ui.max_rect());
             egui::MenuBar::new().ui(ui, |ui| {
                 let logo = theme::logo(ui.ctx());
                 let r = ui
@@ -336,6 +337,16 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     app.settings_open = true;
                 }
                 ui.menu_button(tr("Help"), |ui| {
+                    if menu_item(ui, tr("Take the tour"), None, app.tour.step.is_none()) {
+                        crate::welcome::Tour::start(app);
+                    }
+                    if menu_item(ui, tr("Safety notes"), None, true) {
+                        app.settings.ack_version = 0;
+                    }
+                    if menu_item(ui, tr("Report a problem…"), None, true) {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab("https://github.com/MCervi42/Beamistry/issues"));
+                    }
+                    ui.separator();
                     if menu_item(ui, tr("How Beamistry works"), None, true) {
                         app.settings.intro_hidden = false;
                         crate::workflow::go(app, crate::app::Phase::Machine);
@@ -440,6 +451,7 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
                 .stroke(Stroke::new(1.0, theme::border())),
         )
         .show(ui, |ui| {
+            crate::welcome::mark(ui.ctx(), "toolbar", ui.max_rect());
             ui.spacing_mut().item_spacing.y = 6.0;
             let size = 36.0;
             for (tool, icon, tip) in [
@@ -553,6 +565,7 @@ pub fn right_panel(app: &mut App, ui: &mut Ui) {
                 .stroke(Stroke::new(1.0, theme::border())),
         )
         .show(ui, |ui| {
+            crate::welcome::mark(ui.ctx(), "side", ui.max_rect());
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| cuts_tab(app, ui));

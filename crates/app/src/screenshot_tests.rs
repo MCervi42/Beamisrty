@@ -312,6 +312,11 @@ fn stress() {
             app.material_edit = Some((app.settings.materials[0].clone(), false));
         }),
         ("design", |app| app.phase = Phase::Design),
+        ("safety-notes", |app| app.settings.ack_version = 0),
+        ("tour", |app| {
+            crate::welcome::Tour::start(app);
+            app.tour.step = Some(6);
+        }),
         ("settings-editing", |app| {
             app.settings_open = true;
             app.settings_tab = crate::settings::Tab::Editing;
@@ -1498,6 +1503,24 @@ fn screenshots() {
         app.place_method = crate::position::PlaceMethod::AtLaser;
         app.settings.placement.mode = beamistry_core::placement::PlaceMode::AtPoint;
         app.settings.placement.point = Some([120.0, 80.0]);
+    });
+    shoot("56-safety-notes", |app| {
+        app.phase = Phase::Machine;
+        app.settings.ack_version = 0;
+    });
+    shoot("57-tour-offer", |app| {
+        app.phase = Phase::Machine;
+        app.settings.tour_offered = false;
+    });
+    shoot("58-tour-design", |app| {
+        app.phase = Phase::Design;
+        crate::welcome::Tour::start(app);
+        app.tour.step = Some(3);
+    });
+    shoot("59-tour-prepare", |app| {
+        app.phase = Phase::Prepare;
+        crate::welcome::Tour::start(app);
+        app.tour.step = Some(7);
     });
     shoot("15-settings", |app| {
         app.phase = Phase::Design;

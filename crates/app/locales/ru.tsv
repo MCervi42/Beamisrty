@@ -2068,3 +2068,55 @@ The job runs where it sits on the canvas. Put the material under it.	Задан�
 Move the laser (with the pointer) to a spot on your material, then put a corner or the middle of the job there. Best for offcuts.	Подведите лазер (с указкой) к месту на материале и поставьте туда угол или середину задания. Удобно для обрезков.
 One click: the job in a corner or the middle of the bed, or of the marked material.	Одним щелчком: задание в угол или в середину стола либо отмеченного материала.
 Type where a point of the job goes, or use a saved spot (a jig, a fence corner).	Введите, куда встаёт точка задания, или выберите сохранённую (оснастка, угол упора).
+Tidied {} old backup files on the printer into the beamistry-backups folder.	Старые резервные копии на принтере ({} файлов) убраны в папку beamistry-backups.
+Your config from before Beamistry	Ваш конфиг до Beamistry
+Before the laser setup	Перед настройкой лазера
+Before a repair	Перед исправлением
+Before saving the laser position	Перед сохранением положения лазера
+Before a mode switch	Перед сменой режима
+A mode switch that didn't finish	Незавершённая смена режима
+Before a restore	Перед восстановлением
+Older backup	Старая копия
+Older ones are deleted after each change. Your config from before Beamistry always stays. 0 keeps everything.	Более старые удаляются после каждого изменения. Ваш конфиг до Beamistry остаётся всегда. 0 — хранить все.
+Newest first, in the beamistry-backups folder of the printer's config. Your config from before Beamistry is always kept.	Сначала новые; лежат в папке beamistry-backups в конфигурации принтера. Ваш конфиг до Beamistry хранится всегда.
+Take the tour	Пройти обзор
+Safety notes	Правила безопасности
+Report a problem…	Сообщить о проблеме…
+Read the safety notes again	Прочитать правила безопасности снова
+Laser safety	Лазерная безопасность
+Wear safety glasses rated for your laser's wavelength, and so must anyone nearby.	Надевайте защитные очки для длины волны вашего лазера — и все, кто рядом, тоже.
+Never leave a running laser. Keep a fire extinguisher close and the area clear.	Не оставляйте работающий лазер без присмотра. Держите огнетушитель рядом, а место — свободным.
+Some materials give off toxic or corrosive fumes (PVC, vinyl, some plastics): never laser them. Vent the fumes outside.	Некоторые материалы выделяют ядовитые или едкие пары (ПВХ, винил, некоторые пластики): не обрабатывайте их лазером. Выводите дым наружу.
+Start at low power and check the position with the pointer before a real job.	Начинайте с малой мощности и проверяйте положение указкой перед настоящим заданием.
+Not everything is tested yet	Ещё не всё проверено
+Beamistry is young. Some features haven't been tried on every machine yet (phone control, continuing an interrupted job, some Klipper setups). If something goes wrong or looks odd, please tell us: open an issue on GitHub with what you did, your Beamistry version and Klipper's log. If you can fix it, a pull request with the full fix is very welcome.	Beamistry ещё молод. Некоторые функции проверены не на всех станках (управление с телефона, продолжение прерванного задания, некоторые настройки Klipper). Если что-то пошло не так или выглядит странно, сообщите нам: создайте issue на GitHub — что вы делали, версия Beamistry и журнал Klipper. Если можете исправить — будем очень рады pull request с полным исправлением.
+Report a problem (GitHub Issues)	Сообщить о проблеме (GitHub Issues)
+Propose a fix (pull request)	Предложить исправление (pull request)
+Beamistry is free software under the GNU AGPL, given as it is, without any warranty. You are responsible for your machine and what it does.	Beamistry — свободная программа под лицензией GNU AGPL, предоставляется как есть, без каких-либо гарантий. Вы отвечаете за свой станок и за то, что он делает.
+Before you start	Перед началом
+I have read this and I understand	Я прочитал(а) и понимаю
+Continue	Продолжить
+A quick tour?	Короткий обзор?
+A minute, ten short stops: where everything is and how a job goes from design to the laser. You can take it again any time from Help › Take the tour.	Минута, десять коротких остановок: где что находится и как задание проходит путь от макета до лазера. Пройти снова можно в любой момент: Справка › Пройти обзор.
+Show me around	Покажите
+Not now	Не сейчас
+End the tour	Закончить обзор
+Five steps, left to right	Пять шагов, слева направо
+Machine, Material, Design, Prepare, Run. Each step shows what's done and what's left; click one to go there.	Станок, Материал, Макет, Подготовка, Запуск. Каждый шаг показывает, что сделано и что осталось; нажмите шаг, чтобы перейти к нему.
+1 · Machine	1 · Станок
+Add your Klipper printer. The setup assistant finds it on the network, asks how the laser is wired, and sets the laser up in Klipper with backups. Swappable heads switch between printer and laser mode here.	Добавьте свой принтер с Klipper. Помощник найдёт его в сети, спросит, как подключён лазер, и настроит лазер в Klipper с резервными копиями. Здесь же сменные головки переключаются между режимами печати и лазера.
+2 · Material	2 · Материал
+Pick what you're working with and its thickness. Its operations (cut, score, engrave…) bring power, speed and passes to your layers; make your own and test them with Tools › Material test grid.	Выберите материал и его толщину. Его операции (резка, надрез, гравировка…) задают слоям мощность, скорость и проходы; создавайте свои и проверяйте их через Инструменты › Тестовая сетка материала.
+3 · Design: tools	3 · Макет: инструменты
+Draw rectangles, ellipses, polygons, lines and text, or import SVG, DXF, PDF, images and more (File › Import, or drop a file). Make › has boxes, inserts, gears and tests.	Рисуйте прямоугольники, эллипсы, многоугольники, линии и текст или импортируйте SVG, DXF, PDF, изображения и другое (Файл › Импорт или перетащите файл). В меню «Создать» — коробки, вставки, шестерни и тесты.
+The bed	Стол
+The canvas is your machine's real bed. Drag to move, right-click for copy, paste, group and matrix. Number boxes take sums like 90-20.3.	Холст — это настоящий стол вашего станка. Перетаскивайте фигуры; правый щелчок — копирование, вставка, группировка и матрица. В числовые поля можно вводить выражения вроде 90-20.3.
+Layers and settings	Слои и настройки
+Each colour is a layer with its own operation: cut, score or engrave, power, speed, passes, line width. The checklist at the top says what's left before Prepare.	Каждый цвет — слой со своей операцией: резка, надрез или гравировка, мощность, скорость, проходы, ширина линии. Список вверху показывает, что осталось до Подготовки.
+4 · Prepare, at the machine	4 · Подготовка, у станка
+Home, place the job on the material (as drawn, at the laser, on the bed or at a point), frame it, focus, and tick the checklist. The lights at the top unlock Start.	Запаркуйте оси, разместите задание на материале (как нарисовано, под лазером, на столе или в точке), обведите рамку, сфокусируйте и отметьте чек-лист. Индикаторы вверху открывают кнопку Старт.
+Click the job	Щёлкните задание
+Corners and middles of the shapes light up under the mouse. Click one to send the laser there with the pointer on, or to move the job onto a mark on your material.	Углы и середины фигур подсвечиваются под курсором. Щёлкните, чтобы отправить туда лазер с указкой или сдвинуть задание на метку на материале.
+Move X, Y and Z, the pointer, homing, motors off, fans and macros, on every page with a canvas. Float it or attach it to a side.	Перемещение по X, Y и Z, указка, парковка, отключение моторов, вентиляторы и макросы — на каждой странице с холстом. Панель может быть отдельным окном или прикреплена сбоку.
+5 · Run, and from your phone	5 · Запуск — и с телефона
+Run shows the progress and has Pause and Stop. Tools › Phone control lets you do Prepare and Run from your phone at the laser. Help › Take the tour shows this again.	Запуск показывает ход работы, тут же Пауза и Стоп. Инструменты › Управление с телефона позволяет готовить и запускать задание с телефона прямо у лазера. Справка › Пройти обзор покажет это снова.

@@ -225,6 +225,10 @@ pub struct Settings {
     pub history: Vec<crate::history::JobRecord>,
     /// The "how it works" strip on the Machine page was closed.
     pub intro_hidden: bool,
+    /// Which safety notes were acknowledged (see `welcome::ACK_VERSION`).
+    pub ack_version: u32,
+    /// The guided tour was offered (taken or not).
+    pub tour_offered: bool,
 }
 
 impl Default for Settings {
@@ -275,6 +279,8 @@ impl Default for Settings {
             snap: Default::default(),
             history: Vec::new(),
             intro_hidden: false,
+            ack_version: 0,
+            tour_offered: false,
         }
     }
 }
@@ -443,6 +449,10 @@ pub struct App {
     pub place_method: crate::position::PlaceMethod,
     /// Clickable points of the job on the bed.
     pub bed_points: crate::bed_points::Points,
+    /// The guided tour.
+    pub tour: crate::welcome::Tour,
+    /// Tidying older loose backup files on the printer after connecting.
+    pub backup_tidy: Option<std::sync::mpsc::Receiver<Result<usize, String>>>,
     pub pastes: u32,
     /// The motors-off question is open.
     pub motors_off_ask: bool,
@@ -552,6 +562,11 @@ impl App {
         let ctx = cc.egui_ctx.clone();
         let machine = MachineHandle::spawn(move || ctx.request_repaint());
         let mut app = Self::with_parts(settings, machine);
+        if cfg!(test) {
+            // Tests show the safety notes and the tour only when they ask.
+            app.settings.ack_version = crate::welcome::ACK_VERSION;
+            app.settings.tour_offered = true;
+        }
         app.store = store;
         if let Some(note) = load_note.filter(|n| !n.dropped.is_empty()) {
             let aside = note
@@ -656,6 +671,8 @@ impl App {
             phone_open: false,
             place_method: Default::default(),
             bed_points: Default::default(),
+            backup_tidy: None,
+            tour: Default::default(),
             pastes: 0,
             motors_off_ask: false,
             stl: None,
@@ -1613,10 +1630,37 @@ impl App {
                 self.connect();
             }
         }
+        if let Some(rx) = &self.backup_tidy {
+            if let Ok(r) = rx.try_recv() {
+                self.backup_tidy = None;
+                match r {
+                    Ok(0) => {}
+                    Ok(n) => self.info(tf(
+                        "Tidied {} old backup files on the printer into the beamistry-backups folder.",
+                        &[&n],
+                    )),
+                    Err(e) => self.log(format!("Tidying backups: {e}")),
+                }
+            }
+        }
         for ev in self.machine.drain() {
             match ev {
                 Event::Connected { description } => {
                     self.log(format!("Connected: {description}"));
+                    // Older versions left backups next to the config: move
+                    // them into beamistry-backups/ once, in the background.
+                    let url = self.settings.profile().connection.url().to_string();
+                    let keep = self.settings.backups_keep;
+                    if !url.is_empty() && !cfg!(test) {
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        std::thread::spawn(move || {
+                            let r = beamistry_drivers::setup::Setup::new(&url)
+                                .and_then(|s| s.tidy_older_backups(keep))
+                                .map_err(|e| e.to_string());
+                            let _ = tx.send(r);
+                        });
+                        self.backup_tidy = Some(rx);
+                    }
                     if self.reconnect.take().is_some() {
                         self.info(tr("Reconnected to the printer"));
                     }
@@ -2561,16 +2605,18 @@ impl eframe::App for App {
         };
         match self.phase {
             Phase::Machine => {
-                egui::CentralPanel::no_frame().show(ui, |ui| {
+                let r = egui::CentralPanel::no_frame().show(ui, |ui| {
                     ease_in(ui);
                     pages::machine_page(self, ui)
                 });
+                crate::welcome::mark(&ctx, "page", r.response.rect);
             }
             Phase::Material => {
-                egui::CentralPanel::no_frame().show(ui, |ui| {
+                let r = egui::CentralPanel::no_frame().show(ui, |ui| {
                     ease_in(ui);
                     pages::material_page(self, ui)
                 });
+                crate::welcome::mark(&ctx, "page", r.response.rect);
             }
             Phase::Design => {
                 panels::status_bar(self, ui);
@@ -2581,6 +2627,7 @@ impl eframe::App for App {
                     .show(ui, |ui| canvas::show(self, ui))
                     .response
                     .rect;
+                crate::welcome::mark(&ctx, "canvas", area);
                 crate::dock::show(self, &ctx, area);
             }
             Phase::Device => {
@@ -2597,6 +2644,7 @@ impl eframe::App for App {
                     .show(ui, |ui| canvas::show(self, ui))
                     .response
                     .rect;
+                crate::welcome::mark(&ctx, "canvas", area);
                 crate::dock::show(self, &ctx, area);
             }
         }
@@ -2612,6 +2660,7 @@ impl eframe::App for App {
         crate::controls::head_confirm_dialog(self, &ctx);
         crate::remote_app::window(self, &ctx);
         crate::bed_points::popup(self, &ctx);
+        crate::welcome::show(self, &ctx);
         crate::materials_ui::editor_window(self, &ctx);
         crate::edit::windows(self, &ctx);
         crate::make_ui::window(self, &ctx);

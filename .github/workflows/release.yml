@@ -96,8 +96,20 @@ jobs:
           mkdir -p dist/dmg
           cp -R "$APP" dist/dmg/
           ln -s /Applications dist/dmg/Applications
-          hdiutil create -volname "Beamistry" -srcfolder dist/dmg -ov -format UDZO \
-            "dist/Beamistry-${VERSION}-macOS.dmg"
+          # hdiutil guesses the image size from the folder and sometimes
+          # guesses too small ("No space left on device"): give it the size,
+          # with room to spare, and try again if it still fails.
+          SIZE_MB=$(( $(du -sm dist/dmg | cut -f1) + 64 ))
+          for attempt in 1 2 3; do
+            if hdiutil create -volname "Beamistry" -srcfolder dist/dmg -ov \
+                -fs HFS+ -size "${SIZE_MB}m" -format UDZO \
+                "dist/Beamistry-${VERSION}-macOS.dmg"; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            SIZE_MB=$(( SIZE_MB * 2 ))
+            sleep 5
+          done
 
       - uses: actions/upload-artifact@v4
         with:

@@ -53,6 +53,7 @@ mod theme;
 mod tools;
 mod update;
 mod webcam;
+mod welcome;
 mod workflow;
 
 #[cfg(test)]
