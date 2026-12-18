@@ -420,6 +420,9 @@ pub struct App {
     /// The phase to return to from the Device page.
     pub last_flow_phase: Phase,
     pub settings_open: bool,
+    /// Help › Settings explained, and the topic it shows.
+    pub explain_open: bool,
+    pub explain_topic: &'static str,
     pub settings_tab: crate::settings::Tab,
     pub pcb: Option<crate::pcb_dialog::PcbDialog>,
     pub tools: Option<crate::tools::ToolDialog>,
@@ -653,6 +656,8 @@ impl App {
             material_edit: None,
             last_flow_phase: Phase::Design,
             settings_open: false,
+            explain_open: false,
+            explain_topic: "power",
             settings_tab: crate::settings::Tab::General,
             pcb: None,
             show_image_result: false,
@@ -2653,6 +2658,7 @@ impl eframe::App for App {
         }
         panels::dialogs(self, &ctx);
         crate::settings::window(self, &ctx);
+        crate::help::window(self, &ctx);
         crate::pcb_dialog::window(self, &ctx);
         crate::tools::window(self, &ctx);
         crate::laser_test::window(self, &ctx);

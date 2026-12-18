@@ -135,6 +135,8 @@ allows it.
 | **Machine panel:** floating or attached to the side (press J) | **Klipper setup:** every change shown before it's installed |
 | ![Folding cardboard boxes](docs/screens/39b-folding-box.png) | ![Phone control window with its QR code](docs/screens/50-phone-control.png) |
 | **Make:** folding boxes, trays, foam inserts, gears, QR codes | **Phone control:** one QR code, a secret key |
+| ![A setting explained where it is used](docs/screens/61-explained-offset.png) | ![Settings explained](docs/screens/63-settings-explained.png) |
+| **Explanations:** point at a setting to see what it does | **Settings explained:** every setting with a picture |
 
 <p align="center">More screenshots in <a href="docs/screens/"><code>docs/screens/</code></a>.</p>
 
@@ -364,6 +366,13 @@ devices.
   are up to you.
 - **A guided tour** on first start (ten short stops), and again any time
   from Help › Take the tour or Settings › General; safety notes to read once.
+- **Every setting explained, with a picture:** rest the pointer on a setting
+  (or the small i beside its name) and a card shows what it does, with a
+  small moving drawing: power, speed, passes, fill angle, overscan, kerf,
+  tabs, lead-ins, image modes, focus, offsets and more. Help › Settings
+  explained has them all in one place, with search.
+- **Clear settings:** sections with icons, settings in rounded groups, the
+  long calibration list folded away until you need it.
 - **Languages:** English, Russian and Chinese (simplified). Long texts are
   checked at small window sizes in every language.
 - **Looks:** seven themes, any accent colour, interface size and density, a

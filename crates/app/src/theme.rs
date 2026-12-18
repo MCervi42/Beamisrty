@@ -661,7 +661,7 @@ pub fn apply(ctx: &egui::Context, a: &Appearance) {
         v.window_fill = pal.panel;
         v.window_stroke = Stroke::new(1.0, pal.border_hi.gamma_multiply(0.8));
         v.window_corner_radius = CornerRadius::same(card_radius().saturating_add(4));
-        v.menu_corner_radius = CornerRadius::same(card_radius());
+        v.menu_corner_radius = CornerRadius::same(card_radius().saturating_add(2));
         v.window_shadow = Shadow {
             offset: [0, 12],
             blur: 40,
@@ -669,10 +669,10 @@ pub fn apply(ctx: &egui::Context, a: &Appearance) {
             color: Color32::from_black_alpha(if dark { 150 } else { 50 }),
         };
         v.popup_shadow = Shadow {
-            offset: [0, 6],
-            blur: 18,
+            offset: [0, 10],
+            blur: 30,
             spread: 0,
-            color: Color32::from_black_alpha(if dark { 120 } else { 40 }),
+            color: Color32::from_black_alpha(if dark { 140 } else { 45 }),
         };
         v.extreme_bg_color = if dark { pal.bg } else { pal.surface };
         v.faint_bg_color = pal.surface;

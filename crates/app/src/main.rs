@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // no console window on Windows
 
 mod app;
+mod art;
 mod backups;
 mod beam_dir;
 mod bed_cal;
@@ -20,6 +21,7 @@ mod export_ui;
 mod focus_cal;
 mod follow_ui;
 mod fonts;
+mod help;
 mod history;
 mod hud;
 mod i18n;
@@ -35,6 +37,7 @@ mod nodes;
 mod pages;
 mod panels;
 mod pcb_dialog;
+mod pics;
 mod position;
 mod position_guide;
 mod preview;

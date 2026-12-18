@@ -310,7 +310,7 @@ pub fn focus_section(app: &mut App, ui: &mut Ui) {
     {
         let mut t = app.thickness();
         ui.horizontal_wrapped(|ui| {
-            let lbl = ui.label(tr("Material thickness"));
+            let lbl = crate::help::label(ui, tr("Material thickness"), "thickness");
             if ui
                 .add(
                     crate::calc::drag(&mut t)

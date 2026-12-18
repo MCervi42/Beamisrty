@@ -10,6 +10,7 @@ use kurbo::Affine;
 use std::time::{Duration, Instant};
 
 use crate::app::{App, Link, Tool};
+use crate::help::{self, Explain};
 use crate::i18n::{tf, tr};
 use crate::icons::{self, Icon};
 use crate::theme;
@@ -342,6 +343,9 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     }
                     if menu_item(ui, tr("Safety notes"), None, true) {
                         app.settings.ack_version = 0;
+                    }
+                    if menu_item(ui, tr("Settings explained…"), None, true) {
+                        app.explain_open = true;
                     }
                     if menu_item(ui, tr("Report a problem…"), None, true) {
                         ui.ctx().open_url(egui::OpenUrl::new_tab("https://github.com/MCervi42/Beamistry/issues"));
@@ -910,42 +914,46 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             ui.end_row();
                         }
 
-                        let lbl = ui.label(tr("Speed"));
+                        let lbl = help::label(ui, tr("Speed"), "speed");
                         ui.add(
                             crate::calc::drag(&mut l.settings.speed_mm_min)
                                 .range(1.0..=60_000.0)
                                 .speed(10.0)
                                 .suffix(" mm/min"),
                         )
-                        .labelled_by(lbl.id);
+                        .labelled_by(lbl.id)
+                        .explain("speed");
                         ui.end_row();
 
-                        let lbl = ui.label(tr("Power"));
+                        let lbl = help::label(ui, tr("Power"), "power");
                         ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().slider_width = 110.0;
                             ui.add(
                                 egui::Slider::new(&mut l.settings.power_pct, 0.0..=100.0)
                                     .show_value(false),
                             )
-                            .labelled_by(lbl.id);
+                            .labelled_by(lbl.id)
+                            .explain("power");
                             ui.add(
                                 crate::calc::drag(&mut l.settings.power_pct)
                                     .range(0.0..=100.0)
                                     .max_decimals(1)
                                     .suffix(" %"),
                             )
-                            .labelled_by(lbl.id);
+                            .labelled_by(lbl.id)
+                            .explain("power");
                         });
                         ui.end_row();
 
-                        let lbl = ui.label(tr("Passes"));
+                        let lbl = help::label(ui, tr("Passes"), "passes");
                         ui.add(crate::calc::drag(&mut l.settings.passes).range(1..=100))
-                            .labelled_by(lbl.id);
+                            .labelled_by(lbl.id)
+                            .explain("passes");
                         ui.end_row();
 
                         let has_images = app.doc.layer_has_images(id);
                         if l.mode == LayerMode::Fill || has_images {
-                            ui.label(tr("Line interval"));
+                            help::label(ui, tr("Line interval"), "interval");
                             ui.add(
                                 crate::calc::drag(&mut l.settings.interval_mm)
                                     .range(0.01..=5.0)
@@ -953,9 +961,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                     .max_decimals(3)
                                     .suffix(" mm"),
                             )
-                            .on_hover_text(
-                                tr("Distance between fill lines. 0.1 mm ≈ 254 lines per inch."),
-                            );
+                            .explain("interval");
                             ui.end_row();
                         }
                         let has_vectors = app.doc.shapes_on(id).any(|s| s.image.is_none());
@@ -967,21 +973,20 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                         }
                         {
                             use beamistry_core::AirMode;
-                            ui.label(tr("Air assist"));
+                            help::label(ui, tr("Air assist"), "air");
                             ui.horizontal_wrapped(|ui| {
                                 ui.selectable_value(&mut l.cut.air, AirMode::Machine, tr("As set"))
                                     .on_hover_text(tr("Leave air assist as the machine's job settings have it."));
-                                ui.selectable_value(&mut l.cut.air, AirMode::On, tr("On"));
-                                ui.selectable_value(&mut l.cut.air, AirMode::Off, tr("Off"))
-                                    .on_hover_text(tr("Off for engraving: less dust blown into the surface."));
+                                ui.selectable_value(&mut l.cut.air, AirMode::On, tr("On")).explain("air");
+                                ui.selectable_value(&mut l.cut.air, AirMode::Off, tr("Off")).explain("air");
                             });
                             ui.end_row();
                         }
                         {
-                            let lbl = ui.label(tr("Focus offset"));
+                            let lbl = help::label(ui, tr("Focus offset"), "focus_offset");
                             ui.add_enabled(has_z, crate::calc::drag(&mut l.z_offset_mm).range(-20.0..=40.0).speed(0.1).suffix(" mm"))
                                 .labelled_by(lbl.id)
-                                .on_hover_text(tr("+ lifts the laser out of focus for this layer: softer, wider marks (polishing, shading). 0 = in focus."))
+                                .explain("focus_offset")
                                 .on_disabled_hover_text(tr("Needs a Z axis (Settings › Machine)"));
                             ui.end_row();
                             ui.label(tr("Devices"));
@@ -1021,33 +1026,33 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
 
                         if has_images {
                             use beamistry_core::ImageMode;
-                            ui.label(tr("Image"));
+                            help::label(ui, tr("Image"), "image_mode");
                             ui.horizontal_wrapped(|ui| {
                                 ui.selectable_value(&mut l.image.mode, ImageMode::Dither, tr("Dither"))
-                                    .on_hover_text(tr("Dots at full power; best for diode lasers and photos"));
+                                    .explain("image_mode");
                                 ui.selectable_value(&mut l.image.mode, ImageMode::Grayscale, tr("Grayscale"))
-                                    .on_hover_text(tr("Power follows brightness; best for wood and leather"));
+                                    .explain("image_mode");
                                 ui.selectable_value(&mut l.image.mode, ImageMode::Threshold, tr("Threshold"))
-                                    .on_hover_text(tr("Black and white only; best for logos"));
+                                    .explain("image_mode");
                             });
                             ui.end_row();
                             match l.image.mode {
                                 ImageMode::Grayscale => {
-                                    let lbl = ui.label(tr("Min power"));
+                                    let lbl = help::label(ui, tr("Min power"), "min_power");
                                     ui.add(
                                         crate::calc::drag(&mut l.image.min_power_pct)
                                             .range(0.0..=100.0)
                                             .suffix(" %"),
                                     )
                                     .labelled_by(lbl.id)
-                                    .on_hover_text(tr("Power for the lightest grey that still burns"));
+                                    .explain("min_power");
                                     ui.end_row();
                                 }
                                 ImageMode::Threshold => {
-                                    let lbl = ui.label(tr("Threshold"));
+                                    let lbl = help::label(ui, tr("Threshold"), "threshold");
                                     ui.add(egui::Slider::new(&mut l.image.threshold, 1..=254))
                                         .labelled_by(lbl.id)
-                                        .on_hover_text(tr("Pixels darker than this are burned"));
+                                        .explain("threshold");
                                     ui.end_row();
                                 }
                                 ImageMode::Dither => {
@@ -1075,10 +1080,10 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             ui.add(egui::Slider::new(&mut l.image.contrast, -100.0..=100.0).step_by(1.0))
                                 .labelled_by(lbl.id);
                             ui.end_row();
-                            let lbl = ui.label(tr("Gamma"));
+                            let lbl = help::label(ui, tr("Gamma"), "gamma");
                             ui.add(egui::Slider::new(&mut l.image.gamma, 0.2..=4.0).step_by(0.05))
                                 .labelled_by(lbl.id)
-                                .on_hover_text(tr("Above 1 opens up dark areas; below 1 deepens them."));
+                                .explain("gamma");
                             ui.end_row();
                             ui.label("");
                             ui.horizontal_wrapped(|ui| {
@@ -1092,11 +1097,11 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                             ui.label("");
                             ui.checkbox(&mut l.image.invert, tr("Invert (burn light areas)"));
                             ui.end_row();
-                            ui.label(tr("Direction"));
+                            help::label(ui, tr("Direction"), "direction");
                             ui.horizontal_wrapped(|ui| {
-                                ui.selectable_value(&mut l.image.bidirectional, true, tr("Both ways"));
+                                ui.selectable_value(&mut l.image.bidirectional, true, tr("Both ways")).explain("direction");
                                 ui.selectable_value(&mut l.image.bidirectional, false, tr("One way"))
-                                    .on_hover_text(tr("Slower, but no offset between lines on machines with backlash."));
+                                    .explain("direction");
                             });
                             ui.end_row();
                             ui.label(tr("Show"));
@@ -1106,7 +1111,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                     .on_hover_text(tr("How the engraving will look with these settings."));
                             });
                             ui.end_row();
-                            let lbl = ui.label(tr("Overscan"));
+                            let lbl = help::label(ui, tr("Overscan"), "overscan");
                             ui.add(
                                 crate::calc::drag(&mut l.image.overscan_mm)
                                     .range(0.0..=20.0)
@@ -1114,7 +1119,7 @@ fn cuts_tab(app: &mut App, ui: &mut Ui) {
                                     .suffix(" mm"),
                             )
                             .labelled_by(lbl.id)
-                            .on_hover_text(tr("Extra run-up beyond each line so the head is at full speed while burning"));
+                            .explain("overscan");
                             ui.end_row();
                         }
 

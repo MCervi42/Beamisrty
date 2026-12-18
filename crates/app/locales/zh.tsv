@@ -212,7 +212,7 @@ Laser dot size	激光光斑大小
 Laser not set up yet	激光尚未设置
 Laser output power	激光输出功率
 Laser position	激光位置
-Laser power	激光电源
+Laser power	激光功率
 Laser tool	激光工具
 Layers	图层
 Leave a pilot hole in pads	在焊盘留出导孔
@@ -2146,3 +2146,113 @@ Add this page to the home screen (Share › Add to Home Screen on iPhone, the �
 OK	好
 Beamistry is not answering. Is it still open on the computer, on the same network? Trying again…	Beamistry 没有响应。它是否仍在电脑上打开，并处于同一网络？正在重试…
 The job moved: that point is now at the laser.	任务已移动：该点现在位于激光处。
+Burning	灼烧
+Fills	填充
+Cuts and lines	切割与线条
+Pictures	图片
+Jobs	任务
+How strong the laser is, in % of its full power. More power burns darker and cuts deeper, but also wider, with more smoke and charring.	激光的强度，以满功率的百分比表示。功率越高，灼烧越深、切得越深，但线条也更宽，烟和焦痕更多。
+Start low on a scrap and go up in steps of about 10 %. The material presets are a good start.	先在废料上用低功率试，每次增加约 10 %。材料预设是不错的起点。
+How fast the head moves while the laser is on. Slower gives the beam more time on each spot: darker and deeper. Faster: lighter marks and a shorter job.	激光开启时激光头移动的速度。越慢，光束在每一点停留越久：颜色更深、更深入。越快：痕迹更浅，任务更短。
+Power and speed work together: half the speed burns about as much as twice the power.	功率和速度共同起作用：速度减半，灼烧效果大约相当于功率加倍。
+How many times the laser goes over the same path. Each pass cuts a little deeper, so thick material is cut in a few quick passes instead of one slow one that burns the edges.	激光沿同一路径走过的次数。每一遍都切得更深一点，所以厚材料用几遍快速切割，而不是一遍会烧焦边缘的慢速切割。
+For cutting, 2–3 faster passes usually give cleaner edges than one slow pass.	切割时，2–3 遍较快的切割通常比一遍慢速切割边缘更干净。
+For fills and pictures: how far apart the lines are. About the size of the laser's spot gives an even, solid fill. Wider and the lines show; closer is darker and slower.	用于填充和图片：线条之间的距离。约等于激光光斑大小时，填充均匀密实。更宽会看到线条；更密则更深、更慢。
+0.1 mm suits most diode lasers (254 lines per inch).	0.1 mm 适合大多数二极管激光器（每英寸 254 线）。
+Fill angle	填充角度
+Which way the fill lines run. 0° is left to right, 90° is up and down. Turn it to follow the wood's grain or the long side of a shape.	填充线的走向。0° 为从左到右，90° 为上下。可转动角度以顺着木纹或形状的长边。
+45° hides small steps on round edges.	45° 可以隐藏圆边上的小台阶。
+Fills the shape a second time with lines at right angles to the first. Darker and more even, with no visible line direction, but it takes twice as long.	用与第一遍垂直的线条再填充一遍。更深更均匀，看不出线条方向，但耗时加倍。
+Both ways burns on the way back too: about twice as fast. One way always burns in the same direction: slower, but edges line up even when the machine has a little play (backlash).	双向在回程时也灼烧：大约快一倍。单向总是朝同一方向灼烧：较慢，但即使机器有少量间隙（反向间隙），边缘也能对齐。
+If edges look jagged or doubled, try One way.	如果边缘呈锯齿状或出现重影，请尝试单向。
+Together sweeps over all the shapes at once: best for text and shapes side by side. One by one finishes each shape before the next: less travel when shapes are far apart.	一起：一次扫过所有形状，最适合并排的文字和形状。逐个：先完成一个形状再做下一个，形状相距较远时空走更少。
+The head runs a little past each end of a line with the laser off. It is already at full speed when it burns, so the ends of the lines don't come out darker.	激光头在每条线两端多走一小段，此时激光关闭。这样灼烧时已达到全速，线条两端不会更深。
+2–5 mm is plenty for most machines. The design needs that much room around it.	大多数机器 2–5 mm 足够。设计周围需要留出这么多空间。
+Makes a line wider than the beam: it is burnt as several lines side by side. For text, it gives each letter a bold outline instead of a fill. 0 = one line, as wide as the beam.	让线条比光束更宽：由几条并排的线烧出。对文字来说，每个字母得到粗轮廓而不是填充。0 = 一条线，与光束同宽。
+The distance between the lines that build up a wide line. About the size of the spot, so they just overlap, gives a solid result; closer is more even but slower.	组成宽线的各条线之间的距离。约为光斑大小、刚好重叠时效果密实；更密更均匀但更慢。
+The beam burns away a thin strip of material as it cuts: that strip is the kerf. Beamistry moves outlines out and holes in by half of it, so parts come out the size you drew.	切割时光束会烧掉一条细细的材料，这就是切缝。Beamistry 会把外轮廓向外、孔向内各移动一半切缝，使零件尺寸与绘制的一致。
+Measure it once with Make › Kerf test. It matters for parts that fit together, like boxes and joints.	用“制作 › 切缝测试”测量一次即可。对于需要拼合的零件（如盒子和榫接）很重要。
+Cuts the shapes inside a part first, then its outline. Once a part is cut free it can drop or shift, and a hole cut after that would land in the wrong place.	先切零件内部的形状，再切外轮廓。零件一旦被切下就可能掉落或移动，之后再切的孔就会偏离位置。
+Small bridges left uncut on each part's outline, so parts stay in the sheet until the job is done. Snap them out afterwards and sand the little nub.	在每个零件轮廓上留下的未切断小桥，让零件在任务完成前留在板材里。之后掰下零件并打磨小凸点。
+2–4 tabs of about 0.5 mm hold most small parts.	2–4 个约 0.5 mm 的连接点能固定大多数小零件。
+Starts the cut a little outside the part, on the waste side, and runs into the outline. The small mark where the laser starts ends up on the waste instead of on the part's edge.	从零件外侧的废料一边开始切割，再切入轮廓。激光起点留下的小痕迹落在废料上，而不是零件边缘。
+Keeps cutting a little past where the cut started, so its end overlaps its start and the part is sure to come free.	切过起点再多切一小段，让终点与起点重叠，确保零件能完全切下。
+A stream of air at the beam blows smoke and flames away. Cuts come out cleaner and less charred. For engraving it's often better off: it can blow dust and soot into the surface.	对准光束的气流把烟和火焰吹走。切口更干净、焦痕更少。雕刻时通常最好关闭：它可能把灰尘和烟灰吹进表面。
+Lifts the laser out of focus for this layer. The spot gets wider and softer: good for shading, polishing or light marks. 0 = sharp, in focus.	让这一层的激光离焦。光斑更宽更柔和：适合阴影、抛光或浅色标记。0 = 清晰对焦。
+Image mode	图片模式
+How a picture becomes laser marks. Dither uses dots at one power, like a newspaper photo. Grayscale changes the power with the brightness. Threshold makes every pixel black or white.	图片如何变成激光痕迹。抖动用同一功率的点，像报纸照片。灰度随亮度改变功率。阈值把每个像素变成黑或白。
+Photos: Dither on diode lasers, Grayscale on wood and leather. Logos: Threshold.	照片：二极管激光用抖动，木材和皮革用灰度。标志：阈值。
+In Grayscale, the power for the lightest grey that still burns. Power rises from here up to the layer's power for black. Below it the wood doesn't mark at all, so light greys would be lost.	灰度模式下，仍会灼烧出痕迹的最浅灰色所用的功率。功率从这里一直升到该层的黑色功率。低于它木材根本不留痕，浅灰会丢失。
+Pixels darker than this are burnt, lighter ones are left. Higher burns more of the picture, lower burns less.	比该值暗的像素会被灼烧，更亮的保留。数值越高，灼烧的部分越多；越低越少。
+Bends the middle greys without changing black and white. Above 1 opens up dark areas so their detail shows; below 1 makes the mid-tones deeper.	调整中间灰度，不改变黑和白。大于 1 会提亮暗部以显示细节；小于 1 会让中间调更深。
+The laser's optical output in watts, as written on the module: not the power it draws from the wall. Material presets are scaled to it, so a stronger laser gets a lower %.	激光模块上标注的光学输出功率（瓦），不是它从插座消耗的功率。材料预设会按它换算，所以功率越大的激光百分比越低。
+How far the laser can reach: width × depth in mm. The canvas shows it as the bed, and jobs that don't fit are stopped before they start.	激光能到达的范围：宽 × 深（mm）。画布把它显示为工作台，放不下的任务会在开始前被拦下。
+Where the bed's front-left corner is, measured from the machine's 0,0. When the head can go past the bed at its endstops, the numbers are negative.	工作台左前角的位置，从机器的 0,0 量起。如果在限位开关处激光头能越过工作台，数值为负。
+The bed and axes guide in Calibrations measures it for you.	校准中的“工作台与轴”向导会帮你测量。
+How far from the printer's reported position the beam actually lands. Toolchangers and lasers mounted beside the nozzle need it, or every job lands a little off.	光束实际落点与打印机报告位置之间的距离。换刀机和装在喷嘴旁的激光需要它，否则每个任务都会偏一点。
+Measure it with Tools › Laser offset calibration.	用“工具 › 激光偏移校准”测量。
+How fast the head moves between shapes with the laser off. Faster saves time; too fast can make some machines lose steps.	激光关闭时激光头在形状之间移动的速度。越快越省时间；太快可能让一些机器丢步。
+How quickly the head speeds up and slows down: Klipper's max_accel. With the machine's real value, job times and the preview match what happens.	激光头加速和减速的快慢：即 Klipper 的 max_accel。使用机器的真实值，任务时间和预览才与实际一致。
+A very low power that shows a dot on the material without marking it. Used for framing and to see where the laser is.	非常低的功率，在材料上显示一个点但不留痕迹。用于走边框和查看激光位置。
+Diode lasers: about 0.5–2 %. Check on scrap that it leaves no mark.	二极管激光：约 0.5–2 %。请在废料上确认不留痕迹。
+Framing	走边框
+The head goes round the job's outline so you can see where it will land before burning, with the pointer on or with the laser off.	激光头沿任务外框走一圈，让你在灼烧前看到它会落在哪里，可以开指示光，也可以关闭激光。
+The Z height where the beam is sharpest on the bare bed. Beamistry adds the material's thickness, so the focus sits on top of the material.	在空工作台上光束最清晰时的 Z 高度。Beamistry 会加上材料厚度，使焦点落在材料表面。
+Find it with the focus test in Calibrations.	用校准中的对焦测试找到它。
+How thick the material is. With a Z axis, the laser is lifted by this much so the beam stays in focus on the surface.	材料的厚度。有 Z 轴时，激光会抬高这么多，使光束在表面保持对焦。
+Measure with calipers: plywood is often thinner or thicker than its name says.	用卡尺测量：胶合板往往比标称更薄或更厚。
+The difference between the focus height and the height where the probe triggers. With it, the probe touches the material and the laser focuses on that exact spot: no thickness to measure.	对焦高度与探针触发高度之差。有了它，探针接触材料后激光就对焦在那一点：无需测量厚度。
+Which point of the job goes on the chosen spot: a corner, the middle of an edge or the centre. With the bottom-left corner, the job grows up and to the right from the laser.	任务的哪个点放在选定位置：角、边的中点或中心。选左下角时，任务从激光处向上和向右展开。
+Continuing a job	继续任务
+After a stop, a job can carry on where it left off. It starts a few moves earlier, because the printer reads ahead and the last moves before the stop may not have been burnt.	停止后，任务可以从中断处继续。它会提前几步开始，因为打印机会预读，停止前的最后几步可能没有烧出来。
+Settings explained	设置说明
+Search	搜索
+Point at a setting, or at the small i beside its name, to see its explanation where you use it.	把指针放在设置上，或放在其名称旁的小 i 上，即可在使用的地方看到说明。
+Settings explained…	设置说明…
+Slow	慢
+Fast	快
+Wide: lines show	宽：能看到线条
+About the spot size: solid	约等于光斑：密实
+One fill	一次填充
+Cross-hatch: darker, even	交叉：更深更均匀
+Both ways: faster	双向：更快
+One way: edges line up	单向：边缘对齐
+laser off	激光关
+0: one line	0：一条线
+Wider: lines side by side	更宽：并排的线
+spacing	间距
+Off: part a little small	关：零件略小
+On: edge on your line	开：边缘在你的线上
+tab	连接点
+start, on the waste	起点在废料上
+start	起点
+overcut	过切
+Off: smoke and flames	关：烟和火焰
+On: cleaner cut	开：切口更干净
+0: sharp	0：清晰
+Lifted: wider, softer	抬高：更宽更柔
+0 %: light greys lost	0 %：浅灰丢失
+Min power: every grey shows	最低功率：每种灰都显示
+burnt	已灼烧
+not burnt	未灼烧
+before	之前
+after	之后
+5 W at 50 %	5 W，50 %
+20 W at 50 %	20 W，50 %
+width	宽
+depth	深
+bed corner	工作台角
+printer position	打印机位置
+beam	光束
+time	时间
+speed	速度
+low	低
+high	高
+visible dot, no mark	可见光点，不留痕
+Bare bed: focus height	空工作台：对焦高度
++ material thickness	+ 材料厚度
+offset	偏移
+again	重新
+thickness	厚度
+Every setting with a picture and a short explanation	每项设置都配有图片和简短说明
+Point at a setting, or at the small i beside its name, to see what it does.	把指针放在设置上，或放在其名称旁的小 i 上，即可了解它的作用。

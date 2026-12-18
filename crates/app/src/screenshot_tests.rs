@@ -146,11 +146,19 @@ fn voron_config() -> PrinterConfig {
     }
 }
 
+/// `SHOT=6` renders only the pictures whose names start with 6.
+fn wanted(name: &str) -> bool {
+    std::env::var("SHOT").map_or(true, |f| f.split(',').any(|f| name.starts_with(f)))
+}
+
 fn shoot(name: &str, setup: impl FnOnce(&mut App)) {
     shoot_at("screenshots", egui::vec2(1440.0, 900.0), name, setup);
 }
 
 fn shoot_at(folder: &str, size: egui::Vec2, name: &str, setup: impl FnOnce(&mut App)) {
+    if !wanted(name) {
+        return;
+    }
     let mut harness = Harness::builder()
         .with_size(size)
         .wgpu()
@@ -214,6 +222,38 @@ fn shoot_at(folder: &str, size: egui::Vec2, name: &str, setup: impl FnOnce(&mut 
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target")
         .join(folder);
+    std::fs::create_dir_all(&dir).unwrap();
+    img.save(dir.join(format!("{name}.png"))).unwrap();
+}
+
+/// Like [`shoot`], then rests the pointer on the first thing labelled
+/// `label` so its explanation shows.
+fn shoot_hover(name: &str, label: &str, setup: impl FnOnce(&mut App)) {
+    use egui_kittest::kittest::Queryable;
+    if !wanted(name) {
+        return;
+    }
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1440.0, 900.0))
+        .wgpu()
+        .build_eframe(|cc| {
+            let mut app = App::new(cc);
+            app.splash = None;
+            sample(&mut app);
+            app
+        });
+    harness.run_steps(2);
+    setup(harness.state_mut());
+    harness.state_mut().settings.tooltip_delay_s = 0.0;
+    harness.run_steps(4);
+    harness
+        .query_all_by_label(label)
+        .next()
+        .unwrap_or_else(|| panic!("nothing labelled {label}"))
+        .hover();
+    harness.run_steps(4);
+    let img = harness.render().expect("render");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/screenshots");
     std::fs::create_dir_all(&dir).unwrap();
     img.save(dir.join(format!("{name}.png"))).unwrap();
 }
@@ -316,6 +356,10 @@ fn stress() {
         ("tour", |app| {
             crate::welcome::Tour::start(app);
             app.tour.step = Some(6);
+        }),
+        ("settings-explained", |app| {
+            app.explain_open = true;
+            app.explain_topic = "image_mode";
         }),
         ("settings-editing", |app| {
             app.settings_open = true;
@@ -1522,6 +1566,25 @@ fn screenshots() {
         crate::welcome::Tour::start(app);
         app.tour.step = Some(7);
     });
+    shoot("60-settings-machine", |app| {
+        app.phase = Phase::Design;
+        app.settings_open = true;
+        app.settings_tab = crate::settings::Tab::Machine;
+    });
+    shoot_hover("61-explained-offset", "Laser offset", |app| {
+        app.phase = Phase::Design;
+        app.settings_open = true;
+        app.settings_tab = crate::settings::Tab::Machine;
+    });
+    shoot_hover("62-explained-power", "Power", |app| {
+        app.phase = Phase::Material;
+        app.material_edit = Some((app.settings.materials[0].clone(), false));
+    });
+    shoot("63-settings-explained", |app| {
+        app.phase = Phase::Design;
+        app.explain_open = true;
+        app.explain_topic = "kerf";
+    });
     shoot("15-settings", |app| {
         app.phase = Phase::Design;
         app.settings_open = true;
@@ -1787,4 +1850,80 @@ fn machine_cards_edit_and_delete() {
         app.settings.active_profile, 0,
         "the machine in use stays in use"
     );
+}
+
+/// Every explanation card, in the dark and the light theme, as one sheet
+/// each in `target/help/`.
+#[test]
+#[ignore]
+fn help_cards() {
+    let ids: Vec<&'static str> = crate::help::groups()
+        .into_iter()
+        .flat_map(|(_, ids)| ids.iter().copied())
+        .collect();
+    for (name, preset, lang) in [
+        (
+            "dark",
+            crate::theme::ThemePreset::default(),
+            crate::i18n::Lang::English,
+        ),
+        (
+            "light",
+            crate::theme::ThemePreset::Daylight,
+            crate::i18n::Lang::English,
+        ),
+        (
+            "russian",
+            crate::theme::ThemePreset::default(),
+            crate::i18n::Lang::Russian,
+        ),
+    ] {
+        crate::i18n::set_language(lang);
+        let cols = 6;
+        let rows = ids.len().div_ceil(cols);
+        let ids2 = ids.clone();
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(
+                cols as f32 * 350.0 + 20.0,
+                rows as f32 * 360.0 + 20.0,
+            ))
+            .wgpu()
+            .build_ui(move |ui| {
+                let a = crate::theme::Appearance {
+                    theme: preset,
+                    ..Default::default()
+                };
+                crate::theme::apply(ui.ctx(), &a);
+                egui::Frame::new()
+                    .fill(crate::theme::bg())
+                    .inner_margin(10)
+                    .show(ui, |ui| {
+                        egui::Grid::new("cards")
+                            .spacing(egui::vec2(14.0, 14.0))
+                            .show(ui, |ui| {
+                                for (n, id) in ids2.iter().enumerate() {
+                                    ui.vertical(|ui| {
+                                        ui.set_min_height(340.0);
+                                        egui::Frame::popup(ui.style()).show(ui, |ui| {
+                                            crate::help::card(
+                                                ui,
+                                                &crate::help::topic(id).unwrap(),
+                                                320.0,
+                                            );
+                                        });
+                                    });
+                                    if n % cols == cols - 1 {
+                                        ui.end_row();
+                                    }
+                                }
+                            });
+                    });
+            });
+        harness.run_steps(3);
+        let img = harness.render().expect("render");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/help");
+        std::fs::create_dir_all(&dir).unwrap();
+        img.save(dir.join(format!("cards-{name}.png"))).unwrap();
+    }
+    crate::i18n::set_language(crate::i18n::Lang::English);
 }

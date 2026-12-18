@@ -7,6 +7,7 @@ use beamistry_core::{AirMode, LayerMode, MaterialOp, OutputLevel};
 use egui::{vec2, RichText, Ui};
 
 use crate::app::{App, Phase};
+use crate::help::{self, Explain};
 use crate::i18n::{tf, tr};
 use crate::theme;
 
@@ -18,8 +19,15 @@ pub fn op_table(ui: &mut Ui, id: &str, m: &mut UserMaterial, compact: bool) -> b
         .num_columns(5)
         .spacing(vec2(if compact { 6.0 } else { 14.0 }, 6.0))
         .show(ui, |ui| {
-            for h in ["", "Power", "Speed", "Passes", "Interval"] {
-                ui.label(RichText::new(tr(h)).color(theme::muted()).size(11.5));
+            for (h, topic) in [
+                ("", ""),
+                ("Power", "power"),
+                ("Speed", "speed"),
+                ("Passes", "passes"),
+                ("Interval", "interval"),
+            ] {
+                ui.label(RichText::new(tr(h)).color(theme::muted()).size(11.5))
+                    .explain(topic);
             }
             ui.end_row();
             for (k, o) in m.ops.iter_mut().enumerate() {
@@ -126,34 +134,34 @@ fn op_card(
             return;
         }
         egui::Grid::new(("op-grid", k)).num_columns(4).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-            let l = ui.label(tr("Power"));
-            ui.add(crate::calc::drag(&mut o.power_pct).range(0.1..=100.0).speed(0.5).suffix(" %")).labelled_by(l.id);
-            let l = ui.label(tr("Speed"));
-            ui.add(crate::calc::drag(&mut o.speed_mm_min).range(1.0..=60_000.0).speed(10.0).suffix(" mm/min")).labelled_by(l.id);
+            let l = help::label(ui, tr("Power"), "power");
+            ui.add(crate::calc::drag(&mut o.power_pct).range(0.1..=100.0).speed(0.5).suffix(" %")).labelled_by(l.id).explain("power");
+            let l = help::label(ui, tr("Speed"), "speed");
+            ui.add(crate::calc::drag(&mut o.speed_mm_min).range(1.0..=60_000.0).speed(10.0).suffix(" mm/min")).labelled_by(l.id).explain("speed");
             ui.end_row();
-            let l = ui.label(tr("Passes"));
-            ui.add(crate::calc::drag(&mut o.passes).range(1..=50)).labelled_by(l.id);
+            let l = help::label(ui, tr("Passes"), "passes");
+            ui.add(crate::calc::drag(&mut o.passes).range(1..=50)).labelled_by(l.id).explain("passes");
             if o.mode == LayerMode::Fill {
-                let l = ui.label(tr("Interval"));
+                let l = help::label(ui, tr("Interval"), "interval");
                 ui.add(crate::calc::drag(&mut o.interval_mm).range(0.01..=2.0).speed(0.005).suffix(" mm"))
                     .labelled_by(l.id)
-                    .on_hover_text(tr("Distance between fill lines"));
+                    .explain("interval");
             } else {
-                let l = ui.label(tr("Kerf"));
+                let l = help::label(ui, tr("Kerf"), "kerf");
                 ui.add(crate::calc::drag(&mut o.kerf_mm).range(0.0..=2.0).speed(0.005).max_decimals(3).suffix(" mm"))
                     .labelled_by(l.id)
-                    .on_hover_text(tr("Beam width, for parts that come out the size you drew. 0 = off."));
+                    .explain("kerf");
             }
             ui.end_row();
-            let l = ui.label(tr("Focus offset"));
+            let l = help::label(ui, tr("Focus offset"), "focus_offset");
             ui.add(crate::calc::drag(&mut o.z_offset_mm).range(-20.0..=40.0).speed(0.1).suffix(" mm"))
                 .labelled_by(l.id)
-                .on_hover_text(tr("+ lifts the laser out of focus: softer, wider marks (polishing, shading). Needs a Z axis."));
-            ui.label(tr("Air assist"));
+                .explain("focus_offset");
+            help::label(ui, tr("Air assist"), "air");
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut o.air, AirMode::Machine, tr("As set"));
-                ui.selectable_value(&mut o.air, AirMode::On, tr("On"));
-                ui.selectable_value(&mut o.air, AirMode::Off, tr("Off"));
+                ui.selectable_value(&mut o.air, AirMode::On, tr("On")).explain("air");
+                ui.selectable_value(&mut o.air, AirMode::Off, tr("Off")).explain("air");
             });
             ui.end_row();
         });
@@ -231,7 +239,7 @@ fn editor(ui: &mut Ui, m: &mut UserMaterial, devices: &[String]) {
             )
             .labelled_by(l.id);
             ui.end_row();
-            let l = ui.label(tr("Thickness"));
+            let l = help::label(ui, tr("Thickness"), "thickness");
             ui.add(
                 crate::calc::drag(&mut m.thickness_mm)
                     .range(0.0..=100.0)
@@ -239,9 +247,7 @@ fn editor(ui: &mut Ui, m: &mut UserMaterial, devices: &[String]) {
                     .suffix(" mm"),
             )
             .labelled_by(l.id)
-            .on_hover_text(tr(
-                "Usual thickness. Can be changed for each job; the focus height follows it.",
-            ));
+            .explain("thickness");
             ui.end_row();
             let l = ui.label(tr("Notes"));
             ui.add(
@@ -536,7 +542,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         ui.add_space(6.0);
         let mut t = app.thickness();
         ui.horizontal_wrapped(|ui| {
-            let l = ui.label(tr("Thickness for this job"));
+            let l = help::label(ui, tr("Thickness for this job"), "thickness");
             if ui
                 .add(
                     crate::calc::drag(&mut t)
@@ -545,6 +551,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                         .suffix(" mm"),
                 )
                 .labelled_by(l.id)
+                .explain("thickness")
                 .changed()
             {
                 app.set_thickness(t);
@@ -663,7 +670,7 @@ pub fn design_bar(app: &mut App, ui: &mut Ui) {
                             .speed(0.1)
                             .suffix(" mm"),
                     )
-                    .on_hover_text(tr("Material thickness for this job"))
+                    .explain("thickness")
                     .changed()
                 {
                     app.set_thickness(t);

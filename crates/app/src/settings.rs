@@ -214,7 +214,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     crate::theme::window(ctx, t("Settings"))
         .open(&mut open)
         .vscroll(false)
-        .default_size(vec2(860.0, 600.0).min(screen.size() - vec2(40.0, 60.0)))
+        .default_size(vec2(920.0, 660.0).min(screen.size() - vec2(40.0, 60.0)))
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(screen.center())
         .collapsible(false)
@@ -222,16 +222,17 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
             ui.horizontal_top(|ui| {
                 // Sections.
                 ui.vertical(|ui| {
-                    ui.set_width(190.0);
+                    ui.set_width(200.0);
                     let id = ui.scope_id().with("settings-search");
                     let mut q: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
                     ui.add(
                         egui::TextEdit::singleline(&mut q)
                             .hint_text(t("Search settings"))
-                            .desired_width(180.0),
+                            .desired_width(192.0)
+                            .margin(egui::Margin::symmetric(8, 5)),
                     );
                     ui.data_mut(|d| d.insert_temp(id, q.clone()));
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                     let shown: Vec<Tab> =
                         Tab::ALL.into_iter().filter(|tab| tab.matches(&q)).collect();
                     if !shown.is_empty() && !shown.contains(&app.settings_tab) {
@@ -239,24 +240,44 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                     }
                     for tab in &shown {
                         let on = app.settings_tab == *tab;
-                        let resp = ui.add(
-                            egui::Button::selectable(on, RichText::new(tab.title()).size(14.0))
-                                .min_size(vec2(180.0, 30.0)),
-                        );
-                        if resp.on_hover_text(tab.hint()).clicked() {
+                        if side_item(ui, *tab, on).on_hover_text(tab.hint()).clicked() {
                             app.settings_tab = *tab;
                         }
                     }
                     if shown.is_empty() {
                         ui.label(RichText::new(t("Nothing matches")).color(theme::muted()));
                     }
+                    ui.add_space(10.0);
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(t("Settings explained…")).size(12.0))
+                                .frame(false),
+                        )
+                        .on_hover_text(t("Every setting with a picture and a short explanation"))
+                        .clicked()
+                    {
+                        app.explain_open = true;
+                    }
                 });
+                ui.add_space(6.0);
                 ui.separator();
+                ui.add_space(6.0);
                 // The chosen section.
                 ui.vertical(|ui| {
                     let tab = app.settings_tab;
                     ui.horizontal(|ui| {
-                        ui.heading(tab.title());
+                        let (r, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
+                        tab_icon(ui.painter(), r, tab);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            ui.label(
+                                RichText::new(tab.title())
+                                    .size(19.0)
+                                    .strong()
+                                    .color(theme::text()),
+                            );
+                            ui.label(RichText::new(tab.hint()).size(12.0).color(theme::muted()));
+                        });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if resettable(tab)
                                 && ui
@@ -268,21 +289,24 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                             }
                         });
                     });
-                    ui.label(RichText::new(tab.hint()).color(theme::muted()));
-                    ui.separator();
+                    ui.add_space(8.0);
                     egui::ScrollArea::vertical()
                         .auto_shrink([false, false])
-                        .show(ui, |ui| match tab {
-                            Tab::General => general(app, ui),
-                            Tab::Appearance => appearance(app, ui),
-                            Tab::Machine => machine(app, ui),
-                            Tab::Devices => devices(app, ui),
-                            Tab::Macros => macros(app, ui),
-                            Tab::Jobs => jobs(app, ui),
-                            Tab::Editing => editing(app, ui),
-                            Tab::Connection => connection(app, ui),
-                            Tab::Updates => updates(app, ui),
-                            Tab::About => about(app, ui),
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width() - 10.0);
+                            match tab {
+                                Tab::General => general(app, ui),
+                                Tab::Appearance => appearance(app, ui),
+                                Tab::Machine => machine(app, ui),
+                                Tab::Devices => devices(app, ui),
+                                Tab::Macros => macros(app, ui),
+                                Tab::Jobs => jobs(app, ui),
+                                Tab::Editing => editing(app, ui),
+                                Tab::Connection => connection(app, ui),
+                                Tab::Updates => updates(app, ui),
+                                Tab::About => about(app, ui),
+                            }
+                            ui.add_space(12.0);
                         });
                 });
             });
@@ -338,24 +362,276 @@ fn reset(app: &mut App, tab: Tab) {
     }
 }
 
-/// A row in a two-column settings grid, with an optional explanation below.
-fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> egui::Response, help: &str) {
-    let l = ui.label(label);
-    ui.vertical(|ui| {
-        add(ui).labelled_by(l.id);
-        if !help.is_empty() {
-            ui.label(RichText::new(help).color(theme::muted()).size(11.5));
-        }
-    });
-    ui.end_row();
+/// A sidebar entry: a coloured icon and the section's name.
+fn side_item(ui: &mut Ui, tab: Tab, on: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(196.0, 32.0), Sense::click());
+    let p = ui.painter();
+    if on {
+        p.rect_filled(r, 8.0, theme::accent());
+    } else if resp.hovered() {
+        p.rect_filled(r, 8.0, theme::surface_hi());
+    }
+    let icon = egui::Rect::from_min_size(r.min + vec2(6.0, 5.0), vec2(22.0, 22.0));
+    tab_icon(p, icon, tab);
+    let color = if on {
+        theme::accent_text()
+    } else {
+        theme::text()
+    };
+    crate::theme::text_elided(
+        p,
+        egui::pos2(icon.right() + 10.0, r.center().y),
+        egui::Align2::LEFT_CENTER,
+        tab.title(),
+        egui::FontId::proportional(13.5),
+        color,
+        r.right() - icon.right() - 14.0,
+    );
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, tab.title()));
+    resp
 }
 
+/// A section's icon: a rounded tile in its own colour with a white symbol.
+fn tab_icon(p: &egui::Painter, r: egui::Rect, tab: Tab) {
+    let n = Tab::ALL.iter().position(|x| *x == tab).unwrap_or(0);
+    let (top, bottom) = crate::help::icon_colors(n);
+    let rad = r.width() * 0.26;
+    crate::art::shadow(p, r, rad, 3.0);
+    crate::art::round_grad(p, r, rad, top, bottom);
+    let c = r.center();
+    let s = r.width() / 22.0;
+    let w = Color32::WHITE;
+    let st = Stroke::new(1.6 * s, w);
+    let pt = |x: f32, y: f32| c + vec2(x * s, y * s);
+    match tab {
+        Tab::General => {
+            // A gear.
+            for k in 0..8 {
+                let a = k as f32 / 8.0 * std::f32::consts::TAU;
+                let d = vec2(a.cos(), a.sin());
+                p.line_segment([c + d * 5.0 * s, c + d * 7.5 * s], Stroke::new(2.4 * s, w));
+            }
+            p.circle_stroke(c, 5.0 * s, Stroke::new(2.0 * s, w));
+            p.circle_filled(c, 1.6 * s, w);
+        }
+        Tab::Appearance => {
+            p.circle_stroke(c, 6.5 * s, st);
+            let half: Vec<egui::Pos2> = (0..=16)
+                .map(|k| {
+                    let a = -std::f32::consts::FRAC_PI_2 + k as f32 / 16.0 * std::f32::consts::PI;
+                    c + vec2(a.cos(), a.sin()) * 6.5 * s
+                })
+                .collect();
+            p.add(egui::Shape::convex_polygon(half, w, Stroke::NONE));
+        }
+        Tab::Editing => {
+            // A pencil.
+            p.line_segment([pt(-5.0, 5.0), pt(4.0, -4.0)], Stroke::new(3.2 * s, w));
+            p.add(egui::Shape::convex_polygon(
+                vec![pt(-6.5, 6.5), pt(-6.2, 3.6), pt(-3.6, 6.2)],
+                w,
+                Stroke::NONE,
+            ));
+            p.line_segment(
+                [pt(4.6, -4.6), pt(6.0, -6.0)],
+                Stroke::new(3.2 * s, w.gamma_multiply(0.7)),
+            );
+        }
+        Tab::Machine => {
+            // The laser head and its beam.
+            p.rect_filled(
+                egui::Rect::from_center_size(pt(0.0, -3.0), vec2(9.0 * s, 7.0 * s)),
+                1.5 * s,
+                w,
+            );
+            p.line_segment([pt(0.0, 1.0), pt(0.0, 6.5)], Stroke::new(1.8 * s, w));
+            p.line_segment([pt(-5.0, 7.0), pt(5.0, 7.0)], Stroke::new(1.4 * s, w));
+        }
+        Tab::Devices => {
+            // A fan.
+            for k in 0..3 {
+                let a = k as f32 / 3.0 * std::f32::consts::TAU;
+                let d = vec2(a.cos(), a.sin());
+                let n = vec2(-d.y, d.x);
+                p.add(egui::Shape::convex_polygon(
+                    vec![
+                        c + d * 1.5 * s,
+                        c + d * 6.5 * s + n * 2.5 * s,
+                        c + d * 7.0 * s - n * 1.5 * s,
+                    ],
+                    w,
+                    Stroke::NONE,
+                ));
+            }
+            p.circle_filled(c, 2.0 * s, w);
+        }
+        Tab::Macros => {
+            // A play button: things that run.
+            p.add(egui::Shape::convex_polygon(
+                vec![pt(-3.5, -5.5), pt(5.5, 0.0), pt(-3.5, 5.5)],
+                w,
+                Stroke::NONE,
+            ));
+        }
+        Tab::Jobs => {
+            // A shield with a tick.
+            let shield = vec![
+                pt(0.0, -7.0),
+                pt(6.0, -4.5),
+                pt(5.0, 2.5),
+                pt(0.0, 7.0),
+                pt(-5.0, 2.5),
+                pt(-6.0, -4.5),
+            ];
+            p.add(egui::Shape::convex_polygon(shield, w, Stroke::NONE));
+            let tick = Stroke::new(1.6 * s, bottom);
+            p.line_segment([pt(-2.5, 0.0), pt(-0.5, 2.2)], tick);
+            p.line_segment([pt(-0.5, 2.2), pt(3.0, -2.5)], tick);
+        }
+        Tab::Connection => {
+            // Signal arcs.
+            for (k, rad) in [3.0f32, 6.0, 9.0].iter().enumerate() {
+                let o = pt(0.0, 5.0);
+                let arc: Vec<egui::Pos2> = (0..=12)
+                    .map(|i| {
+                        let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / 12.0 - 0.5) * 1.6;
+                        o + vec2(a.cos(), a.sin()) * *rad * s
+                    })
+                    .collect();
+                if k > 0 {
+                    p.add(egui::Shape::line(arc, st));
+                }
+            }
+            p.circle_filled(pt(0.0, 5.0), 1.6 * s, w);
+        }
+        Tab::Updates => {
+            // An arrow down into a tray.
+            p.line_segment([pt(0.0, -6.5), pt(0.0, 2.5)], st);
+            p.line_segment([pt(-3.5, -1.0), pt(0.0, 2.5)], st);
+            p.line_segment([pt(3.5, -1.0), pt(0.0, 2.5)], st);
+            p.add(egui::Shape::line(
+                vec![pt(-6.0, 2.5), pt(-6.0, 6.5), pt(6.0, 6.5), pt(6.0, 2.5)],
+                st,
+            ));
+        }
+        Tab::About => {
+            p.circle_filled(pt(0.0, -5.0), 1.5 * s, w);
+            p.line_segment([pt(0.0, -2.0), pt(0.0, 6.0)], Stroke::new(2.2 * s, w));
+        }
+    }
+}
+
+/// A section's title above its group of settings.
+fn section(ui: &mut Ui, text: &str) {
+    ui.add_space(6.0);
+    ui.label(
+        RichText::new(text)
+            .size(12.5)
+            .strong()
+            .color(theme::muted()),
+    );
+    ui.add_space(2.0);
+}
+
+/// A rounded group of settings, like a card.
+fn group_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(theme::surface())
+        .stroke(Stroke::new(1.0, theme::border()))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(14, 6))
+}
+
+/// Free-form content in a rounded group.
+fn group(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    group_frame().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.add_space(4.0);
+        add(ui);
+        ui.add_space(4.0);
+    });
+    ui.add_space(6.0);
+}
+
+/// One setting: its name on the left (with the ⓘ when there's an
+/// explanation), the control on the right and a line of help under it.
+/// Rows in a group are divided by hairlines.
+fn row_x(
+    ui: &mut Ui,
+    label: &str,
+    topic: Option<&str>,
+    add: impl FnOnce(&mut Ui) -> egui::Response,
+    help: &str,
+) {
+    let key = ui.scope_id().with("rows");
+    let n: usize = ui.data(|d| d.get_temp(key).unwrap_or(0));
+    ui.data_mut(|d| d.insert_temp(key, n + 1));
+    if n > 0 {
+        ui.add(egui::Separator::default().spacing(8.0).horizontal());
+    } else {
+        ui.add_space(4.0);
+    }
+    ui.horizontal_top(|ui| {
+        let lw = (ui.available_width() * 0.34).clamp(120.0, 210.0);
+        let l = ui
+            .allocate_ui_with_layout(
+                vec2(lw, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_width(lw);
+                    ui.add_space(3.0);
+                    match topic {
+                        Some(id) => crate::help::label(ui, label, id),
+                        None => ui.add(egui::Label::new(label).wrap()),
+                    }
+                },
+            )
+            .inner;
+        ui.vertical(|ui| {
+            let r = add(ui).labelled_by(l.id);
+            if let Some(id) = topic {
+                use crate::help::Explain;
+                r.explain(id);
+            }
+            if !help.is_empty() {
+                ui.add(
+                    egui::Label::new(RichText::new(help).color(theme::muted()).size(11.5)).wrap(),
+                );
+            }
+        });
+    });
+    ui.add_space(4.0);
+}
+
+fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> egui::Response, help: &str) {
+    row_x(ui, label, None, add, help);
+}
+
+/// A row with an explanation (see [`crate::help`]).
+fn rowh(
+    ui: &mut Ui,
+    label: &str,
+    topic: &str,
+    add: impl FnOnce(&mut Ui) -> egui::Response,
+    help: &str,
+) {
+    row_x(ui, label, Some(topic), add, help);
+}
+
+/// A group of rows.
 fn grid(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui)) {
-    egui::Grid::new(id)
-        .num_columns(2)
-        .spacing(vec2(16.0, 10.0))
-        .min_col_width(150.0)
-        .show(ui, add);
+    group_frame().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.push_id(id, |ui| {
+            let key = ui.scope_id().with("rows");
+            ui.data_mut(|d| d.insert_temp(key, 0usize));
+            add(ui);
+        });
+    });
+    ui.add_space(6.0);
 }
 
 fn general(app: &mut App, ui: &mut Ui) {
@@ -394,16 +670,28 @@ fn general(app: &mut App, ui: &mut Ui) {
         );
     });
     ui.add_space(10.0);
-    theme::section_label(ui, t("Help"));
-    ui.horizontal_wrapped(|ui| {
-        if ui.button(t("Take the tour")).clicked() {
-            app.settings_open = false;
-            crate::welcome::Tour::start(app);
-        }
-        if ui.button(t("Read the safety notes again")).clicked() {
-            app.settings_open = false;
-            app.settings.ack_version = 0;
-        }
+    section(ui, t("Help"));
+    group(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(t("Take the tour")).clicked() {
+                app.settings_open = false;
+                crate::welcome::Tour::start(app);
+            }
+            if ui.button(t("Read the safety notes again")).clicked() {
+                app.settings_open = false;
+                app.settings.ack_version = 0;
+            }
+            if ui.button(t("Settings explained…")).clicked() {
+                app.explain_open = true;
+            }
+        });
+        ui.label(
+            RichText::new(t(
+                "Point at a setting, or at the small i beside its name, to see what it does.",
+            ))
+            .size(11.5)
+            .color(theme::muted()),
+        );
     });
 }
 
@@ -460,101 +748,105 @@ fn appearance(app: &mut App, ui: &mut Ui) {
     let a = &mut app.settings.appearance;
     let (accent, _) = a.accent.colors(a.custom_accent);
 
-    theme::section_label(ui, t("Theme"));
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
-        for preset in ThemePreset::ALL {
-            let pal = preset.palette(light_os);
-            let resp = preview_tile(
-                ui,
-                a.theme == preset,
-                t(preset.label()),
-                vec2(132.0, 82.0),
-                |p, r| {
-                    // A tiny window: panel, side bar, canvas with a bed, a button.
-                    p.rect_filled(r, 0.0, pal.bg);
-                    let side = egui::Rect::from_min_max(
-                        egui::pos2(r.right() - 40.0, r.top()),
-                        r.right_bottom(),
-                    );
-                    p.rect_filled(side, 0.0, pal.panel);
-                    let top = egui::Rect::from_min_max(
-                        r.left_top(),
-                        egui::pos2(r.right(), r.top() + 14.0),
-                    );
-                    p.rect_filled(top, 0.0, pal.panel);
-                    p.circle_filled(egui::pos2(r.left() + 8.0, r.top() + 7.0), 3.0, accent);
-                    let bed = egui::Rect::from_min_size(
-                        egui::pos2(r.left() + 10.0, r.top() + 22.0),
-                        vec2(72.0, 50.0),
-                    );
-                    p.rect_filled(bed, 2.0, pal.bed);
-                    p.rect_stroke(
-                        bed.shrink(12.0),
-                        0.0,
-                        Stroke::new(1.5, accent),
-                        egui::StrokeKind::Middle,
-                    );
-                    for k in 0..3 {
-                        let row = egui::Rect::from_min_size(
-                            egui::pos2(side.left() + 6.0, side.top() + 20.0 + k as f32 * 12.0),
-                            vec2(28.0, 7.0),
+    section(ui, t("Theme"));
+    group(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+            for preset in ThemePreset::ALL {
+                let pal = preset.palette(light_os);
+                let resp = preview_tile(
+                    ui,
+                    a.theme == preset,
+                    t(preset.label()),
+                    vec2(132.0, 82.0),
+                    |p, r| {
+                        // A tiny window: panel, side bar, canvas with a bed, a button.
+                        p.rect_filled(r, 0.0, pal.bg);
+                        let side = egui::Rect::from_min_max(
+                            egui::pos2(r.right() - 40.0, r.top()),
+                            r.right_bottom(),
                         );
-                        p.rect_filled(row, 2.0, pal.surface_hi);
-                    }
-                    let btn = egui::Rect::from_min_size(
-                        egui::pos2(side.left() + 6.0, side.bottom() - 16.0),
-                        vec2(28.0, 9.0),
-                    );
-                    p.rect_filled(btn, 2.0, accent);
-                },
-            );
-            if resp.clicked() {
-                a.theme = preset;
+                        p.rect_filled(side, 0.0, pal.panel);
+                        let top = egui::Rect::from_min_max(
+                            r.left_top(),
+                            egui::pos2(r.right(), r.top() + 14.0),
+                        );
+                        p.rect_filled(top, 0.0, pal.panel);
+                        p.circle_filled(egui::pos2(r.left() + 8.0, r.top() + 7.0), 3.0, accent);
+                        let bed = egui::Rect::from_min_size(
+                            egui::pos2(r.left() + 10.0, r.top() + 22.0),
+                            vec2(72.0, 50.0),
+                        );
+                        p.rect_filled(bed, 2.0, pal.bed);
+                        p.rect_stroke(
+                            bed.shrink(12.0),
+                            0.0,
+                            Stroke::new(1.5, accent),
+                            egui::StrokeKind::Middle,
+                        );
+                        for k in 0..3 {
+                            let row = egui::Rect::from_min_size(
+                                egui::pos2(side.left() + 6.0, side.top() + 20.0 + k as f32 * 12.0),
+                                vec2(28.0, 7.0),
+                            );
+                            p.rect_filled(row, 2.0, pal.surface_hi);
+                        }
+                        let btn = egui::Rect::from_min_size(
+                            egui::pos2(side.left() + 6.0, side.bottom() - 16.0),
+                            vec2(28.0, 9.0),
+                        );
+                        p.rect_filled(btn, 2.0, accent);
+                    },
+                );
+                if resp.clicked() {
+                    a.theme = preset;
+                }
             }
-        }
+        });
     });
 
     ui.add_space(14.0);
-    theme::section_label(ui, t("Accent colour"));
-    ui.horizontal_wrapped(|ui| {
-        for acc in Accent::ALL {
-            let (c, _) = acc.colors(a.custom_accent);
-            let on = a.accent == acc;
-            let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
-            let p = ui.painter();
-            if on && theme::glow_on() {
-                theme::glow(p, rect.center(), 22.0, c.gamma_multiply(0.6));
+    section(ui, t("Accent colour"));
+    group(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            for acc in Accent::ALL {
+                let (c, _) = acc.colors(a.custom_accent);
+                let on = a.accent == acc;
+                let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
+                let p = ui.painter();
+                if on && theme::glow_on() {
+                    theme::glow(p, rect.center(), 22.0, c.gamma_multiply(0.6));
+                }
+                p.circle_filled(rect.center(), 11.0, c);
+                if on {
+                    p.circle_stroke(rect.center(), 14.0, Stroke::new(2.0, theme::text()));
+                }
+                let resp = resp.on_hover_text(t(acc.label()));
+                resp.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::Button, true, on, acc.label())
+                });
+                if resp.clicked() {
+                    a.accent = acc;
+                }
             }
-            p.circle_filled(rect.center(), 11.0, c);
-            if on {
-                p.circle_stroke(rect.center(), 14.0, Stroke::new(2.0, theme::text()));
+            ui.add_space(8.0);
+            let mut c = a.custom_accent;
+            let custom_on = a.accent == Accent::Custom;
+            let r = ui
+                .color_edit_button_srgb(&mut c)
+                .on_hover_text(t("Any colour you like"));
+            if r.changed() {
+                a.custom_accent = c;
+                a.accent = Accent::Custom;
             }
-            let resp = resp.on_hover_text(t(acc.label()));
-            resp.widget_info(|| {
-                egui::WidgetInfo::selected(egui::Role::Button, true, on, acc.label())
-            });
-            if resp.clicked() {
-                a.accent = acc;
+            if ui.selectable_label(custom_on, t("Custom")).clicked() {
+                a.accent = Accent::Custom;
             }
-        }
-        ui.add_space(8.0);
-        let mut c = a.custom_accent;
-        let custom_on = a.accent == Accent::Custom;
-        let r = ui
-            .color_edit_button_srgb(&mut c)
-            .on_hover_text(t("Any colour you like"));
-        if r.changed() {
-            a.custom_accent = c;
-            a.accent = Accent::Custom;
-        }
-        if ui.selectable_label(custom_on, t("Custom")).clicked() {
-            a.accent = Accent::Custom;
-        }
+        });
     });
 
     ui.add_space(14.0);
-    theme::section_label(ui, t("Interface"));
+    section(ui, t("Interface"));
     grid(ui, "look-ui", |ui| {
         row(
             ui,
@@ -637,62 +929,67 @@ fn appearance(app: &mut App, ui: &mut Ui) {
     });
 
     ui.add_space(14.0);
-    theme::section_label(ui, t("Work table"));
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
-        for bed in BedStyle::ALL {
-            let [b, _, gmin, gmaj, _] = bed.colors();
-            let resp = preview_tile(
-                ui,
-                a.canvas.bed == bed,
-                t(bed.label()),
-                vec2(96.0, 64.0),
-                |p, r| {
-                    p.rect_filled(r, 0.0, b);
-                    let mut x = r.left() + 6.0;
-                    let mut k = 0;
-                    while x < r.right() {
-                        let c = if k % 4 == 0 { gmaj } else { gmin };
-                        p.line_segment(
-                            [egui::pos2(x, r.top()), egui::pos2(x, r.bottom())],
-                            Stroke::new(1.0, c),
-                        );
-                        x += 8.0;
-                        k += 1;
-                    }
-                    let mut y = r.top() + 6.0;
-                    k = 0;
-                    while y < r.bottom() {
-                        let c = if k % 4 == 0 { gmaj } else { gmin };
-                        p.line_segment(
-                            [egui::pos2(r.left(), y), egui::pos2(r.right(), y)],
-                            Stroke::new(1.0, c),
-                        );
-                        y += 8.0;
-                        k += 1;
-                    }
-                    if bed == BedStyle::Wood {
-                        for g in 0..5 {
-                            let y0 = r.top() + 8.0 + g as f32 * 12.0;
-                            let pts: Vec<egui::Pos2> = (0..=12)
-                                .map(|i| {
-                                    let x = r.left() + i as f32 * r.width() / 12.0;
-                                    egui::pos2(x, y0 + (i as f32 * 0.9 + g as f32).sin() * 2.0)
-                                })
-                                .collect();
-                            p.add(egui::Shape::line(
-                                pts,
-                                Stroke::new(1.0, Color32::from_rgba_unmultiplied(150, 110, 60, 40)),
-                            ));
+    section(ui, t("Work table"));
+    group(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+            for bed in BedStyle::ALL {
+                let [b, _, gmin, gmaj, _] = bed.colors();
+                let resp = preview_tile(
+                    ui,
+                    a.canvas.bed == bed,
+                    t(bed.label()),
+                    vec2(96.0, 64.0),
+                    |p, r| {
+                        p.rect_filled(r, 0.0, b);
+                        let mut x = r.left() + 6.0;
+                        let mut k = 0;
+                        while x < r.right() {
+                            let c = if k % 4 == 0 { gmaj } else { gmin };
+                            p.line_segment(
+                                [egui::pos2(x, r.top()), egui::pos2(x, r.bottom())],
+                                Stroke::new(1.0, c),
+                            );
+                            x += 8.0;
+                            k += 1;
                         }
-                    }
-                    p.circle_stroke(r.center(), 12.0, Stroke::new(1.5, accent));
-                },
-            );
-            if resp.clicked() {
-                a.canvas.bed = bed;
+                        let mut y = r.top() + 6.0;
+                        k = 0;
+                        while y < r.bottom() {
+                            let c = if k % 4 == 0 { gmaj } else { gmin };
+                            p.line_segment(
+                                [egui::pos2(r.left(), y), egui::pos2(r.right(), y)],
+                                Stroke::new(1.0, c),
+                            );
+                            y += 8.0;
+                            k += 1;
+                        }
+                        if bed == BedStyle::Wood {
+                            for g in 0..5 {
+                                let y0 = r.top() + 8.0 + g as f32 * 12.0;
+                                let pts: Vec<egui::Pos2> = (0..=12)
+                                    .map(|i| {
+                                        let x = r.left() + i as f32 * r.width() / 12.0;
+                                        egui::pos2(x, y0 + (i as f32 * 0.9 + g as f32).sin() * 2.0)
+                                    })
+                                    .collect();
+                                p.add(egui::Shape::line(
+                                    pts,
+                                    Stroke::new(
+                                        1.0,
+                                        Color32::from_rgba_unmultiplied(150, 110, 60, 40),
+                                    ),
+                                ));
+                            }
+                        }
+                        p.circle_stroke(r.center(), 12.0, Stroke::new(1.5, accent));
+                    },
+                );
+                if resp.clicked() {
+                    a.canvas.bed = bed;
+                }
             }
-        }
+        });
     });
     let c = &mut a.canvas;
     grid(ui, "look-canvas", |ui| {
@@ -813,7 +1110,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
     ui.add_space(8.0);
     // The calibrations, with what's done.
     let start_cal = egui::CollapsingHeader::new(RichText::new(t("Calibrations")).strong())
-        .default_open(true)
+        .default_open(false)
         .show(ui, |ui| {
             ui.label(
                 RichText::new(t("Worth doing once per machine, in this order."))
@@ -832,7 +1129,7 @@ fn machine(app: &mut App, ui: &mut Ui) {
     let i = app.settings.active_profile;
     let p = &mut app.settings.profiles[i];
     ui.add_space(10.0);
-    theme::section_label(ui, t("Machine"));
+    section(ui, t("Machine"));
     grid(ui, "machine-basic", |ui| {
         row(
             ui,
@@ -840,9 +1137,10 @@ fn machine(app: &mut App, ui: &mut Ui) {
             |ui| ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(220.0)),
             "",
         );
-        row(
+        rowh(
             ui,
             t("Laser power"),
+            "watts",
             |ui| {
                 ui.add(
                     crate::calc::drag(&mut p.laser_watts)
@@ -856,11 +1154,12 @@ fn machine(app: &mut App, ui: &mut Ui) {
     });
 
     ui.add_space(10.0);
-    theme::section_label(ui, t("Work area"));
+    section(ui, t("Work area"));
     grid(ui, "machine-area", |ui| {
-        row(
+        rowh(
             ui,
             t("Work area"),
+            "work_area",
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.add(
@@ -879,9 +1178,10 @@ fn machine(app: &mut App, ui: &mut Ui) {
             },
             t("Width × depth the laser can reach."),
         );
-        row(
+        rowh(
             ui,
             t("Work area starts at"),
+            "bed_origin",
             |ui| {
                 let r = ui.horizontal_wrapped(|ui| {
                     ui.label("X");
@@ -898,9 +1198,10 @@ fn machine(app: &mut App, ui: &mut Ui) {
             },
             t("Where the bed's front-left corner is, in the laser's coordinates. Negative when the head goes past the bed at the endstops. Easiest to measure with the bed and axes guide (Calibrations, above)."),
         );
-        row(
+        rowh(
             ui,
             t("Laser offset"),
+            "laser_offset",
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("X");
@@ -915,11 +1216,12 @@ fn machine(app: &mut App, ui: &mut Ui) {
     });
 
     ui.add_space(10.0);
-    theme::section_label(ui, t("Motion"));
+    section(ui, t("Motion"));
     grid(ui, "machine-motion", |ui| {
-        row(
+        rowh(
             ui,
             t("Travel speed"),
+            "travel",
             |ui| {
                 ui.add(
                     crate::calc::drag(&mut p.travel_speed_mm_min)
@@ -930,9 +1232,10 @@ fn machine(app: &mut App, ui: &mut Ui) {
             },
             t("Moves with the laser off."),
         );
-        row(
+        rowh(
             ui,
             t("Acceleration"),
+            "accel",
             |ui| {
                 ui.add(
                     crate::calc::drag(&mut p.accel_mm_s2)
@@ -946,24 +1249,26 @@ fn machine(app: &mut App, ui: &mut Ui) {
     });
 
     ui.add_space(10.0);
-    theme::section_label(ui, t("Pointer and framing"));
+    section(ui, t("Pointer and framing"));
     grid(ui, "machine-pointer", |ui| {
-        row(
+        rowh(
             ui,
             t("Pointer power"),
+            "pointer",
             |ui| ui.add(crate::calc::drag(&mut p.pointer_power_pct).range(0.0..=5.0).speed(0.05).suffix(" %")),
             t("Framing with the laser on at this power makes the path visible. 0 = laser off. Diode lasers show a dot at about 0.5–2 %."),
         );
-        row(
+        rowh(
             ui,
             t("Framing speed"),
+            "framing",
             |ui| ui.add(crate::calc::drag(&mut p.frame_speed_mm_min).range(60.0..=30_000.0).speed(20.0).suffix(" mm/min")),
             t("How fast the head goes round the job while framing, with the pointer or with the laser off."),
         );
     });
 
     ui.add_space(10.0);
-    theme::section_label(ui, t("Connection"));
+    section(ui, t("Connection"));
     grid(ui, "machine-conn", |ui| {
         row(
             ui,
@@ -990,18 +1295,21 @@ fn machine(app: &mut App, ui: &mut Ui) {
     });
 
     ui.add_space(10.0);
-    theme::section_label(ui, t("Z axis and focus"));
+    section(ui, t("Z axis and focus"));
     {
         let z = &mut p.z;
-        ui.checkbox(
-            &mut z.present,
-            t("This machine has a motorised Z axis Beamistry may move"),
-        );
+        group(ui, |ui| {
+            ui.checkbox(
+                &mut z.present,
+                t("This machine has a motorised Z axis Beamistry may move"),
+            );
+        });
         ui.add_enabled_ui(z.present, |ui| {
             grid(ui, "z", |ui| {
-                row(
+                rowh(
                     ui,
                     t("Focus height"),
+                    "focus_height",
                     |ui| ui.add(crate::calc::drag(&mut z.focus_height_mm).range(0.0..=500.0).speed(0.1).suffix(" mm")),
                     t("Z where the laser is sharpest on the bare bed. Material thickness is added."),
                 );
@@ -1024,9 +1332,10 @@ fn machine(app: &mut App, ui: &mut Ui) {
     let mut calibrate_probe = false;
     {
         ui.add_space(10.0);
-        theme::section_label(ui, t("Probe on the laser head (BLTouch)"));
+        section(ui, t("Probe on the laser head (BLTouch)"));
         let z = &mut p.z;
-        ui.add_enabled_ui(z.present, |ui| {
+        group(ui, |ui| {
+            ui.add_enabled_ui(z.present, |ui| {
             ui.checkbox(
                 &mut z.probe_focus,
                 t("Touch the material with the probe at the start of each job and focus on it"),
@@ -1034,12 +1343,12 @@ fn machine(app: &mut App, ui: &mut Ui) {
             .on_hover_text(t("Works with warped or unmeasured material: no thickness needed. Needs a [bltouch] or [probe] section in printer.cfg."));
             ui.add_enabled_ui(z.probe_focus, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    let l = ui.label(t("Probe offset"));
+                    let l = crate::help::label(ui, t("Probe offset"), "probe");
                     let mut off = z.probe_offset_mm.unwrap_or(0.0);
                     if ui
                         .add(crate::calc::drag(&mut off).range(-100.0..=100.0).speed(0.01).suffix(" mm"))
                         .labelled_by(l.id)
-                        .on_hover_text(t("Focus height minus the height where the probe triggers, both on the bare bed."))
+                        .on_hover_ui(|ui| crate::help::card(ui, &crate::help::topic("probe").unwrap(), 320.0))
                         .changed()
                     {
                         z.probe_offset_mm = Some(off);
@@ -1059,20 +1368,23 @@ fn machine(app: &mut App, ui: &mut Ui) {
                 );
             });
         });
+        });
     }
     let saved = p.saved_points.clone();
     if !saved.is_empty() {
         ui.add_space(10.0);
-        theme::section_label(ui, t("Saved points"));
+        section(ui, t("Saved points"));
         let mut remove = None;
-        for (n, sp) in saved.iter().enumerate() {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(format!("{}  ({:.1}, {:.1})", sp.name, sp.x, sp.y));
-                if ui.small_button(t("Remove")).clicked() {
-                    remove = Some(n);
-                }
-            });
-        }
+        group(ui, |ui| {
+            for (n, sp) in saved.iter().enumerate() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!("{}  ({:.1}, {:.1})", sp.name, sp.x, sp.y));
+                    if ui.small_button(t("Remove")).clicked() {
+                        remove = Some(n);
+                    }
+                });
+            }
+        });
         if let Some(n) = remove {
             app.settings.profiles[i].saved_points.remove(n);
         }
@@ -1086,8 +1398,8 @@ fn machine(app: &mut App, ui: &mut Ui) {
 /// Power by direction: on or off, the numbers, and the test.
 fn direction_power(app: &mut App, ui: &mut Ui) {
     ui.add_space(10.0);
-    theme::section_label(ui, t("Power by direction"));
-    theme::card().show(ui, |ui| {
+    section(ui, t("Power by direction"));
+    group_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_top(|ui| {
             let (r, _) = ui.allocate_exact_size(egui::vec2(80.0, 66.0), egui::Sense::hover());
@@ -1466,7 +1778,7 @@ fn checklist_editor(app: &mut App, ui: &mut Ui) {
 
 /// The machine's start and end code: a summary of each, and the builder.
 fn job_code_editor(app: &mut App, ui: &mut Ui) {
-    theme::section_label(ui, t("Start and end of every job"));
+    section(ui, t("Start and end of every job"));
     ui.label(
         RichText::new(t("Your own steps before and after every job, for this machine: moves, fans and lights, waits, messages, your Klipper macros, or any G-code you type. Built from cards, like macros."))
             .color(theme::muted())
@@ -1565,36 +1877,40 @@ fn job_code_editor(app: &mut App, ui: &mut Ui) {
 
 fn jobs(app: &mut App, ui: &mut Ui) {
     let s = &mut app.settings;
-    theme::section_label(ui, t("Safety"));
-    ui.checkbox(
+    section(ui, t("Safety"));
+    let mut prepared = group_frame().begin(ui);
+    {
+        let ui = &mut prepared.content_ui;
+        ui.set_width(ui.available_width());
+        ui.checkbox(
         &mut s.safety_prompts,
         t("Pre-start checklist and safety reminders"),
     )
     .on_hover_text(t("Off: no checklist in Prepare and no reminder before a job. Start starts the job at once. Klipper's own safety (door, flame, temperature) stays on."));
-    if s.safety_prompts {
-        ui.checkbox(
-            &mut s.confirm_start,
-            t("Require the pre-start checklist before every job"),
-        );
-        ui.label(
-            RichText::new(t("When off, Start asks for a confirmation instead."))
-                .color(theme::muted())
-                .size(11.5),
-        );
-        ui.add_space(6.0);
-        checklist_editor(app, ui);
-    } else {
-        ui.label(
+        if s.safety_prompts {
+            ui.checkbox(
+                &mut s.confirm_start,
+                t("Require the pre-start checklist before every job"),
+            );
+            ui.label(
+                RichText::new(t("When off, Start asks for a confirmation instead."))
+                    .color(theme::muted())
+                    .size(11.5),
+            );
+            ui.add_space(6.0);
+            checklist_editor(app, ui);
+        } else {
+            ui.label(
             RichText::new(t(
                 "Jobs start without a checklist or reminder. Stay with the machine while it runs.",
             ))
             .color(theme::warn())
             .size(11.5),
         );
-    }
-    ui.add_space(6.0);
-    let s = &mut app.settings;
-    if ui
+        }
+        ui.add_space(6.0);
+        let s = &mut app.settings;
+        if ui
         .checkbox(
             &mut s.show_print_macros,
             t("Show the printer's printing macros too"),
@@ -1604,11 +1920,13 @@ fn jobs(app: &mut App, ui: &mut Ui) {
     {
         app.filter_macros();
     }
+    }
+    prepared.end(ui);
     ui.add_space(10.0);
     job_code_editor(app, ui);
     let s = &mut app.settings;
     ui.add_space(10.0);
-    theme::section_label(ui, t("Jogging"));
+    section(ui, t("Jogging"));
     grid(ui, "jog", |ui| {
         row(
             ui,
@@ -1651,7 +1969,7 @@ fn jobs(app: &mut App, ui: &mut Ui) {
         );
     });
     ui.add_space(10.0);
-    theme::section_label(ui, t("Where jobs go"));
+    section(ui, t("Where jobs go"));
     grid(ui, "place", |ui| {
         row(
             ui,
@@ -1669,9 +1987,10 @@ fn jobs(app: &mut App, ui: &mut Ui) {
             },
             t("Can be changed for each job in Prepare."),
         );
-        row(
+        rowh(
             ui,
             t("Anchor point"),
+            "anchor",
             |ui| {
                 egui::ComboBox::from_id_salt("anchor")
                     .selected_text(t(s.placement.anchor.label()))
@@ -1874,7 +2193,7 @@ fn updates(app: &mut App, ui: &mut Ui) {
 
 fn editing(app: &mut App, ui: &mut Ui) {
     let s = &mut app.settings;
-    theme::section_label(ui, t("Moving and copying"));
+    section(ui, t("Moving and copying"));
     grid(ui, "editing", |ui| {
         row(
             ui,
@@ -1920,7 +2239,7 @@ fn editing(app: &mut App, ui: &mut Ui) {
         );
     });
     ui.add_space(10.0);
-    theme::section_label(ui, t("Snapping"));
+    section(ui, t("Snapping"));
     grid(ui, "snapping", |ui| {
         row(
             ui,
@@ -1963,7 +2282,7 @@ fn editing(app: &mut App, ui: &mut Ui) {
         );
     });
     ui.add_space(10.0);
-    theme::section_label(ui, t("View"));
+    section(ui, t("View"));
     grid(ui, "view", |ui| {
         row(
             ui,
@@ -2009,7 +2328,7 @@ fn editing(app: &mut App, ui: &mut Ui) {
 
 fn connection(app: &mut App, ui: &mut Ui) {
     let s = &mut app.settings;
-    theme::section_label(ui, t("Connection"));
+    section(ui, t("Connection"));
     grid(ui, "conn", |ui| {
         row(
             ui,
@@ -2043,11 +2362,12 @@ fn connection(app: &mut App, ui: &mut Ui) {
         );
     });
     ui.add_space(10.0);
-    theme::section_label(ui, t("Jobs and backups on the printer"));
+    section(ui, t("Jobs and backups on the printer"));
     grid(ui, "printer-files", |ui| {
-        row(
+        rowh(
             ui,
             t("Continuing a job starts"),
+            "continue",
             |ui| {
                 ui.horizontal(|ui| {
                     ui.add(crate::calc::drag(&mut s.continue_back).range(0..=500));
@@ -2065,18 +2385,22 @@ fn connection(app: &mut App, ui: &mut Ui) {
         );
     });
     ui.add_space(10.0);
-    theme::section_label(ui, t("Phone control"));
-    ui.checkbox(
-        &mut s.phone_control,
-        t("Serve the phone page on this network"),
-    );
-    ui.horizontal(|ui| {
-        ui.label(t("Port"));
-        ui.add(crate::calc::drag(&mut s.phone_port).range(1024..=65535));
-        if ui.button(t("Show the QR code…")).clicked() {
-            app.phone_open = true;
-        }
+    section(ui, t("Phone control"));
+    let mut qr = false;
+    group(ui, |ui| {
+        ui.checkbox(
+            &mut s.phone_control,
+            t("Serve the phone page on this network"),
+        );
+        ui.horizontal(|ui| {
+            ui.label(t("Port"));
+            ui.add(crate::calc::drag(&mut s.phone_port).range(1024..=65535));
+            qr = ui.button(t("Show the QR code…")).clicked();
+        });
     });
+    if qr {
+        app.phone_open = true;
+    }
 }
 
 fn about(app: &mut App, ui: &mut Ui) {
